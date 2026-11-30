@@ -120,6 +120,10 @@ class Parite(unittest.TestCase):
             {"nature": "revenu", "cat_revenu": "salaire", "ponctuel": "500,5"}, {"nature": "revenu", "ponctuel": 1500},
             {"nature": "revenu", "ponctuel": -3}, {"nature": "revenu", "ponctuel": "abc"}, {"nature": "revenu", "ponctuel": 0},
             {"nature": "revenu", "ponctuel": 200, "cat_ponctuel": "inconnu"}, {"ponctuel": 200, "cat_ponctuel": "mission"},
+            # mois concerné d'un revenu (2026-11-30)
+            {"nature": "revenu", "cat_revenu": "salaire", "mois": "2026-10"}, {"nature": "revenu", "mois": "2026-11"},
+            {"nature": "revenu", "mois": "2025-11"}, {"nature": "revenu", "mois": "2025-10"}, {"nature": "revenu", "mois": "2026-13"},
+            {"nature": "revenu", "mois": "2026-1"}, {"nature": "revenu", "mois": ""}, {"mois": "2026-10"},
             # « pour » (foyers, 2026-11-27)
             {"pour": ["adam"]}, {"pour": ["adam", "zara", "adam"]}, {"pour": "halima"}, {"pour": ["foyer1"]}, {"pour": []},
             {"pour": ["foyer1", "adam"]}, {"pour": ["inconnu"]}, {"nature": "revenu", "pour": ["adam"]},

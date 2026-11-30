@@ -290,6 +290,26 @@ class Calculs(unittest.TestCase):
         exc = page(mod, "(()=>{const e=%s;e.evenement='x';return [partPonct(e),revExc(e)===e.montant]})()" % sal)[1]
         self.assertEqual(exc, [0, True])
 
+    def test_revenu_du_mois_de(self):
+        # prime d'octobre versée le 5 novembre, rattachée à octobre : comptée dans les entrées d'octobre et pas de novembre ;
+        # le journal de novembre la garde (date), celui d'octobre non
+        r = page("(()=>{const av=[flux(monthItemsC(2025,9)).ent,flux(monthItemsC(2025,10)).ent,flux(yearItemsC(2025)).ent];"
+                 "all.push(norm({id:'t-mois',date:'2025-11-05',montant:100000,libelle:'prime octobre',nature:'revenu',compte:'especes',cat_revenu:'prime',mois:'2025-10'}));"
+                 "return [flux(monthItemsC(2025,9)).ent-av[0],flux(monthItemsC(2025,10)).ent-av[1],flux(yearItemsC(2025)).ent-av[2],"
+                 "monthItems(2025,10).some(e=>e.id==='t-mois'),monthItems(2025,9).some(e=>e.id==='t-mois'),"
+                 "revCourMois(2025,9).prime>=100000]})()")[0]
+        self.assertEqual(r, [100000, 0, 100000, True, False, True])
+        # prime de décembre versée en janvier : change d'année pour les indicateurs
+        r = page("(()=>{const a=flux(yearItemsC(2025)).ent,b=flux(yearItemsC(2026)).ent;"
+                 "all.push(norm({id:'t-an',date:'2026-01-04',montant:50000,libelle:'prime',nature:'revenu',compte:'especes',cat_revenu:'prime',mois:'2025-12'}));"
+                 "return [flux(yearItemsC(2025)).ent-a,flux(yearItemsC(2026)).ent-b]})()")[0]
+        self.assertEqual(r, [50000, 0])
+        # le champ n'est gardé que pour un revenu ; docOp ne l'envoie pas s'il vaut le mois de la date
+        self.assertEqual(page("norm({nature:'depense',date:'2026-01-01',mois:'2025-12'}).mois",
+                              "docOp({nature:'revenu',date:'2026-01-04',mois:'2026-01',montant:1,libelle:'x',compte:'especes'}).mois",
+                              "docOp({nature:'revenu',date:'2026-01-04',mois:'2025-12',montant:1,libelle:'x',compte:'especes'}).mois"),
+                         ["", None, "2025-12"])
+
     def test_foyer_pour_qui(self):
         # reconnaissance du prénom, règle par défaut (poste Foyer = commun), partage à parts égales
         # « pour » du poste : Foyer → commun du foyer 1 ; Repas → moi ; Santé (sans réglage) → personne en particulier

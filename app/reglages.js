@@ -265,6 +265,46 @@ $('savFichier').onchange=async ev=>{
   catch(e){$('savMsg').textContent="Import impossible : "+(e instanceof SyntaxError?"ce fichier n'est pas un JSON valide.":e.message)}
 };
 
+/* ================= sauvegardes automatiques : liste et heure (prises par serveur.py sauv_auto_si_dues, ou noyau.js sauvAutoDues) ======= */
+let SAUV_AUTO=[];
+const MOIS_LONGS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const heureDe=q=>{const x=new Date(q);return isNaN(x)?'':x.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
+function libSauvAuto(p){
+  if(p.sorte==='mois'){const [y,m]=p.cle.split('-').map(Number);return {titre:`Fin ${MOIS_LONGS[m-1]} ${y}`,detail:`situation au 1er ${MOIS_LONGS[m%12]} à minuit`}}
+  const d=new Date(p.cle+'T12:00');return {titre:`Jour du ${d.toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'})}`,detail:`état à ${heureDe(p.quand)}`};
+}
+async function lireSauvAuto(){
+  if(!sauvAutoLocales())return reqServeur('GET','/api/sauvegardes-auto');   // ordinateur : sauvegardes du serveur
+  await locCharger();await sauvAutoDues();
+  if(MODE_SYNC){try{const r=await reqServeur('GET','/api/sauvegardes-auto');if(r&&RE_HEURE.test(r.heure||''))lsSet('daftar-sauvegarde-heure',r.heure)}   // même heure que l'ordinateur
+    catch(e){note("heure des sauvegardes de l'ordinateur",e)}}
+  const L=((await kvGet('sauvegardes-auto'))||[]).map(p=>({...p,local:p.cle,sorte:p.cle.slice(0,4),cle:p.cle.slice(5)}));
+  L.sort((a,b)=>(a.sorte!==b.sorte)?(a.sorte==='jour'?-1:1):(a.cle<b.cle?1:-1));
+  return {heure:heureSauvAuto(),sauvegardes:L};
+}
+async function renderSauvAuto(){
+  const box=$('sauvList');
+  if(MODE_DEMO){box.innerHTML='<p class="hint">Pas de sauvegardes automatiques dans la démonstration.</p>';$('sauvHeure').disabled=true;return}
+  try{const r=await lireSauvAuto();SAUV_AUTO=r.sauvegardes||[];$('sauvHeure').value=r.heure;
+    box.innerHTML=SAUV_AUTO.length?SAUV_AUTO.map((p,i)=>{const l=libSauvAuto(p);return `<div class="histrow"><span><b>${esc(l.titre)}</b> <span class="hint">${esc(l.detail)}${p.operations!=null?` · ${p.operations} opérations`:''}</span></span><button type="button" class="btn ghost" data-sauv="${i}">Télécharger</button></div>`}).join('')
+      :`<p class="hint">Aucune sauvegarde automatique pour l'instant : la première sera faite à ${esc(r.heure)}${sauvAutoLocales()?', Daftar ouvert (sinon à sa prochaine ouverture)':''}.</p>`}
+  catch(e){box.innerHTML=`<p class="hint">Sauvegardes automatiques indisponibles : ${esc(e.message)}</p>`}
+}
+$('sauvList').addEventListener('click',async ev=>{const b=ev.target.closest('[data-sauv]');if(!b)return;const p=SAUV_AUTO[+b.dataset.sauv];
+  try{let d;
+    if(p.local){const x=await kvGet('sauv:'+p.local);if(!x)throw new Error('sauvegarde introuvable (déjà remplacée ?).');d=x.donnees}
+    else d=await reqServeur('GET','/api/sauvegardes-auto/'+encodeURIComponent(p.nom));
+    const nom=`daftar-sauvegarde-${p.sorte}-${p.cle}.json`;
+    await enregistrerFichier(nom,new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));
+    $('sauvAutoMsg').textContent=`Fichier ${nom} : ${(d.operations||[]).length} lignes.`}
+  catch(e){$('sauvAutoMsg').textContent='Téléchargement impossible : '+e.message}});
+$('sauvHeure').onchange=async()=>{const h=$('sauvHeure').value;
+  if(!RE_HEURE.test(h)){$('sauvAutoMsg').textContent='Heure invalide.';return}
+  try{if(!sauvAutoLocales()||MODE_SYNC)await reqServeur('PUT','/api/sauvegardes-auto',{heure:h});   // téléphone relié : l'ordinateur suit la même heure
+    if(sauvAutoLocales())lsSet('daftar-sauvegarde-heure',h);
+    $('sauvAutoMsg').textContent=`Sauvegarde du jour à ${h}.`;renderSauvAuto()}
+  catch(e){$('sauvAutoMsg').textContent=(MODE_SYNC?"Heure non changée : l'ordinateur doit être joignable. ":'')+e.message;renderSauvAuto()}};
+
 /* rappel de sauvegarde (version autonome : téléphone, lien web) : les données n'existent que dans l'appareil. Bandeau si
    des opérations ont été saisies ou modifiées depuis le dernier export et que celui-ci date d'au moins RAPPEL_SAV jours
    (jamais exporté : compté depuis la première saisie). « Dans 3 jours » le fait taire 3 jours. Pas dans la démo. */

@@ -66,6 +66,13 @@ function majChamps(){
   $('wRev').hidden=n!=='revenu';$('wEvt').hidden=!((n==='depense'||n==='revenu')&&EVTS.length);
   // « dont ponctuel » : seulement pour un revenu courant hors événement (un revenu ponctuel l'est déjà en entier)
   $('wPonct').hidden=!(n==='revenu'&&(REV[$('fCatR').value]||{}).courant&&!($('fEvt').value&&!$('wEvt').hidden));
+  // revenu du mois de (prime de novembre versée en décembre) : mois de la date par défaut, sinon de 3 mois avant à 1 mois après
+  $('wMoisR').hidden=n!=='revenu';
+  if(n==='revenu'){const d=$('fDate').value||today,v=$('fMoisR').value,y=+d.slice(0,4),m=+d.slice(5,7)-1,L=[];
+    for(let k=-3;k<=1;k++){const x=new Date(y,m+k,1);L.push(`${x.getFullYear()}-${pad(x.getMonth()+1)}`)}
+    const nom=k=>new Date(+k.slice(0,4),+k.slice(5)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'});
+    $('fMoisR').innerHTML=L.map(k=>`<option value="${k===d.slice(0,7)?'':k}">${k===d.slice(0,7)?`${nom(k)} (mois de la date)`:nom(k)}</option>`).join('');
+    $('fMoisR').value=L.includes(v)&&v!==d.slice(0,7)?v:''}
   // champs du véhicule : dépense du poste du véhicule, ou investissement dans un bien véhicule
   const bInv=n==='investissement'&&BIEN[$('fBien').value]&&BIEN[$('fBien').value].vehicule?BIEN[$('fBien').value]:null;
   const ctx=VEHS().length>0&&(bInv||(n==='depense'&&VEHS().some(b=>b.poste===$('fCat').value)));
@@ -112,6 +119,7 @@ function deviner(){
   $('fLibHint').textContent=bits.length?'Reconnu : '+bits.join(' · ')+' (modifiable ci-dessous)':'';
 }
 $('fDate').value=today;
+$('fDate').addEventListener('change',()=>{if($('fNat').value==='revenu')majChamps()});   // « Revenu du mois de » suit la date
 /* Nouveau jour (1.4.7) : la page reste ouverte (onglet de l'ordinateur, application du téléphone en arrière-plan) d'un jour
    à l'autre ; « aujourd'hui » était figé au chargement, et Saisir proposait encore la date de la veille. Au retour sur la
    page, à l'ouverture de Saisir et chaque minute : nouvelle date, formulaire remis à aujourd'hui (sauf modification en
@@ -152,7 +160,7 @@ document.querySelector('.tabs').addEventListener('keydown',ev=>{
   const i=tabs.findIndex(([t])=>t===ev.target.id);if(i<0)return;
   const j={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[ev.key];if(j===undefined)return;
   ev.preventDefault();showTab(tabs[(j+tabs.length)%tabs.length][0],true)});
-tabs.forEach(([t])=>$(t).onclick=()=>{if(t==='tSav')renderHistorique();if((t==='tEvt'||t==='tRev')&&!evtDirty)openEvt();if(t==='tFoy'&&!foyDirty)openFoyers();if(t==='tProg'&&!progDirty)openProg();if(t==='tRel')initReleve();showTab(t);enHaut()});
+tabs.forEach(([t])=>$(t).onclick=()=>{if(t==='tSav'){renderHistorique();renderSauvAuto()}if((t==='tEvt'||t==='tRev')&&!evtDirty)openEvt();if(t==='tFoy'&&!foyDirty)openFoyers();if(t==='tProg'&&!progDirty)openProg();if(t==='tRel')initReleve();showTab(t);enHaut()});
 $('retourReglages').onclick=()=>{navEtape(()=>{menuReglages=true;render()});enHaut();$(ongletActif()).focus({preventScroll:true})};showTab('tOne');
 /* modifications non enregistrées : point orange sur l'onglet et bouton « Enregistrer » mis en évidence ; avertissement si on ferme la page */
 const BROUILLONS=[['tPostes',()=>dirty,['savePostes']],['tCB',()=>cbDirty,['saveCpt','saveBien']],['tEvt',()=>evtDirty,['evtSave','pjSave']],['tRev',()=>evtDirty,['revSave']],['tFoy',()=>foyDirty,['foySave']],['tProg',()=>progDirty,['progSave']],['tPar',()=>devDirty,['saveDev']]];
@@ -207,7 +215,7 @@ majClavier();
 function majAbrege(){$('abregeK').checked=ABREGE;$('abregeKInfo').textContent=ABREGE?'Activé : les grands montants des cartes sont abrégés (K = milliers, M = millions) ; le montant exact apparaît en survolant le chiffre. Le journal et les tableaux restent en entier.':'Désactivé : les cartes affichent les montants en entier.'}
 $('abregeK').addEventListener('change',()=>{ABREGE=$('abregeK').checked;lsSet('daftar-abrege',ABREGE?'1':'0');majAbrege();render();status(ABREGE?'Montants abrégés dans les cartes.':'Montants en entier dans les cartes.')});
 majAbrege();
-function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fTiers').value='';$('fPonct').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
+function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fTiers').value='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
 /* fenêtre de confirmation : résumé lisible de l'opération avant l'enregistrement (Échap ou « Modifier » = annuler) */
 /* ================= annuler : message en bas de l'écran, 10 secondes ================= */
 let toastT=null,HIST=null;
@@ -304,6 +312,7 @@ function startEdit(id){
   $('fCatM').value=e.cat_maison||guessCatM(e.libelle);$('fCatV').value=e.cat_vehicule||guessCatV(e.libelle);$('fKm').value=e.km||'';$('fQty').value=e.quantite?String(e.quantite).replace('.',','):'';$('fUnit').value=e.unite==='u'?'u':'L';$('fVid').checked=false;
   $('fCatR').value=e.nature==='revenu'?catRev(e):'autre';$('fEvt').value=e.evenement||'';$('fTiers').value=e.tiers||'';
   pourSel=e.pour&&e.pour.length?e.pour.slice():null;pourAuto=null;
+  $('fMoisR').innerHTML=e.mois?`<option value="${e.mois}"></option>`:'';$('fMoisR').value=e.nature==='revenu'&&e.mois?e.mois:'';   // gardé par majChamps
   $('fPonct').value=e.nature==='revenu'&&e.ponctuel?versSaisie(e.ponctuel):'';if(e.cat_ponctuel&&REV[e.cat_ponctuel])$('fCatP').value=e.cat_ponctuel;
   $('fVeh').value=e.vehicule&&BIEN[e.vehicule]?e.vehicule:'';
   touched={nat:1,cpt:1,cat:1,vers:1,pers:1,bien:1,catv:1,catm:1,rev:1,evt:1,veh:1,tiers:1,pour:1};majChamps();
@@ -321,7 +330,7 @@ function docOp(o){
   if(o.vehicule&&(o.nature==='depense'||o.nature==='investissement')){d.vehicule=o.vehicule;d.cat_vehicule=o.cat_vehicule||'autre';
     if(o.km>0)d.km=o.km;if(o.quantite>0){d.quantite=o.quantite;d.unite=o.unite||'L'}}
   if(o.nature==='investissement'&&o.cat_maison)d.cat_maison=o.cat_maison;
-  if(o.nature==='revenu'){d.cat_revenu=o.cat_revenu||guessCatR(o.libelle);if(o.ponctuel>0){d.ponctuel=o.ponctuel;d.cat_ponctuel=o.cat_ponctuel||'autre'}}
+  if(o.nature==='revenu'){d.cat_revenu=o.cat_revenu||guessCatR(o.libelle);if(o.ponctuel>0){d.ponctuel=o.ponctuel;d.cat_ponctuel=o.cat_ponctuel||'autre'}if(o.mois&&o.mois!==String(o.date).slice(0,7))d.mois=o.mois}
   if((o.nature==='depense'||o.nature==='revenu')&&o.evenement)d.evenement=o.evenement;
   if(o.nature==='depense'&&Array.isArray(o.pour)&&o.pour.length)d.pour=o.pour.slice();
   if(o.prog&&o.prog_date){d.prog=o.prog;d.prog_date=o.prog_date}
@@ -350,7 +359,7 @@ $('oneForm').addEventListener('submit',async ev=>{
     const doc=docOp({date:$('fDate').value,montant,libelle,nature,compte:$('fCpt').value,categorie:$('fCat').value,vers:$('fVers').value,
       personne:nature==='pret'||nature==='remboursement'?personneConnue($('fPers').value.trim()):'',echeance:$('fEch').value,bien:$('fBien').value,
       vehicule:vehChoisi,cat_maison:$('wMai').hidden?'':$('fCatM').value,cat_vehicule:$('fCatV').value,km,quantite:qte,unite:$('fUnit').value,
-      pour:$('wPour').hidden?[]:pourEffectif(),   // le choix affiché, même par défaut, est enregistré (demande du 28/11)cat_revenu:$('fCatR').value,ponctuel:ponct,cat_ponctuel:$('fCatP').value,evenement:$('wEvt').hidden?'':$('fEvt').value,tiers:$('wTiers').hidden?'':$('fTiers').value,
+      pour:$('wPour').hidden?[]:pourEffectif(),   // le choix affiché, même par défaut, est enregistré (demande du 28/11)cat_revenu:$('fCatR').value,ponctuel:ponct,cat_ponctuel:$('fCatP').value,mois:$('wMoisR').hidden?'':$('fMoisR').value,evenement:$('wEvt').hidden?'':$('fEvt').value,tiers:$('wTiers').hidden?'':$('fTiers').value,
       remarque:$('fRem').value.trim(),cree:old?old.cree:new Date().toISOString()});
     const nouvVid=avecVeh&&!$('vidBox').hidden&&$('fVid').checked&&km>0,vehOp=BIEN[doc.vehicule];
     const prochVid=nouvVid?Math.round(num($('fVidNext').value))||km+vidangeDe(vehOp).intervalle:0;

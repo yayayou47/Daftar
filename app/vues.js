@@ -83,7 +83,7 @@ function renderVue(){
   const items=sorted(isP?all.filter(e=>perso(e)||(filtre&&filtre==='c:'+e.compte)):isM?monthItems(cur.y,cur.m):yearItems(cur.y));   // Patrimoine : opérations des tiers seulement sur leur compte
   /* indicateurs (résumé, postes) : seulement les opérations à partir du début du suivi quotidien (DEBUT_SUIVI, 02/10/2026) ;
      avant, seules les dépenses du véhicule étaient notées : non significatif (demande du 2026-11-17). Le journal garde tout. */
-  const suivi=e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI,itemsI=isP?items:items.filter(suivi);
+  const suivi=e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI,itemsI=isP?items:(isM?monthItemsC(cur.y,cur.m):yearItemsC(cur.y)).filter(suivi);   // revenus : mois concerné
   const F=flux(itemsI);const total=F.dep;
 
   /* résumé */
@@ -119,7 +119,7 @@ function renderVue(){
       stat('Entrées courantes',fmtM(F.ent),`${U()} · revenus courants et remboursements`,true)+
       stat('Solde du mois',sgnM(F.net),`${U()} · toutes entrées − toutes sorties`,false,fluxCol)+
       stat(`Vs ${isCur?'même période':'mois précédent'}`,delta,prevTot?`${fmtM(prevTot)} ${U()} ${isCur?`(1–${elapsed} ${pmName})`:`en ${pmName}`}`:'pas de données',false,dcol)+
-      statEpargne(items,total,isCur,elapsed,days,stat,nj)+
+      statEpargne(itemsI,total,isCur,elapsed,days,stat,nj)+
       stat('Investi et prêté',fmtM(F.inv+F.pre),`${U()} · investi ${fmtM(F.inv)} · prêté ${fmtM(F.pre)}`)+J.gros+J.vides+
       stat('Moyenne par jour',`${fmtM(total/nj)} <span class="sd" title="Médiane des dépenses journalières : un jour sur deux, on dépense moins (jours sans dépense comptés à 0)"><span aria-hidden="true">(médiane ${mdj===null?'—':fmtM(mdj)})</span><span class="sr">, médiane ${mdj===null?'non calculable':fmtM(mdj)+' '+U()}</span></span>`,`${U()} sur ${nj} jours${j0>1?` (depuis le ${j0})`:""}`)+
       (F.exc||F.entX?stat('Exceptionnel',`${fmtM(F.exc)} · <span style="color:var(--ok)">+${fmtM(F.entX)}</span>`,`${U()} · dépensés (événements) · <span style="color:var(--ok)">reçus (revenus ponctuels)</span>`):'')+
@@ -207,7 +207,7 @@ function renderVue(){
 /* Taux d'épargne du mois (1.4.6) = (revenus courants − dépenses courantes) / revenus courants ; remboursements de prêts et
    revenus ponctuels exclus (ce ne sont pas des revenus réguliers). PRÉVISIONNEL (mois en cours) : même calcul sur les dépenses
    à ce jour, comme si les revenus courants attendus étaient déjà tombés (revenuAttendu). */
-function revCourMois(y,m){const r={};monthItems(y,m).forEach(e=>{if(e.nature==='revenu'&&!estExc(e)){const c=catRev(e);r[c]=(r[c]||0)+revCour(e)}});return r}
+function revCourMois(y,m){const r={};monthItemsC(y,m).forEach(e=>{if(e.nature==='revenu'&&!estExc(e)){const c=catRev(e);r[c]=(r[c]||0)+revCour(e)}});return r}
 // les n mois complets qui précèdent (y, m), en s'arrêtant avant le début du suivi (ou la première opération)
 function moisPrecedents(y,m,n){const deb=DEBUT_SUIVI||all.reduce((a,e)=>!a||e.date<a?e.date:a,''),L=[];
   for(let i=1;i<=n;i++){const d=new Date(y,m-i,1);if(!deb||iso(new Date(d.getFullYear(),d.getMonth()+1,0))<deb)break;L.push({y:d.getFullYear(),m:d.getMonth()})}return L}
@@ -227,13 +227,15 @@ function revenuAttendu(y,m){
 /* calculs (partagés par les vues Mois, Année et Statistiques) : rev = revenus courants, te = taux réel, tp = prévisionnel */
 function epargneMois(y,m,items,dep,isCur,el,days,nj=el){
   const rev=sumF(items,revCour),o={rev,te:rev>0?(rev-dep)/rev:null,tp:null,det:''};
-  if(isCur&&el<days){const A=revenuAttendu(y,m),R=A?A.total:rev,reste=days-el,depP=dep+dep/nj*reste;
+  /* mois en cours, Y COMPRIS son dernier jour (30/11/2026 : « el<days » faisait disparaître le prévisionnel et afficher
+     un réel de −14,7 % alors que la prime du mois n'était pas tombée) */
+  if(isCur){const A=revenuAttendu(y,m),R=A?A.total:rev,reste=Math.max(0,days-el),depP=dep+dep/nj*reste;
     /* mois en cours, revenus attendus pas encore tous tombés : le taux réel n'a pas de sens (25 559 d'intérêts face à
        355 000 de dépenses donnaient −1 289,6 %, 19/11/2026) ; « — » jusqu'à leur arrivée, le prévisionnel reste */
     if(A&&A.manque.length&&o.te!==null){o.te=null;o.attente=true}
     if(R>0){o.tp=(R-depP)/R;
       const quoi=!A||!A.manque.length?'':A.mode==='fixe'?A.manque.map(x=>`${(REV[x.c]||{label:x.c}).label.toLowerCase()} ${fmt(x.v)}`).join(' + '):`revenu moyen ${fmt(A.moy)} (${A.n} mois)`;
-      o.det=`Prévisionnel de fin de mois : ${quoi?`revenus attendus : ${quoi} ; `:''}dépenses prévues ${fmt(depP)} (${fmt(dep/nj)} par jour × ${reste} jours restants) ${U()}.`}}
+      o.det=`Prévisionnel de fin de mois : ${quoi?`revenus attendus : ${quoi} ; `:''}dépenses prévues ${fmt(depP)}${reste?` (${fmt(dep/nj)} par jour × ${reste} jour${reste>1?'s':''} restant${reste>1?'s':''})`:' (dernier jour du mois)'} ${U()}.`}}
   return o;
 }
 function epargneAn(y,itemsI,dep){
@@ -339,7 +341,7 @@ function opTag(e){
   const evTag=progTag+(e.evenement?` · <span class="nat exc">★ ${esc((EVT[e.evenement]||{}).nom||e.evenement)}</span>`:'');
   switch(e.nature){
     case 'depense':{const p=CAT[e.categorie]||CAT.autre,po=pourDe(e);return `<span class="dot" aria-hidden="true" style="background:${color(p.id)}"></span>${esc(p.label)}${po.length&&(e.pour||[]).length?` · <span class="nat">pour ${esc(po.length===1&&po[0]==='moi'?'moi':libellePour(po))}</span>`:''}${e.compte!=='especes'?` · ${cn}`:''}${evTag}`}
-    case 'revenu':{const r=REV[catRev(e)]||{label:'',courant:true};return `<span class="nat in">Revenu</span> · ${esc(r.label)}${!r.courant&&!e.evenement?' <span class="nat exc">ponctuel</span>':''}${partPonct(e)?` · <span class="nat exc">dont ${fmt(partPonct(e))} ${U()} ${esc(((REV[e.cat_ponctuel]||{label:'autre revenu'}).label).toLowerCase())} (ponctuel)</span>`:''} · ${cn}${evTag}`}
+    case 'revenu':{const r=REV[catRev(e)]||{label:'',courant:true};return `<span class="nat in">Revenu</span> · ${esc(r.label)}${!r.courant&&!e.evenement?' <span class="nat exc">ponctuel</span>':''}${partPonct(e)?` · <span class="nat exc">dont ${fmt(partPonct(e))} ${U()} ${esc(((REV[e.cat_ponctuel]||{label:'autre revenu'}).label).toLowerCase())} (ponctuel)</span>`:''}${e.mois?` · <span class="nat exc">revenu de ${esc(new Date(+e.mois.slice(0,4),+e.mois.slice(5)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))}</span>`:''} · ${cn}${evTag}`}
     case 'virement':return `<span class="nat">Virement</span> · ${cn} → ${dotCpt(e.vers)}${esc(nomCpt(e.vers))}`;
     case 'pret':return `<span class="nat out">Prêt</span> · ${esc(e.personne)} · ${cn}${e.echeance?` · échéance ${dmy(e.echeance)}`:''}`;
     case 'remboursement':return `<span class="nat in">Remboursement</span> · ${esc(e.personne)} · ${cn}`;

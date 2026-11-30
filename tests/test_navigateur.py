@@ -27,7 +27,13 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
   try{
     // machine lente : la démo (3 ans simulés) peut mettre plusieurs secondes à se générer ; on attend les données
     // (opérations, puis réglages : biens et foyers peuvent arriver après les opérations — vu sur GitHub le 28/11)
-    etat('début');for(let i=0;i<400&&!(typeof ready!=='undefined'&&ready&&all.length&&BIENS.length&&FOYERS.length);i++)await pause();etat('après attente');
+    /* Chrome sans interface tourne en temps VIRTUEL : il avance très vite pendant que la page attend des E/S réelles
+       (IndexedDB, chargement de demo.js). Compter des pauses ne suffit donc pas sur une machine lente (GitHub, 28/11 :
+       parcours fait avant l'arrivée des réglages de la démo). On attend l'annonce de la page : « daftar-donnees ». */
+    const pret=()=>typeof ready!=='undefined'&&ready&&all.length&&BIENS.length&&FOYERS.length;
+    etat('début');
+    if(!pret())await new Promise(r=>{const f=()=>{if(pret()){document.removeEventListener('daftar-donnees',f);r()}};document.addEventListener('daftar-donnees',f)});
+    etat('après attente');
     for(const [rub,vues] of [['aFin',['vMois','vAn','vPat','vStats']],['aBiens',['aVeh','aMai','bHub']]]){
       document.getElementById(rub).click();await pause();vu.push(rub);
       for(const v of vues){document.getElementById(v).click();await pause();vu.push(v)}}

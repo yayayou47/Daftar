@@ -51,6 +51,9 @@ if(MODE_SYNC||MODE_AUTONOME){
 if(MODE_SYNC){
   setInterval(()=>synchroniser(),120000);addEventListener('online',()=>synchroniser());majSync();
 }
+// sauvegardes automatiques du téléphone (noyau.js) : vérifiées chaque minute Daftar ouvert, et au retour au premier plan
+if(sauvAutoLocales()){const f=()=>locCharger().then(()=>sauvAutoDues()).catch(e=>note('sauvegarde automatique',e));
+  setTimeout(f,5000);setInterval(f,60000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')f()})}
 $('footVer').textContent='Daftar '+VERSION_APP;
 req('GET','/api/info').then(i=>{$('footFile').innerHTML=MODE_AUTONOME?`Données : <b>${esc(i.fichier)}</b> · copies de sécurité : <b>${esc(i.sauvegardes)}</b>`:`Fichier de données : <code>${esc(i.fichier)}</code> · sauvegarde automatique chaque jour dans <code>${esc(i.sauvegardes)}</code>`}).catch(e=>note('informations du pied de page',e));
 // bas de page : Licence, À propos, Démo (ou « Quitter la démo » dans la démo)

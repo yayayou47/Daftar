@@ -203,6 +203,28 @@ class Api(unittest.TestCase):
         self.assertEqual((code, len(lot)), (200, 2))
 
     # --- fichiers ---
+    def test_sauvegardes_auto(self):
+        code, r = self.req("GET", "/api/sauvegardes-auto")
+        self.assertEqual(code, 200)
+        self.assertEqual(r["heure"], "20:00")
+        self.assertEqual(r["garder"], {"jour": 3, "mois": 3})
+        self.assertEqual(self.req("PUT", "/api/sauvegardes-auto", {"heure": "25:00"})[0], 400)
+        self.assertEqual(self.req("PUT", "/api/sauvegardes-auto", {"heure": "21:15"}, origine=False, entetes={"Origin": "http://autre.site"})[0], 403)
+        code, r = self.req("PUT", "/api/sauvegardes-auto", {"heure": "21:15"})
+        self.assertEqual((code, r["heure"]), (200, "21:15"))
+        self.assertEqual(self.req("GET", "/api/sauvegardes-auto")[1]["heure"], "21:15")
+        # une sauvegarde posée à la main se télécharge ; un nom hors du motif est refusé
+        sv = os.path.join(self.dossier, "donnees", "sauvegardes")
+        os.makedirs(sv, exist_ok=True)
+        with open(os.path.join(sv, "sauvegarde-jour-2026-11-29.json"), "w", encoding="utf-8") as f:
+            json.dump({"version": 5, "operations": [{"id": "a"}], "parametres": {}}, f)
+        code, r = self.req("GET", "/api/sauvegardes-auto/sauvegarde-jour-2026-11-29.json")
+        self.assertEqual((code, len(r["operations"])), (200, 1))
+        self.assertIn("sauvegarde-jour-2026-11-29.json", [p["nom"] for p in self.req("GET", "/api/sauvegardes-auto")[1]["sauvegardes"]])
+        self.assertEqual(self.req("GET", "/api/sauvegardes-auto/carnet.json")[0], 404)
+        self.assertEqual(self.req("GET", "/api/sauvegardes-auto/sauvegarde-jour-2026-01-01.json")[0], 404)
+        self.req("PUT", "/api/sauvegardes-auto", {"heure": "20:00"})
+
     def test_sauvegarde_et_ecriture_atomique(self):
         self.req("POST", "/api/operations", self.op(libelle="déclenche une sauvegarde"))
         dossier = os.path.join(self.dossier, "donnees")

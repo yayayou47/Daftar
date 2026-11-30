@@ -60,7 +60,10 @@ function periodeStats(){
   // avant le début du suivi, un jour sans dépense notée n'est pas un jour « à zéro » : on ne le compte pas
   const d0=B.debut>prem?B.debut:prem,n=d0<=fin?nbJ(d0,fin):0;
   const jours=new Array(n).fill(0);deps(all).forEach(e=>{if(e.date>=d0&&e.date<=fin)jours[nbJ(d0,e.date)-1]+=e.montant});
-  return {...B,fin,d0,n,jours,ops:all.filter(e=>perso(e)&&e.date>=d0&&e.date<=fin)};   // opérations de la période SUIVIE
+  let ops=all.filter(e=>perso(e)&&e.date>=d0&&e.date<=fin);   // opérations de la période SUIVIE
+  // mois ou année : un revenu compte dans le mois qu'il concerne (noyau.js rattacher), comme dans les vues Mois et Année
+  if(statsMode==='mois'){const p=`${cur.y}-${pad(cur.m+1)}`;ops=rattacher(ops,k=>k===p)}else if(statsMode==='annee')ops=rattacher(ops,k=>k.startsWith(cur.y+'-'));
+  return {...B,fin,d0,n,jours,ops};
 }
 const moyenne=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 const ecartType=a=>{if(a.length<2)return 0;const m=moyenne(a);return Math.sqrt(a.reduce((s,v)=>s+(v-m)*(v-m),0)/(a.length-1))};
@@ -242,7 +245,7 @@ function dessinerCumuls(w,P,M){
 /* mois complets de la période où le suivi des dépenses était actif */
 function moisSuivis(P){const out=[],prem=debutSuivi().slice(0,7);let d=new Date(+P.debut.slice(0,4),+P.debut.slice(5,7)-1,1);
   while(iso(d)<=P.fin){const y=d.getFullYear(),m=d.getMonth(),a=iso(new Date(y,m,1)),b=iso(new Date(y,m+1,0)),k=a.slice(0,7);
-    if(a>=P.debut&&b<=P.fin&&b<today&&k>=prem)out.push({y,m,f:flux(monthItems(y,m))});d=new Date(y,m+1,1)}return out}
+    if(a>=P.debut&&b<=P.fin&&b<today&&k>=prem)out.push({y,m,f:flux(monthItemsC(y,m))});d=new Date(y,m+1,1)}return out}
 function analyser(P,M,H,S,L){
   const al=[],co=[],pe=[],j0=P.jours,moy=moyenne(j0),sd=ecartType(j0),cv=moy?sd/moy:0;
   // alertes : niveau 2 = important, 1 = à surveiller, 0 = information ; les alertes de situation (prêts, comptes, biens) valent quelle que soit la période
@@ -251,7 +254,7 @@ function analyser(P,M,H,S,L){
   if(statsMode==='mois'){
     if(M.btot&&(M.tot>M.btot||(M.proj&&M.proj.fin>M.btot)))al.push({n:M.tot>M.btot?2:1,t:'Budget du mois',m:M.tot>M.btot?`Budget total dépassé de ${fmt(M.tot-M.btot)} ${U()}.`:`La projection (${fmt(M.proj.fin)} ${U()}) dépasse le budget total de ${fmt(M.proj.fin-M.btot)} ${U()}.`});
     Object.entries(budgets).forEach(([k,b])=>{const v=byCat(monthItems(cur.y,cur.m))[k]||0;if(v>b)al.push({n:2,t:'Budget dépassé',m:`${(CAT[k]||CAT.autre).label} : ${fmt(v)} ${U()} pour un budget de ${fmt(b)} ${U()}.`})});
-    if(M.enCours&&!ofNat(monthItems(cur.y,cur.m),'revenu'))al.push({n:0,t:'Entrées du mois',m:`Aucun revenu noté pour ${P.nom} : pensez au salaire et à la prime dès leur arrivée.`});
+    if(M.enCours&&!ofNat(monthItemsC(cur.y,cur.m),'revenu'))al.push({n:0,t:'Entrées du mois',m:`Aucun revenu noté pour ${P.nom} : pensez au salaire et à la prime dès leur arrivée.`});
   }
   COMPTES.forEach(c=>{const s=etatCompte(c);
     // écarts des soldes notés DANS la période analysée ; sorties et entrées non notées séparées (2026-11-25 : la somme

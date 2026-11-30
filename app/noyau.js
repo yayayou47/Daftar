@@ -193,9 +193,46 @@ let IDB=null;
 function ouvrirIDB(){return new Promise((res,rej)=>{const r=indexedDB.open(MODE_DEMO?'appya-demo':'appya',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
 async function kvGet(k){IDB=IDB||await ouvrirIDB();return new Promise((res,rej)=>{const t=IDB.transaction('kv').objectStore('kv').get(k);t.onsuccess=()=>res(t.result);t.onerror=()=>rej(t.error)})}
 async function kvSet(k,v){IDB=IDB||await ouvrirIDB();return new Promise((res,rej)=>{const tx=IDB.transaction('kv','readwrite');tx.objectStore('kv').put(v,k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
-const LOC={donnees:null,file:[],rev:0,dernier:'',etat:'',msg:'',lu:false,demoV:0,occupe:false,manuel:false};
-async function locCharger(){if(LOC.lu)return;const e=await kvGet('etat');if(e)Object.assign(LOC,{donnees:e.donnees||null,file:e.file||[],rev:e.rev||0,dernier:e.dernier||'',demoV:e.demoV||0});LOC.lu=true}
-async function locSauver(){await kvSet('etat',{donnees:LOC.donnees,file:LOC.file,rev:LOC.rev,dernier:LOC.dernier,demoV:LOC.demoV})}
+async function kvDel(k){IDB=IDB||await ouvrirIDB();return new Promise((res,rej)=>{const tx=IDB.transaction('kv','readwrite');tx.objectStore('kv').delete(k);tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)})}
+const LOC={donnees:null,file:[],rev:0,dernier:'',etat:'',msg:'',lu:false,demoV:0,occupe:false,manuel:false,modifie:''};
+async function locCharger(){if(LOC.lu)return;const e=await kvGet('etat');if(e)Object.assign(LOC,{donnees:e.donnees||null,file:e.file||[],rev:e.rev||0,dernier:e.dernier||'',demoV:e.demoV||0,modifie:e.modifie||''});LOC.lu=true}
+async function locSauver(){
+  try{await sauvAutoDues()}catch(e){note('sauvegarde automatique',e)}   // avant d'écrire : l'état enregistré est encore celui de l'instant d'une sauvegarde due
+  LOC.modifie=new Date().toISOString();
+  await kvSet('etat',{donnees:LOC.donnees,file:LOC.file,rev:LOC.rev,dernier:LOC.dernier,demoV:LOC.demoV,modifie:LOC.modifie})}
+
+/* ================= sauvegardes automatiques (2026-11-30, demande de l'utilisateur : traçabilité) =================
+   Chaque jour à l'heure choisie (20:00 par défaut), une copie complète des données ; le 1er du mois à minuit, la
+   situation à la fin du mois écoulé ; 3 de chaque sorte. Sur l'ordinateur, c'est serveur.py qui les prend (sauv_auto_si_dues,
+   même règle). Ici (téléphone, version autonome), dans IndexedDB : « sauvegarde:jour-AAAA-MM-JJ », « sauvegarde:mois-AAAA-MM »,
+   liste dans « sauvegardes ». Le téléphone ne travaille que Daftar ouvert : la sauvegarde est prise à l'heure si Daftar est ouvert,
+   sinon à la prochaine ouverture ou avant la prochaine écriture, à partir de l'état ENREGISTRÉ, qui est exactement celui
+   de l'instant voulu tant qu'il n'a pas été modifié depuis (LOC.modifie). Modifié depuis (ou date inconnue) : sauvegarde sautée. */
+const HEURE_SAUV_DEFAUT='20:00',GARDER_SAUV_AUTO={jour:3,mois:3},RE_HEURE=/^([01]\d|2[0-3]):[0-5]\d$/;
+const heureSauvAuto=()=>{const h=lsGet('daftar-sauvegarde-heure');return h&&RE_HEURE.test(h)?h:HEURE_SAUV_DEFAUT};
+function echeancesSauvAuto(m,heure){
+  const [hh,mm]=heure.split(':').map(Number),t=new Date(m.getFullYear(),m.getMonth(),m.getDate(),hh,mm);
+  if(t>m)t.setDate(t.getDate()-1);
+  const debut=new Date(m.getFullYear(),m.getMonth(),1),fin=new Date(m.getFullYear(),m.getMonth(),0);
+  return [['jour-'+iso(t),t],['mois-'+iso(fin).slice(0,7),debut]];
+}
+const sauvAutoLocales=()=>(MODE_SYNC||MODE_AUTONOME)&&!MODE_DEMO&&!!window.indexedDB;
+let sauvAutoEnCours=null;
+function sauvAutoDues(m){
+  if(!sauvAutoLocales()||!LOC.lu)return Promise.resolve([]);
+  return sauvAutoEnCours=(sauvAutoEnCours||Promise.resolve()).catch(()=>{}).then(async()=>{   // une à la fois (minuterie et écriture)
+    const liste=(await kvGet('sauvegardes-auto'))||[],prises=[];
+    for(const [cle,instant] of echeancesSauvAuto(m||new Date(),heureSauvAuto())){
+      if(liste.some(p=>p.cle===cle)||!LOC.modifie||LOC.modifie>instant.toISOString())continue;
+      const e=await kvGet('etat');if(!e||!e.donnees)continue;
+      await kvSet('sauv:'+cle,{quand:instant.toISOString(),donnees:e.donnees});
+      liste.push({cle,quand:instant.toISOString(),operations:(e.donnees.operations||[]).length});prises.push(cle)}
+    if(!prises.length)return prises;
+    for(const [sorte,garder] of Object.entries(GARDER_SAUV_AUTO)){
+      const L=liste.filter(p=>p.cle.startsWith(sorte+'-')).sort((a,b)=>a.cle<b.cle?-1:1);
+      for(const p of L.slice(0,Math.max(0,L.length-garder))){await kvDel('sauv:'+p.cle);liste.splice(liste.indexOf(p),1)}}
+    await kvSet('sauvegardes-auto',liste);return prises});
+}
 const maintenant=()=>new Date().toISOString();
 const nouvelIdOp=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function verifLocale(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date||''))throw new Error('Date invalide.');if(!(+d.montant>0))throw new Error('Le montant doit être positif.');if(!String(d.libelle||'').trim())throw new Error('Le libellé est obligatoire.')}
@@ -341,7 +378,7 @@ const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:Str
   compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',
   categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):'',remarque:String(x.remarque||''),cree:String(x.cree||''),
   tiers:x.tiers||'',vehicule:x.vehicule||'',cat_vehicule:x.cat_vehicule||'',cat_maison:x.cat_maison||'',km:+x.km||0,quantite:+x.quantite||0,unite:x.unite||'',
-  cat_revenu:n==='revenu'?String(x.cat_revenu||''):'',pour:n==='depense'&&Array.isArray(x.pour)?x.pour.slice():[],ponctuel:n==='revenu'?+x.ponctuel||0:0,cat_ponctuel:n==='revenu'&&x.ponctuel?String(x.cat_ponctuel||'autre'):'',evenement:(n==='depense'||n==='revenu')?String(x.evenement||''):'',prog:x.prog||'',prog_date:x.prog_date||''}};
+  cat_revenu:n==='revenu'?String(x.cat_revenu||''):'',pour:n==='depense'&&Array.isArray(x.pour)?x.pour.slice():[],ponctuel:n==='revenu'?+x.ponctuel||0:0,cat_ponctuel:n==='revenu'&&x.ponctuel?String(x.cat_ponctuel||'autre'):'',mois:n==='revenu'&&/^\d{4}-\d{2}$/.test(x.mois||'')?x.mois:'',evenement:(n==='depense'||n==='revenu')?String(x.evenement||''):'',prog:x.prog||'',prog_date:x.prog_date||''}};
 const api={
   async add(doc){const x=await req('POST','/api/operations',doc);all.push(norm(x));return x},
   async addMany(docs){const xs=await req('POST','/api/operations',docs);xs.forEach(x=>all.push(norm(x)));return xs},
@@ -379,6 +416,8 @@ async function charger(silencieux){
       if(!monthItems(cur.y,cur.m).length&&all.length){const last=all.map(e=>e.date).filter(d=>d<=today).sort().pop()||all[0].date;cur={y:+last.slice(0,4),m:+last.slice(5,7)-1}}}
     status('');if(editId&&!all.some(e=>e.id===editId))resetForm();
     fillSelects();render();panneauxReglages();
+    // annonce « données affichées » (opérations ET réglages) : le test navigateur l'attend au lieu de compter le temps
+    document.dispatchEvent(new Event('daftar-donnees'));
   }catch(e){if(!silencieux)status(e.message,true);if(!ready)$('list').innerHTML='<div class="empty">Impossible de lire les données.</div>'}
 }
 
@@ -386,6 +425,14 @@ async function charger(silencieux){
 const sorted=a=>[...a].sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:(x.cree<y.cree?-1:1));
 function monthItems(y,m){const p=`${y}-${pad(m+1)}`;return all.filter(e=>perso(e)&&e.date.startsWith(p))}
 function yearItems(y){return all.filter(e=>perso(e)&&e.date.startsWith(y+'-'))}
+/* mois concerné d'un revenu (champ « mois », AAAA-MM ; 2026-11-30, demande de l'utilisateur : prime de novembre versée en
+   décembre). Les INDICATEURS (entrées, solde du mois, taux d'épargne, revenu attendu, statistiques) le comptent dans ce
+   mois ; le journal, les soldes des comptes et les relevés gardent sa date. rattacher(ops, dans) : retire des opérations
+   d'une période les revenus rattachés à un mois hors période, et ajoute ceux d'ailleurs rattachés à un mois de la période. */
+function rattacher(ops,dans){const ici=new Set(ops);
+  return ops.filter(e=>!(e.nature==='revenu'&&e.mois&&!dans(e.mois))).concat(all.filter(e=>e.nature==='revenu'&&e.mois&&!ici.has(e)&&perso(e)&&dans(e.mois)))}
+function monthItemsC(y,m){const p=`${y}-${pad(m+1)}`;return rattacher(monthItems(y,m),k=>k===p)}
+function yearItemsC(y){return rattacher(yearItems(y),k=>k.startsWith(y+'-'))}
 const sum=a=>a.reduce((s,e)=>s+e.montant,0);
 /* type de revenu (enregistré, sinon deviné du libellé) ; exceptionnel = rattaché à un événement, ou revenu ponctuel */
 function guessCatR(lib){return guessCat(lib,REVENUS)}

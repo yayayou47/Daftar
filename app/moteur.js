@@ -54,7 +54,7 @@
     ['materiaux', ['ciment', 'sable', 'gravier', 'fer ', 'tôle', 'tole', 'bois', 'planche', 'matériau', 'materiau']],
     ['electricite', ['électric', 'electric', 'câble', 'cable', 'solaire', 'panneau']],
   ];
-  const RE_ID = /^[a-z0-9_-]{1,40}$/, RE_COULEUR = /^#[0-9a-fA-F]{6}$/, RE_DATE = /^\d{4}-\d{2}-\d{2}$/, RE_DEVISE = /^[A-Z]{3}$/;
+  const RE_ID = /^[a-z0-9_-]{1,40}$/, RE_COULEUR = /^#[0-9a-fA-F]{6}$/, RE_DATE = /^\d{4}-\d{2}-\d{2}$/, RE_MOIS = /^\d{4}-(0[1-9]|1[0-2])$/, RE_DEVISE = /^[A-Z]{3}$/;
   const copie = x => JSON.parse(JSON.stringify(x));
   const erreur = m => { throw new Error(m); };
   const horodatage = () => new Date().toISOString();
@@ -147,6 +147,13 @@
         if (part >= montant) erreur('La part ponctuelle doit être inférieure au montant.');
         out.ponctuel = part;
         out.cat_ponctuel = idsRevenus(d).has(doc.cat_ponctuel) ? doc.cat_ponctuel : 'autre';
+      }
+      const mois = String(doc.mois || '');
+      if (mois) {   // mois concerné (prime de novembre versée en décembre ; même règle que serveur.py)
+        if (!RE_MOIS.test(mois)) erreur('Mois concerné invalide (format attendu AAAA-MM).');
+        const ecart = (+mois.slice(0, 4) - +date.slice(0, 4)) * 12 + +mois.slice(5, 7) - +date.slice(5, 7);
+        if (Math.abs(ecart) > 12) erreur('Mois concerné trop éloigné de la date (12 mois au plus).');
+        if (ecart) out.mois = mois;
       }
     }
     if (nature === 'depense' && doc.tiers) {   // votre dépense versée au compte d'un tiers

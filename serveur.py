@@ -514,6 +514,7 @@ def texte(v, n):
 
 
 RE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+RE_MOIS = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 VERROU = threading.Lock()
 
 
@@ -639,15 +640,122 @@ def copier_miroir():
             for f in sorted(ici):
                 if not os.path.exists(os.path.join(ms, f)):
                     shutil.copyfile(os.path.join(SAUVEGARDES, f), os.path.join(ms, f))
-            for f in os.listdir(ms):   # sauvegardes quotidiennes élaguées ici : élaguées aussi là-bas
-                if re.match(r"^carnet-\d{4}-\d{2}-\d{2}\.json$", f) and f not in ici:
+            for f in os.listdir(ms):   # copies quotidiennes et sauvegardes automatiques élaguées ici : élaguées aussi là-bas
+                if (re.match(r"^carnet-\d{4}-\d{2}-\d{2}\.json$", f) or RE_SAUV_AUTO.match(f)) and f not in ici:
                     os.remove(os.path.join(ms, f))
     except OSError as e:
         print("  Copie miroir impossible vers %s : %s" % (m, e), file=sys.stderr)
 
 
+# Sauvegardes automatiques (2026-11-30, demande de l'utilisateur, pour la traçabilité) : chaque jour à l'heure choisie
+# (20:00 par défaut, réglable), une copie complète de carnet.json « sauvegarde-jour-AAAA-MM-JJ.json » ; le 1er de chaque mois
+# à minuit, « sauvegarde-mois-AAAA-MM.json » = situation à la fin du mois écoulé. On garde les 3 dernières de chaque sorte.
+# Principe d'exactitude : carnet.json n'est modifié que par ecrire(), qui prend d'abord les sauvegardes dues. Si le fichier
+# n'a pas changé depuis l'instant d'une sauvegarde, il EST l'état à cet instant, même si le serveur ne tournait pas à ce moment
+# (ordinateur éteint). S'il a changé après sans sauvegarde (première mise en service), la sauvegarde est sautée plutôt que fausse.
+FICHIER_SAUV_AUTO = os.path.join(DONNEES, ".sauvegardes-auto")
+HEURE_SAUV_DEFAUT = "20:00"
+GARDER_SAUV_AUTO = {"jour": 3, "mois": 3}
+RE_HEURE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+RE_SAUV_AUTO = re.compile(r"^sauvegarde-(jour-\d{4}-\d{2}-\d{2}|mois-\d{4}-\d{2})\.json$")
+
+
+def heure_sauv_auto():
+    try:
+        with open(FICHIER_SAUV_AUTO, encoding="utf-8") as f:
+            h = json.load(f).get("heure")
+    except (OSError, ValueError, AttributeError):
+        h = None
+    return h if isinstance(h, str) and RE_HEURE.match(h) else HEURE_SAUV_DEFAUT
+
+
+def regler_heure_sauv_auto(h):
+    if not isinstance(h, str) or not RE_HEURE.match(h):
+        raise ValueError("Heure invalide : format HH:MM attendu (ex. 20:00).")
+    os.makedirs(DONNEES, exist_ok=True)
+    tmp = FICHIER_SAUV_AUTO + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"heure": h}, f)
+    os.replace(tmp, FICHIER_SAUV_AUTO)
+
+
+def echeances_sauv_auto(maintenant, heure):
+    """[(clé, instant)] : la dernière sauvegarde du jour dont l'heure est passée, et la fin du mois écoulé (minuit du 1er)."""
+    hh, mm = (int(x) for x in heure.split(":"))
+    t = maintenant.replace(hour=hh, minute=mm, second=0, microsecond=0)
+    if t > maintenant:
+        t -= dt.timedelta(days=1)
+    debut = maintenant.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    return [("jour-%s" % t.date().isoformat(), t),
+            ("mois-%s" % (debut - dt.timedelta(days=1)).strftime("%Y-%m"), debut)]
+
+
+def elaguer_sauv_auto():
+    for sorte, garder in GARDER_SAUV_AUTO.items():
+        fs = sorted(f for f in os.listdir(SAUVEGARDES) if RE_SAUV_AUTO.match(f) and f.startswith("sauvegarde-%s-" % sorte))
+        for f in fs[:-garder]:
+            os.remove(os.path.join(SAUVEGARDES, f))
+
+
+def sauv_auto_si_dues(maintenant=None):
+    """Prend les sauvegardes dues (à appeler sous VERROU). Retourne les clés des sauvegardes prises."""
+    if not os.path.exists(FICHIER):
+        return []
+    maintenant = maintenant or dt.datetime.now()
+    modifie = dt.datetime.fromtimestamp(os.path.getmtime(FICHIER))
+    prises = []
+    for cle, instant in echeances_sauv_auto(maintenant, heure_sauv_auto()):
+        cible = os.path.join(SAUVEGARDES, "sauvegarde-%s.json" % cle)
+        if os.path.exists(cible) or modifie > instant:
+            continue
+        os.makedirs(SAUVEGARDES, exist_ok=True)
+        shutil.copyfile(FICHIER, cible)
+        ts = instant.timestamp()
+        try:
+            os.utime(cible, (ts, ts))   # la date du fichier = l'instant sauvegardé (affichée dans la liste)
+        except OSError as e:
+            print("  Date de la sauvegarde non posée (%s) : %s" % (cible, e), file=sys.stderr)
+        prises.append(cle)
+    if prises:
+        elaguer_sauv_auto()
+    return prises
+
+
+def liste_sauv_auto():
+    if not os.path.isdir(SAUVEGARDES):
+        return []
+    res = []
+    for f in os.listdir(SAUVEGARDES):
+        m = RE_SAUV_AUTO.match(f)
+        if not m:
+            continue
+        chemin = os.path.join(SAUVEGARDES, f)
+        try:
+            with open(chemin, encoding="utf-8") as g:
+                n = len(json.load(g).get("operations") or [])
+        except (OSError, ValueError, AttributeError):
+            n = None
+        sorte, cle = m.group(1).split("-", 1)
+        res.append({"nom": f, "sorte": sorte, "cle": cle, "operations": n,
+                    "quand": dt.datetime.fromtimestamp(os.path.getmtime(chemin)).isoformat(timespec="minutes")})
+    return sorted(res, key=lambda x: (x["sorte"] != "jour", [-ord(c) for c in x["cle"]]))   # jours puis mois, récents d'abord
+
+
+def sauv_auto_en_continu():
+    """Fil de fond : vérifie chaque minute si une sauvegarde est due (l'ordinateur allumé à l'heure de la sauvegarde)."""
+    while True:
+        try:
+            with VERROU:
+                if sauv_auto_si_dues():
+                    copier_miroir()
+        except Exception as e:  # noqa — une sauvegarde manquée ne doit pas arrêter le fil ; signalée dans le journal
+            print("  Sauvegarde automatique impossible : %s" % e, file=sys.stderr)
+        time.sleep(30)
+
+
 def ecrire(donnees):
     os.makedirs(DONNEES, exist_ok=True)
+    sauv_auto_si_dues()   # avant de modifier : carnet.json est encore l'état à l'instant d'une sauvegarde due
     sauvegarde_du_jour()
     tmp = FICHIER + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
@@ -707,6 +815,17 @@ def nettoyer(doc, d):
                 raise ValueError("La part ponctuelle doit être inférieure au montant.")
             out["ponctuel"] = part
             out["cat_ponctuel"] = doc.get("cat_ponctuel") if doc.get("cat_ponctuel") in ids_revenus(d) else "autre"
+        mois = str(doc.get("mois") or "")
+        if mois:
+            # mois concerné (2026-11-30, demande de l'utilisateur : prime de novembre versée en décembre) : les indicateurs
+            # la comptent dans ce mois ; le journal, les soldes et les relevés gardent la date. Même mois que la date = rien.
+            if not RE_MOIS.match(mois):
+                raise ValueError("Mois concerné invalide (format attendu AAAA-MM).")
+            ecart = (int(mois[:4]) - int(date[:4])) * 12 + int(mois[5:7]) - int(date[5:7])
+            if abs(ecart) > 12:
+                raise ValueError("Mois concerné trop éloigné de la date (12 mois au plus).")
+            if ecart:
+                out["mois"] = mois
     if nature == "depense" and doc.get("tiers"):
         # votre dépense versée au compte d'un tiers (votre part à la maison familiale) : elle l'alimente aussi
         if doc["tiers"] not in ids_tiers(d) or doc["tiers"] == compte:
@@ -1266,6 +1385,24 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if p == "/api/info":
             return self._json(200, {"version": VERSION, "nom": VERSION_NOM, "fichier": FICHIER, "sauvegardes": SAUVEGARDES, "app": APP_ID,
                                     "reseau": RESEAU})
+        if p == "/api/sauvegardes-auto":
+            with VERROU:
+                return self._json(200, {"heure": heure_sauv_auto(), "garder": GARDER_SAUV_AUTO, "sauvegardes": liste_sauv_auto()})
+        m = re.match(r"^/api/sauvegardes-auto/(sauvegarde-[\w-]+\.json)$", p)
+        if m and RE_SAUV_AUTO.match(m.group(1)):
+            chemin = os.path.join(SAUVEGARDES, m.group(1))
+            try:
+                with open(chemin, "rb") as f:
+                    corps = f.read()
+            except OSError:
+                return self._json(404, {"erreur": "Sauvegarde introuvable (élaguée ?)."})
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Disposition", 'attachment; filename="daftar-%s"' % m.group(1))
+            self.send_header("Content-Length", str(len(corps)))
+            self.end_headers()
+            self.wfile.write(corps)
+            return
         if p == "/api/onglet" and self._client_local():
             q = parse_qs(urlparse(self.path).query)
             return self._flux_onglet(q.get("id", [""])[0][:40] or uuid.uuid4().hex, q.get("notif", [""])[0] == "granted")
@@ -1404,6 +1541,15 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             return self._ecriture(remplacer)
         if p == "/api/parametres":
             return self._ecriture(lambda d: regler(d, corps))
+        if p == "/api/sauvegardes-auto":   # {"heure": "HH:MM"} : heure de la sauvegarde du jour (gardée hors de carnet.json)
+            if not self._origine_ok():
+                return self._json(403, {"erreur": "Origine refusée."})
+            try:
+                with VERROU:
+                    regler_heure_sauv_auto(corps.get("heure"))
+                    return self._json(200, {"heure": heure_sauv_auto(), "garder": GARDER_SAUV_AUTO, "sauvegardes": liste_sauv_auto()})
+            except ValueError as e:
+                return self._json(400, {"erreur": str(e)})
         return self._json(404, {"erreur": "Adresse inconnue."})
 
     def do_DELETE(self):
@@ -1473,7 +1619,9 @@ def main():
     with VERROU:
         if purger_corbeille(d):   # comptes supprimés depuis plus de 30 jours : effacés pour de bon
             ecrire(d)
+        sauv_auto_si_dues()   # ordinateur éteint à l'heure de la sauvegarde : carnet.json inchangé depuis = l'état à cet instant
         copier_miroir()   # au démarrage : rattrape les écritures faites pendant que le disque miroir était absent
+    threading.Thread(target=sauv_auto_en_continu, daemon=True).start()
 
     global RESEAU, CLE
     if a.reseau:

@@ -4,6 +4,19 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.25 — 2026-11-30
+
+- Sauvegardes automatiques de toute la base de données, sur l'ordinateur et sur le téléphone : chaque jour à 20:00
+  (heure réglable dans Sauvegarde et retour), une copie complète ; le 1er du mois à minuit, la situation à la fin du mois
+  écoulé. Les 3 derniers jours et les 3 dernières fins de mois sont gardés, chacun téléchargeable. Une sauvegarde n'est
+  faite que si elle est exacte : les données n'ont pas changé depuis l'heure voulue (ordinateur éteint ou téléphone
+  fermé à cette heure : elle est faite au réveil, avant toute nouvelle écriture).
+- Taux d'épargne : le dernier jour du mois, le prévisionnel ne disparaît plus et le taux réel reste « — » tant qu'un
+  revenu habituel (prime…) n'est pas tombé (le 30/11, −14,7 % s'affichait au lieu de « — · 45,7 % »).
+- Une opération : « Revenu du mois de » pour un revenu versé un autre mois que celui qu'il concerne (prime de novembre
+  reçue en décembre). Entrées, solde du mois, taux d'épargne, revenu attendu et statistiques le comptent dans ce mois ;
+  le journal et les soldes des comptes gardent la date du versement.
+
 ## 1.4.24 — 2026-11-28
 
 - Une opération : menu des membres d'un foyer ouvert vers le haut ; option « Tous les enfants » (parts égales) ; le

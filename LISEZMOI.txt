@@ -422,6 +422,19 @@ bandeau « Pensez à sauvegarder vos données » propose « Exporter
 maintenant » ou « Dans 3 jours ». Pas de rappel dans la démo ni sur
 l'ordinateur, qui garde déjà une copie chaque jour.
 
+Sauvegardes automatiques (ordinateur ET téléphone) : chaque jour à 20:00,
+Daftar enregistre une copie complète de la base de données (journal,
+opérations, comptes et relevés, patrimoine, biens, foyers, historique des
+réglages) ; les 3 derniers jours restent. Le 1er de chaque mois à minuit,
+il garde la situation à la fin du mois écoulé ; les 3 derniers mois
+restent. L'heure se règle dans Sauvegarde et retour › Sauvegardes
+automatiques ; le téléphone relié à l'ordinateur prend la même heure.
+Chaque sauvegarde se télécharge (fichier daftar-sauvegarde-….json, au
+format de carnet.json) pour vérifier un solde à une date ou repartir de
+cet état. Le téléphone ne la fait que Daftar ouvert : à l'heure s'il est
+ouvert, sinon à la prochaine ouverture, à partir de l'état enregistré à ce
+moment-là (rien n'a changé depuis : la sauvegarde est donc exacte).
+
 
 ######################################################################
 III. AVANCÉ
@@ -473,6 +486,12 @@ solde du compte et le relevé bancaire gardent le virement entier ; le taux
 d'épargne et les revenus courants ne comptent que la part habituelle ; la
 part ponctuelle va dans l'exceptionnel. Le journal l'affiche (« dont … »)
 et l'export Excel la donne dans la colonne « Dont ponctuel ».
+
+Revenu versé un autre mois que celui qu'il concerne (prime de novembre
+reçue le 5 décembre) : dans « Revenu du mois de », choisissez novembre. Les
+entrées, le solde du mois, le taux d'épargne et les statistiques le
+comptent en novembre ; le journal de décembre et le solde du compte gardent
+la date du versement (le journal affiche « revenu de novembre 2026 »).
 
 Opérations programmées (onglet « Programmées ») : frais de tenue de compte,
 abonnements (montant fixe, chaque mois, trimestre…), intérêts d'un compte
@@ -568,6 +587,9 @@ pas chiffrée : préférez Tailscale.
 ----------------------------------------------------
     ~/Daftar/donnees/carnet.json       opérations, réglages, comptes et biens
     ~/Daftar/donnees/sauvegardes/      une copie automatique par jour (60 gardées)
+                                       + sauvegardes automatiques :
+                                         sauvegarde-jour-AAAA-MM-JJ.json (3),
+                                         sauvegarde-mois-AAAA-MM.json (3, fin de mois)
 
 Copie miroir dans le dossier d'où Daftar a été installé (par exemple un
 second disque) : carnet.json est recopié à chaque modification, avec les
