@@ -84,6 +84,11 @@ PY
       cp -n "$SRC/donnees/sauvegardes/"*.json "$DEST/donnees/sauvegardes/" 2>/dev/null || true
       info "Sauvegardes reprises : $(ls "$DEST/donnees/sauvegardes" | wc -l) fichier(s)"
     fi
+    if [ -d "$SRC/donnees/documents" ]; then   # documents scannés des biens (titre foncier, quittances…)
+      mkdir -p "$DEST/donnees/documents"
+      cp -n "$SRC/donnees/documents/"* "$DEST/donnees/documents/" 2>/dev/null || true
+      info "Documents repris : $(ls "$DEST/donnees/documents" | wc -l) fichier(s)"
+    fi
     info "Données installées : $(python3 -c 'import json,sys;print(len(json.load(open(sys.argv[1],encoding="utf-8")).get("operations",[])))' "$DEST/donnees/carnet.json") lignes"
     fi
   fi

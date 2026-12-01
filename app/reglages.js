@@ -230,25 +230,121 @@ $('revSave').onclick=async()=>{
 
 /* ================= retour en arrière (historique des réglages) ================= */
 const quand=d=>{const x=new Date(d);return isNaN(x)?String(d):x.toLocaleDateString('fr-FR',{day:'2-digit',month:'2-digit',year:'2-digit'})+' à '+x.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
+/* Retour en arrière (2026-12-01, demande de l'utilisateur) : l'écran ne montre que le DERNIER changement ; « Rétablir… »
+   propose les types de réglages (postes, foyers, comptes…), chacun avec la date de son dernier changement, et remet ceux
+   qu'on coche dans leur état d'avant ce changement (regler : retablir_sections). L'historique lui-même (20 points) reste
+   enregistré. Lu par GET /api/historique dans les trois versions (résumés avec « sections » = types modifiés) ; téléphone
+   relié : lu et appliqué sur l'ordinateur. */
+const NOMS_REG={postes:'Postes',budgets:'Budgets',revenus:'Types de revenus',evenements:'Événements',programmees:'Opérations programmées',
+  comptes:'Comptes',biens:'Biens et projets',devises:'Parités des devises',foyers:'Foyers'};
+let histLecture=null,histErreur='',HRES=null;
+const NOMS_RESUME={revenus:'types de revenus',evenements:'événements',programmees:'opérations programmées',devises:'parités'};   // résumés écrits par regler
+const majuscule=t=>t?t[0].toUpperCase()+t.slice(1):t;
 function renderHistorique(){
-  if(!HIST){$('histList').innerHTML='<p class="hint">Disponible sur l\'ordinateur (ou dans la version autonome).</p>';$('origineBtn').disabled=true;return}
-  $('origineBtn').disabled=false;
-  $('histList').innerHTML=HIST.length?HIST.map((h,i)=>({h,i})).reverse().map(({h,i})=>`<div class="histrow"><span><b>${esc(h.resume||'réglages')}</b> <span class="hint">le ${quand(h.date)}${Object.keys(h.ops||{}).length?` · ${Object.keys(h.ops).length} ligne(s) reclassée(s)`:''}</span></span><button type="button" class="btn ghost" data-h="${i}">Rétablir l'état d'avant</button></div>`).join('')
-    :'<p class="hint">Aucun changement de réglages pour l\'instant.</p>';
+  if(histLecture)return histLecture;
+  if(!HRES)$('histList').innerHTML=`<p class="hint">${MODE_SYNC?'Lecture de l\'historique sur l\'ordinateur…':'Lecture de l\'historique…'}</p>`;
+  return histLecture=req('GET','/api/historique').then(h=>{HRES=Array.isArray(h)?h:null;histErreur=''},e=>{HRES=null;histErreur=e.message})
+    .finally(()=>{histLecture=null;dessinerHistorique()});
 }
-$('histList').addEventListener('click',async ev=>{const b=ev.target.closest('[data-h]');if(!b)return;const h=HIST[+b.dataset.h];
-  if(!await dialogue("Rétablir l'état d'avant ce changement ?",[['Changement',h.resume||'réglages'],['Date',quand(h.date)]],'Les réglages reviennent à cet état ; ce retour pourra lui-même être annulé.'))return;
-  try{await req('PUT','/api/parametres',{restaurer:+b.dataset.h});await charger();renderHistorique();$('histMsg').textContent='État rétabli.';annulable('Réglages rétablis.',annulerDernierReglage)}catch(e){$('histMsg').textContent=e.message}});
+function dessinerHistorique(){
+  if(!HRES){$('histList').innerHTML=`<p class="hint">${esc(histErreur||'Historique indisponible.')}</p>`;$('origineBtn').disabled=true;return}
+  $('origineBtn').disabled=false;
+  if(!HRES.length){$('histList').innerHTML='<p class="hint">Aucun changement de réglages pour l\'instant.</p>';return}
+  const h=HRES[HRES.length-1];
+  $('histList').innerHTML=`<div class="histrow ligne"><span><b>${esc(majuscule(h.resume||'réglages'))}</b> <span class="hint">dernier changement, le ${quand(h.date)}${h.n?` · ${h.n} ligne(s) reclassée(s)`:''}</span></span><button type="button" class="btn ghost small" id="retBtn" aria-haspopup="dialog">${icone('i-annuler')}<span>Rétablir…</span></button></div>`;
+}
+/* pour chaque type de réglage : rang de son dernier changement dans l'historique */
+const derniersChangements=()=>{const der={};(HRES||[]).forEach((h,i)=>(h.sections||[]).forEach(k=>{der[k]=i}));return der};
+function ouvrirRetablir(){
+  const der=derniersChangements(),ks=Object.keys(der).filter(k=>NOMS_REG[k]).sort((a,b)=>der[b]-der[a]);
+  $('retChoix').innerHTML=ks.length?ks.map(k=>{const h=HRES[der[k]];
+    return `<label class="check"><input type="checkbox" value="${k}" data-i="${der[k]}"> <span><b>${NOMS_REG[k]}</b> <span class="hint">changé le ${quand(h.date)}${h.resume&&h.resume!==(NOMS_RESUME[k]||k)?` (${esc(h.resume)})`:''}</span></span></label>`}).join('')
+    :'<p class="hint">Aucun réglage à rétablir.</p>';
+  $('retOk').disabled=true;$('retErr').textContent='';
+  if(typeof $('dlgRet').showModal==='function')$('dlgRet').showModal()}
+$('histList').addEventListener('click',ev=>{if(ev.target.closest('#retBtn'))ouvrirRetablir()});
+$('retChoix').addEventListener('change',()=>{$('retOk').disabled=!$('retChoix').querySelector('input:checked')});
+$('retNon').onclick=()=>$('dlgRet').close();
+async function retablirSections(rs){
+  await req('PUT','/api/parametres',{retablir_sections:rs});await charger();await renderHistorique();
+  const t='Rétabli comme avant : '+Object.keys(rs).map(k=>NOMS_REG[k]||k).join(', ').toLowerCase()+'.';
+  $('histMsg').textContent=t;annulable(t,annulerDernierReglage)}
+$('retOk').onclick=async()=>{const rs={};$('retChoix').querySelectorAll('input:checked').forEach(c=>{rs[c.value]=+c.dataset.i});
+  if(!Object.keys(rs).length)return;$('retOk').disabled=true;
+  try{await retablirSections(rs);$('dlgRet').close()}catch(e){$('retErr').textContent=e.message;$('retOk').disabled=false}};
 $('origineBtn').onclick=async()=>{
   if(!await dialogue("Revenir aux réglages d'origine ?",[['Remis à l\'origine','postes et mots-clés, budgets, types de revenus, parités'],['Gardés','opérations, comptes, biens, engins, maisons, événements, opérations programmées']],"Les lignes des postes retirés vont dans « Autre ». Tout se rétablit ensuite depuis la liste ci-dessus."))return;
-  try{await req('PUT','/api/parametres',{origine:true});await charger();renderHistorique();$('histMsg').textContent="Réglages d'origine rétablis.";annulable("Réglages d'origine rétablis.",annulerDernierReglage)}catch(e){$('histMsg').textContent=e.message}};
+  try{await req('PUT','/api/parametres',{origine:true});await charger();renderHistorique();$('origMsg').textContent="Réglages d'origine rétablis.";annulable("Réglages d'origine rétablis.",annulerDernierReglage)}catch(e){$('origMsg').textContent=e.message}};
+
+/* ================= corbeille des opérations (2026-12-01, demande de l'utilisateur) =================
+   Une opération supprimée va dans la corbeille (serveur.py corbeille / moteur.js) ; elle n'est effacée pour de bon qu'à
+   la fin du délai (parametres.corbeille_jours, 30 par défaut, même délai que les comptes supprimés), ou ici :
+   « Effacer » (en deux temps) ou « Vider la corbeille » (avec confirmation). Téléphone relié : lue sur l'ordinateur. */
+let CORBE=[],CORB_JOURS=30;
+const finCorbOp=(o,j)=>addJ(String(o.supprimee||'').slice(0,10),j+1);   // premier jour où purger_corbeille l'efface
+async function renderCorbeille(){
+  const box=$('corbList');
+  try{const r=await req('GET','/api/corbeille');CORBE=r.operations||[];CORB_JOURS=r.jours;$('corbJours').value=r.jours;
+    const n=CORBE.length,att=MODE_SYNC?LOC.file.filter(c=>c.type==='del').length:0;
+    $('corbResume').textContent=n?`${n} opération${n>1?'s':''} · ${r.jours} j`:`vide · ${r.jours} j`;
+    box.innerHTML=(att?`<p class="hint">${att} suppression${att>1?'s':''} pas encore envoyée${att>1?'s':''} à l'ordinateur : elle${att>1?'s':''} apparaîtr${att>1?'ont':'a'} ici après la synchronisation.</p>`:'')+
+      (n?CORBE.slice(0,200).map((o,i)=>`<div class="histrow"><span><b>${esc(o.libelle||'(sans libellé)')}</b> <span class="hint">${dmy(o.date)} · ${fmt(+o.montant||0)} · ${esc((NAT[o.nature]||NAT.depense).l)} · ${esc(nomCpt(o.compte||'especes'))} · supprimée le ${quand(o.supprimee)} · effacée pour de bon le ${dmy(finCorbOp(o,r.jours))}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><button type="button" class="btn ghost small" data-cr="${i}">${icone('i-annuler')}<span>Rétablir</span></button><button type="button" class="btn ghost small" data-ce="${i}" aria-label="Effacer pour de bon « ${esc(o.libelle||'')} »">Effacer</button></span></div>`).join('')
+        +(n>200?`<p class="hint">… et ${n-200} autres, plus anciennes.</p>`:''):'<p class="hint">La corbeille est vide.</p>');
+    $('corbVider').disabled=!n;$('corbJoursOk').disabled=false}
+  catch(e){box.innerHTML=`<p class="hint">Corbeille indisponible : ${esc(e.message)}</p>`;$('corbVider').disabled=true;$('corbJoursOk').disabled=true;$('corbResume').textContent=''}
+}
+$('corbList').addEventListener('click',async ev=>{
+  const b=ev.target.closest('[data-cr],[data-ce]');if(!b)return;
+  const o=CORBE[+(b.dataset.cr??b.dataset.ce)];if(!o)return;
+  if(b.dataset.ce!==undefined&&!b.classList.contains('armed')){   // effacer pour de bon : en deux temps, comme une suppression
+    $('corbList').querySelectorAll('.armed').forEach(x=>{x.classList.remove('armed');x.textContent='Effacer'});
+    b.classList.add('armed');b.textContent='Effacer pour de bon ?';return}
+  b.disabled=true;await corbAgir(o,b.dataset.cr!==undefined?'retablir':'effacer')});
+async function corbAgir(o,action){
+  try{await req('POST','/api/corbeille',{action,ids:[o.id]});
+    if(action==='retablir'){await charger(true);$('corbMsg').textContent=`« ${o.libelle} » rétablie dans le journal (${dmy(o.date)}).`}
+    else $('corbMsg').textContent=`« ${o.libelle} » effacée pour de bon.`}
+  catch(e){$('corbMsg').textContent=e.message}
+  await renderCorbeille()}
+$('corbList').addEventListener('keydown',ev=>{if(ev.key==='Escape')$('corbList').querySelectorAll('.armed').forEach(x=>{x.classList.remove('armed');x.textContent='Effacer'})});
+$('corbVider').onclick=async()=>{const n=CORBE.length;if(!n)return;
+  if(!await dialogue('Vider la corbeille ?',[['Effacées pour de bon',`${n} opération${n>1?'s':''}`],['Gardés','journal, comptes, biens, réglages, comptes supprimés']],"Ces opérations ne pourront plus être rétablies (seulement retrouvées dans un fichier de sauvegarde antérieur)."))return;
+  try{const r=await req('POST','/api/corbeille',{action:'vider'});$('corbMsg').textContent=`Corbeille vidée : ${r.effacees} opération${r.effacees>1?'s':''} effacée${r.effacees>1?'s':''}.`}
+  catch(e){$('corbMsg').textContent=e.message}
+  renderCorbeille()};
+$('corbJoursOk').onclick=async()=>{
+  const v=$('corbJours').value.trim(),j=/^\d+$/.test(v)?+v:NaN;
+  if(!(j>=1&&j<=365)){$('corbMsg').textContent='Choisissez un délai de 1 à 365 jours.';return}
+  if(j===CORB_JOURS){$('corbMsg').textContent=`Délai inchangé : ${j} jours.`;return}
+  if(j<CORB_JOURS){   // délai raccourci : ce qui le dépasse déjà est effacé tout de suite, on le dit avant
+    const ops=CORBE.filter(o=>finCorbOp(o,j)<=today).length,cpts=CORB.filter(c=>addJ(c.supprime,j+1)<=today).length;
+    if((ops||cpts)&&!await dialogue(`Raccourcir le délai à ${j} jours ?`,[['Effacé tout de suite',[ops?`${ops} opération${ops>1?'s':''} de la corbeille`:'',cpts?`${cpts} compte${cpts>1?'s':''} supprimé${cpts>1?'s':''} et ${cpts>1?'leurs':'ses'} opérations`:''].filter(Boolean).join(', ')]],'Supprimés depuis plus de '+j+' jours : ils ne pourront plus être rétablis.'))return}
+  try{await req('POST','/api/corbeille',{action:'delai',jours:j});await charger(true);$('corbMsg').textContent=`Délai de la corbeille : ${j} jours.`}
+  catch(e){$('corbMsg').textContent=e.message}
+  renderCorbeille()};
 
 /* ================= sauvegarde : exporter / importer (fichier JSON au format de donnees/carnet.json) ================= */
 $('savTexte').innerHTML=MODE_AUTONOME
   ?"Vos données n'existent <b>que dans cet appareil</b>. Exportez-les régulièrement (fichier <code>appya-AAAA-MM-JJ.json</code>, à garder dans un endroit sûr : Drive, ordinateur, envoi à vous-même) : sans ce fichier, désinstaller l'application ou changer de téléphone efface tout. Pour les retrouver sur un autre appareil, importez ce fichier."
   :MODE_SYNC?"Les données du téléphone sont une copie de celles de l'ordinateur. Exporter en garde une copie dans ce téléphone (Téléchargements)."
-  :"L'ordinateur garde déjà une copie chaque jour (donnees/sauvegardes). Exporter en fait une copie à déplacer où vous voulez. Ce fichier peut aussi être importé dans la version autonome (téléphone).";
-$('savImportBox').hidden=!MODE_AUTONOME;
+  :"L'ordinateur garde déjà une copie chaque jour (donnees/sauvegardes). Exporter en fait une copie à déplacer où vous voulez, qui s'importe aussi dans la version autonome (téléphone). « Importer des données » remplace les données de cet ordinateur par un tel fichier ; l'état actuel est d'abord gardé dans le dossier des sauvegardes.";
+/* Importer (2026-12-01, à côté d'Exporter) : version autonome = base de l'appareil ; ordinateur = POST /api/importer (copie
+   avant-import dans sauvegardes/). Téléphone relié : l'import se fait sur l'ordinateur, que le téléphone recopie. */
+$('savImporter').onclick=()=>$('savFichier').click();
+const icone=n=>`<svg class="ic" aria-hidden="true" focusable="false"><use href="#${n}"/></svg>`;
+/* lien web : le navigateur peut effacer les données d'un site (manque de place, « effacer les données de navigation ») ;
+   le stockage « persistant » l'en empêche, Chrome l'accorde surtout à un site installé. On dit où on en est. */
+function majStockage(){const b=$('savStock');
+  if(typeof copieHors==='function'&&copieHors()){   // APK : copie hors de l'application (noyau.js, ecrireCopieHors)
+    const f=lsGet('daftar-copie-faite'),err=lsGet('daftar-copie-erreur');b.hidden=false;
+    b.innerHTML=err?`<b>Copie hors de l'application impossible</b> : ${esc(err)}. Exportez vos données régulièrement.`
+      :`Copie hors de l'application : <code>Documents/Daftar/${esc(lsGet('daftar-copie-nom')||'daftar-donnees.json')}</code>, ${f?`mise à jour le ${esc(quand(f))}`:'faite à la prochaine saisie'}. Elle reste dans le téléphone si l'application est effacée ou désinstallée ; « Importer » la reprend.`;
+    return}
+  if(!MODE_AUTONOME||MODE_DEMO||window.Capacitor||!navigator.storage||!navigator.storage.persisted){b.hidden=true;return}
+  navigator.storage.persisted().then(p=>p||!navigator.storage.persist?p:navigator.storage.persist()).then(p=>{b.hidden=false;
+    b.innerHTML=p?"Stockage protégé : le navigateur ne videra pas ces données de lui-même. Elles disparaissent quand même si les « données des sites » sont effacées dans les réglages du navigateur : gardez un export."
+      :"<b>Stockage non protégé</b> : le navigateur peut effacer ces données s'il manque de place, et elles disparaissent si les « données des sites » sont effacées (nettoyage du téléphone, navigation privée, autre navigateur). Un navigateur ne peut pas garder vos données ailleurs que chez lui : pour qu'elles soient aussi copiées hors du navigateur (dossier Documents du téléphone), prenez l'<a href='https://github.com/yayayou47/Daftar/releases/latest' target='_blank' rel='noopener'>application Android</a>. Sinon, installez Daftar (menu ⋮ › « Installer l'application ») et exportez régulièrement."})
+  .catch(e=>{b.hidden=true;note('stockage persistant',e)})}
 $('savExport').onclick=async()=>{
   try{const d=await req('GET','/api/donnees');const nom=`appya-${new Date().toISOString().slice(0,10)}.json`;
     await enregistrerFichier(nom,new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));
@@ -256,13 +352,34 @@ $('savExport').onclick=async()=>{
     lsSet('daftar-sauvegarde-faite',new Date().toISOString());majRappelSauvegarde()}
   catch(e){$('savMsg').textContent="L'export a échoué : "+(e.message||'erreur')}
 };
+/* Importer / restaurer (2026-12-01, demande de l'utilisateur : « à quoi servent les sauvegardes si on ne peut pas les
+   importer ») : un fichier choisi, ou une sauvegarde automatique (« Restaurer »), remplace toutes les données.
+   Version autonome : base de l'appareil (copie « avant-import » gardée). Ordinateur ET téléphone relié : l'ordinateur
+   remplace carnet.json (POST /api/importer, copie avant-import-….json) ; le téléphone envoie d'abord ses saisies en
+   attente, puis recopie les données importées. */
+async function importerDonnees(d,origine){
+  d=window.AppYaMoteur.verifierImport(JSON.parse(JSON.stringify(d)));
+  const ou=MODE_AUTONOME?'cet appareil':MODE_SYNC?"l'ordinateur (et ce téléphone)":'cet ordinateur';
+  if(!await dialogue('Remplacer toutes les données ?',[['Depuis',origine],['Opérations',String(d.operations.length)],['Remplace','toutes les données de '+ou]],
+    MODE_AUTONOME?"L'état actuel est d'abord gardé : Sauvegardes automatiques › « Avant le dernier import ».":"L'état actuel est d'abord copié dans le dossier des sauvegardes de l'ordinateur (avant-import-….json)."))return null;
+  if(!MODE_AUTONOME){
+    if(MODE_SYNC){await synchroniser();if(LOC.file.length)throw new Error(`${LOC.file.length} saisie(s) du téléphone pas encore envoyée(s) à l'ordinateur : synchronisez d'abord (Tailscale actif, ordinateur allumé).`)}
+    let r;try{r=await reqServeur('POST','/api/importer',d)}catch(e){throw new Error(e.horsLigne?"L'ordinateur n'est pas joignable : l'import se fait sur l'ordinateur (Tailscale actif, ordinateur allumé).":e.message)}
+    if(MODE_SYNC)await synchroniser();await charger();
+    return `${r.operations} lignes. Ancien état gardé sur l'ordinateur : ${r.copie}.`}
+  await locCharger();
+  // les données remplacées ne sont pas perdues : une copie « avant-import » (la dernière seulement) reste téléchargeable
+  if(sauvAutoLocales()&&LOC.donnees&&(LOC.donnees.operations||[]).length){const q=new Date().toISOString();
+    await kvSet('sauv:avant-import',{quand:q,donnees:LOC.donnees});
+    await kvSet('sauvegardes-auto',((await kvGet('sauvegardes-auto'))||[]).filter(p=>p.cle!=='avant-import').concat([{cle:'avant-import',quand:q,operations:LOC.donnees.operations.length}]))}
+  LOC.donnees=d;await locSauver();await charger();
+  lsSet('daftar-sauvegarde-faite',new Date().toISOString());majRappelSauvegarde();
+  return `${d.operations.length} lignes. L'état d'avant reste dans « Avant le dernier import ».`}
 $('savFichier').onchange=async ev=>{
-  const f=ev.target.files[0];ev.target.value='';if(!f||!MODE_AUTONOME)return;
-  try{const d=window.AppYaMoteur.verifierImport(JSON.parse(await f.text()));
-    if(!confirm(`Remplacer toutes les données de cet appareil par ce fichier (${d.operations.length} lignes) ? Les données actuelles seront perdues, sauf si vous les avez exportées.`))return;
-    await locCharger();LOC.donnees=d;await locSauver();await charger();$('savMsg').textContent=`Sauvegarde importée : ${d.operations.length} lignes.`;
-    lsSet('daftar-sauvegarde-faite',new Date().toISOString());majRappelSauvegarde()}
-  catch(e){$('savMsg').textContent="Import impossible : "+(e instanceof SyntaxError?"ce fichier n'est pas un JSON valide.":e.message)}
+  const f=ev.target.files[0];ev.target.value='';if(!f)return;
+  try{let d;try{d=JSON.parse(await f.text())}catch(e){throw new Error("ce fichier n'est pas un JSON valide.")}
+    const m=await importerDonnees(d,'fichier '+f.name);if(m){$('savMsg').textContent='Données importées : '+m;renderSauvAuto();renderCorbeille()}}
+  catch(e){$('savMsg').textContent='Import impossible : '+e.message}
 };
 
 /* ================= sauvegardes automatiques : liste et heure (prises par serveur.py sauv_auto_si_dues, ou noyau.js sauvAutoDues) ======= */
@@ -270,6 +387,7 @@ let SAUV_AUTO=[];
 const MOIS_LONGS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
 const heureDe=q=>{const x=new Date(q);return isNaN(x)?'':x.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
 function libSauvAuto(p){
+  if(p.sorte==='avant-import')return {titre:'Avant le dernier import',detail:`données remplacées le ${quand(p.quand)}`};
   if(p.sorte==='mois'){const [y,m]=p.cle.split('-').map(Number);return {titre:`Fin ${MOIS_LONGS[m-1]} ${y}`,detail:`situation au 1er ${MOIS_LONGS[m%12]} à minuit`}}
   const d=new Date(p.cle+'T12:00');return {titre:`Jour du ${d.toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'})}`,detail:`état à ${heureDe(p.quand)}`};
 }
@@ -278,18 +396,27 @@ async function lireSauvAuto(){
   await locCharger();await sauvAutoDues();
   if(MODE_SYNC){try{const r=await reqServeur('GET','/api/sauvegardes-auto');if(r&&RE_HEURE.test(r.heure||''))lsSet('daftar-sauvegarde-heure',r.heure)}   // même heure que l'ordinateur
     catch(e){note("heure des sauvegardes de l'ordinateur",e)}}
-  const L=((await kvGet('sauvegardes-auto'))||[]).map(p=>({...p,local:p.cle,sorte:p.cle.slice(0,4),cle:p.cle.slice(5)}));
-  L.sort((a,b)=>(a.sorte!==b.sorte)?(a.sorte==='jour'?-1:1):(a.cle<b.cle?1:-1));
+  const L=((await kvGet('sauvegardes-auto'))||[]).map(p=>p.cle==='avant-import'?{...p,local:p.cle,sorte:p.cle,cle:p.quand.slice(0,10)}:({...p,local:p.cle,sorte:p.cle.slice(0,4),cle:p.cle.slice(5)}));
+  const rang={jour:0,mois:1,'avant-import':2};
+  L.sort((a,b)=>(a.sorte!==b.sorte)?rang[a.sorte]-rang[b.sorte]:(a.cle<b.cle?1:-1));
   return {heure:heureSauvAuto(),sauvegardes:L};
 }
 async function renderSauvAuto(){
   const box=$('sauvList');
   if(MODE_DEMO){box.innerHTML='<p class="hint">Pas de sauvegardes automatiques dans la démonstration.</p>';$('sauvHeure').disabled=true;return}
   try{const r=await lireSauvAuto();SAUV_AUTO=r.sauvegardes||[];$('sauvHeure').value=r.heure;
-    box.innerHTML=SAUV_AUTO.length?SAUV_AUTO.map((p,i)=>{const l=libSauvAuto(p);return `<div class="histrow"><span><b>${esc(l.titre)}</b> <span class="hint">${esc(l.detail)}${p.operations!=null?` · ${p.operations} opérations`:''}</span></span><button type="button" class="btn ghost" data-sauv="${i}">Télécharger</button></div>`}).join('')
+    box.innerHTML=SAUV_AUTO.length?SAUV_AUTO.map((p,i)=>{const l=libSauvAuto(p);return `<div class="histrow ligne"><span><b>${esc(l.titre)}</b> <span class="hint">${esc(l.detail)}${p.operations!=null?` · ${p.operations} opérations`:''}</span></span><span class="savbtns"><button type="button" class="btn ghost small" data-sauv="${i}">${icone('i-sauve')}<span>Télécharger</span></button><button type="button" class="btn ghost small" data-restaurer="${i}">${icone('i-annuler')}<span>Restaurer</span></button></span></div>`}).join('')
       :`<p class="hint">Aucune sauvegarde automatique pour l'instant : la première sera faite à ${esc(r.heure)}${sauvAutoLocales()?', Daftar ouvert (sinon à sa prochaine ouverture)':''}.</p>`}
   catch(e){box.innerHTML=`<p class="hint">Sauvegardes automatiques indisponibles : ${esc(e.message)}</p>`}
 }
+async function lireSauvegarde(p){
+  if(p.local){const x=await kvGet('sauv:'+p.local);if(!x)throw new Error('sauvegarde introuvable (déjà remplacée ?).');return x.donnees}
+  return reqServeur('GET','/api/sauvegardes-auto/'+encodeURIComponent(p.nom))}
+$('sauvList').addEventListener('click',async ev=>{const r=ev.target.closest('[data-restaurer]');if(!r)return;const p=SAUV_AUTO[+r.dataset.restaurer];if(!p)return;
+  r.disabled=true;
+  try{const m=await importerDonnees(await lireSauvegarde(p),libSauvAuto(p).titre+' ('+libSauvAuto(p).detail+')');if(m)$('sauvAutoMsg').textContent='Sauvegarde restaurée : '+m}
+  catch(e){$('sauvAutoMsg').textContent='Restauration impossible : '+e.message}
+  r.disabled=false;renderSauvAuto();renderCorbeille()});
 $('sauvList').addEventListener('click',async ev=>{const b=ev.target.closest('[data-sauv]');if(!b)return;const p=SAUV_AUTO[+b.dataset.sauv];
   try{let d;
     if(p.local){const x=await kvGet('sauv:'+p.local);if(!x)throw new Error('sauvegarde introuvable (déjà remplacée ?).');d=x.donnees}

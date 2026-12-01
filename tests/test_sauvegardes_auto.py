@@ -85,5 +85,27 @@ class SauvegardesAuto(unittest.TestCase):
         self.assertEqual(self.s.sauv_auto_si_dues(dt.datetime(2026, 12, 1, 6, 45)), ["jour-2026-12-01", "mois-2026-11"])
 
 
+    def test_documents_dans_le_miroir(self):
+        # copie miroir (01/12) : les documents scannés y sont copiés, et retirés quand ils sont supprimés ici
+        miroir = os.path.join(self.dossier, "miroir")
+        os.makedirs(miroir)
+        with open(self.s.FICHIER_MIROIR, "w", encoding="utf-8") as f:
+            f.write(miroir + "\n")
+        os.makedirs(self.s.DOCUMENTS)
+        doc = os.path.join(self.s.DOCUMENTS, "0123456789abcdef")
+        with open(doc, "wb") as f:
+            f.write(b"%PDF-1.4 titre foncier")
+        with open(os.path.join(miroir, "documents-autre.txt"), "w") as f:
+            f.write("à garder")
+        self.s.copier_miroir()
+        copie = os.path.join(miroir, "documents", "0123456789abcdef")
+        with open(copie, "rb") as f:
+            self.assertEqual(f.read(), b"%PDF-1.4 titre foncier")
+        os.remove(doc)
+        self.s.copier_miroir()
+        self.assertFalse(os.path.exists(copie))
+        self.assertTrue(os.path.exists(os.path.join(miroir, "documents-autre.txt")))
+
+
 if __name__ == "__main__":
     unittest.main()

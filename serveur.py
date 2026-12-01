@@ -37,7 +37,7 @@ import uuid
 import webbrowser
 from http.cookies import SimpleCookie
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlparse, quote
 
 
 
@@ -104,7 +104,13 @@ def ids_postes(d):
 #   pret            sort de « compte », ouvre une créance sur « personne »
 #   remboursement   entre sur « compte », réduit la créance de « personne »
 #   investissement  sort de « compte », s'ajoute au coût du « bien » (construction, entretien)
-NATURES = ("depense", "revenu", "virement", "pret", "remboursement", "investissement")
+NATURES = ("depense", "revenu", "virement", "pret", "remboursement", "investissement", "cession")
+# « cession » (2026-12-01) : argent reçu de la vente d'un bien (vente comptant, ou encaissement d'une échéance du reste dû) ;
+# entrée sur le compte, ni revenu ni dépense ; le reste dû est une créance sur l'acheteur (vente du bien, dans biens).
+DOCUMENTS = os.path.join(DONNEES, "documents")   # documents scannés des biens (croquis, titre foncier…), un fichier par document
+RE_DOC_ID = re.compile(r"^[0-9a-f]{16}$")
+RE_GPS = re.compile(r"^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$")
+TAILLE_DOC_MAX = 20_000_000
 TYPES_COMPTE = ("especes", "courant", "epargne", "carte", "mobile", "tiers")
 # « tiers » : compte géré pour quelqu'un d'autre (personne ou personne morale), gardé à part de vos comptes ;
 # ses opérations ne comptent pas dans vos dépenses ni vos revenus
@@ -359,7 +365,7 @@ def synchroniser(d, corps):
         if ch.get("type") == "params":
             # réglages faits sur le téléphone (même hors ligne) : appliqués ici dans l'ordre de saisie
             corps_p = ch.get("corps")
-            if not isinstance(corps_p, dict) or corps_p.get("restaurer") is not None:
+            if not isinstance(corps_p, dict) or corps_p.get("restaurer") is not None or corps_p.get("retablir_sections") is not None:
                 rejets.append({"id": cid, "erreur": "Réglage mal formé."})
                 continue
             if isinstance(ch.get("base"), dict):
@@ -390,6 +396,7 @@ def synchroniser(d, corps):
                 continue
             ops.remove(ex)
             del index[cid]
+            mettre_a_la_corbeille(d, ex, maj)
             t = marquer(d, {"id": cid}, maj)
             d["supprimees"] = [x for x in d["supprimees"] if x["id"] != cid] + [t]
             tombes[cid] = t
@@ -413,6 +420,7 @@ def synchroniser(d, corps):
             else:
                 ops.append(nouv)
             index[cid] = nouv
+            hors_corbeille(d, cid)
             if t:
                 d["supprimees"] = [x for x in d["supprimees"] if x["id"] != cid]
                 tombes.pop(cid, None)
@@ -471,38 +479,188 @@ def montant_signe(v, quoi="Solde"):
     return int(m) if m.is_integer() else round(m, 2)
 
 
-DELAI_CORBEILLE = 30   # jours pendant lesquels un compte supprimé peut être rétabli
+DELAI_CORBEILLE = 30   # jours, par défaut, avant l'effacement définitif (réglable : parametres.corbeille_jours)
+JOURS_CORBEILLE_MAX = 365
+
+
+def delai_corbeille(d):
+    """Délai de la corbeille choisi par l'utilisateur (1 à 365 jours), sinon DELAI_CORBEILLE."""
+    j = d.get("parametres", {}).get("corbeille_jours")
+    return j if isinstance(j, int) and not isinstance(j, bool) and 1 <= j <= JOURS_CORBEILLE_MAX else DELAI_CORBEILLE
+
+
+# Corbeille des opérations (2026-12-01, demande de l'utilisateur : aucune suppression ne doit être définitive d'emblée).
+# Une opération supprimée quitte d["operations"] (avec sa trace dans d["supprimees"], pour la synchronisation) et est
+# gardée ENTIÈRE dans d["corbeille"], avec « supprimee » = horodatage de la suppression. Elle n'est effacée pour de
+# bon que par purger_corbeille (délai écoulé) ou par corbeille() (« effacer », « vider »).
+def mettre_a_la_corbeille(d, op, quand=None):
+    d["corbeille"] = [x for x in d.get("corbeille") or [] if x.get("id") != op.get("id")] + [dict(op, supprimee=quand or horodatage())]
+
+
+def hors_corbeille(d, ident):
+    """Opération réécrite (rétablie, recréée par le téléphone) : elle ne reste pas aussi dans la corbeille."""
+    if any(x.get("id") == ident for x in d.get("corbeille") or []):
+        d["corbeille"] = [x for x in d["corbeille"] if x.get("id") != ident]
+
+
+def _jours_depuis(jour, date_txt):
+    """Jours écoulés depuis date_txt (AAAA-MM-JJ…) ; None si la date est illisible (rien n'est alors effacé)."""
+    try:
+        return (jour - dt.date.fromisoformat(str(date_txt)[:10])).days
+    except ValueError:
+        return None
 
 
 def purger_corbeille(d, aujourdhui=None):
-    """Efface pour de bon les comptes supprimés depuis plus de DELAI_CORBEILLE jours, avec leurs opérations
-    (compte ou destination du virement) ; les dépenses qui y étaient versées perdent seulement ce lien.
-    Chaque opération effacée laisse sa trace dans d["supprimees"] (synchronisation du téléphone). Rend True si modifié."""
+    """Efface pour de bon ce qui est dans la corbeille depuis plus que le délai choisi (delai_corbeille) : les opérations
+    supprimées, et les comptes supprimés avec leurs opérations (compte ou destination du virement) ; les dépenses qui y
+    étaient versées perdent seulement ce lien. Chaque opération effacée laisse sa trace dans d["supprimees"]
+    (synchronisation du téléphone). Rend True si modifié."""
     jour = aujourdhui or dt.date.today()
+    delai = delai_corbeille(d)
+    perime = lambda q: (lambda n: n is not None and n > delai)(_jours_depuis(jour, q))
+    corb = d.get("corbeille") or []
+    garde_c = [x for x in corb if not perime(x.get("supprimee"))]
+    modifie = len(garde_c) != len(corb)
+    if modifie:
+        d["corbeille"] = garde_c
     prm = d.get("parametres", {})
-    perimes = set()
-    for c in prm.get("comptes", []):
-        try:
-            if c.get("supprime") and (jour - dt.date.fromisoformat(c["supprime"])).days > DELAI_CORBEILLE:
-                perimes.add(c["id"])
-        except ValueError:
-            pass
+    perimes = {c["id"] for c in prm.get("comptes", []) if c.get("supprime") and perime(c["supprime"])}
     if not perimes:
-        return False
+        return modifie
     garde = []
     for o in d.get("operations", []):
         if o.get("compte") in perimes or o.get("vers") in perimes:
             d["supprimees"] = [t for t in d.setdefault("supprimees", []) if t["id"] != o.get("id")] + [marquer(d, {"id": o.get("id")})]
             continue
-        if o.get("tiers") in perimes:
-            o.pop("tiers")
-            marquer(d, o)
         garde.append(o)
     d["operations"] = garde
     prm["comptes"] = [c for c in prm.get("comptes", []) if c["id"] not in perimes]
     prm["programmees"] = [p for p in prm.get("programmees", []) or [] if p.get("compte") not in perimes]
     marquer_parametres(d)
     return True
+
+
+def verifier_import(n):
+    """Fichier importé : une sauvegarde Daftar au format 5 (même contrôle que verifierImport dans moteur.js)."""
+    if not isinstance(n, dict) or n.get("version") != 5 or not isinstance(n.get("operations"), list) or not isinstance(n.get("parametres"), dict):
+        raise ValueError("Ce fichier n'est pas une sauvegarde Daftar (format 5).")
+    prm = n["parametres"]
+    if not isinstance(prm.get("postes"), list) or not isinstance(prm.get("comptes"), list):
+        raise ValueError("Sauvegarde incomplète : postes ou comptes absents.")
+    if any(not isinstance(o, dict) or not o.get("id") for o in n["operations"]):
+        raise ValueError("Sauvegarde abîmée : une ligne sans identifiant.")
+    return n
+
+
+def importer(d, n):
+    """POST /api/importer (ordinateur, 2026-12-01) : remplace toutes les données par une sauvegarde. L'état remplacé est
+    d'abord copié dans sauvegardes/avant-import-….json. Tout reçoit une révision neuve (le téléphone relié recharge tout),
+    et les opérations absentes de la sauvegarde laissent leur trace dans « supprimees »."""
+    n = json.loads(json.dumps(verifier_import(n)))
+    os.makedirs(SAUVEGARDES, exist_ok=True)
+    copie = os.path.join(SAUVEGARDES, "avant-import-%s.json" % dt.datetime.now().strftime("%Y-%m-%d-%H%M%S"))
+    with open(copie, "w", encoding="utf-8") as f:
+        json.dump(d, f, ensure_ascii=False)
+    for vieux in sorted(f for f in os.listdir(SAUVEGARDES) if RE_AVANT_IMPORT.match(f))[:-3]:
+        os.remove(os.path.join(SAUVEGARDES, vieux))
+    rev = max(int(d.get("rev", 0) or 0), int(n.get("rev", 0) or 0)) + 1
+    ids = {o["id"] for o in n["operations"]}
+    maj = horodatage()
+    tombes = [t for t in n.get("supprimees") or [] if isinstance(t, dict) and t.get("id") not in ids]
+    vus = {t.get("id") for t in tombes}
+    tombes += [{"id": o.get("id"), "maj": maj, "rev": rev} for o in d.get("operations", []) if o.get("id") not in ids and o.get("id") not in vus]
+    for o in n["operations"]:
+        o["rev"] = rev
+    n["parametres"]["rev"] = rev
+    n.update({"rev": rev, "supprimees": tombes, "corbeille": n.get("corbeille") if isinstance(n.get("corbeille"), list) else []})
+    n["parametres"].setdefault("biens", [])
+    n["parametres"].setdefault("budgets", {})
+    d.clear()
+    d.update(n)
+    convertir_versements_tiers(d)   # sauvegarde d'avant le 01/12 : anciens « Versé au compte de » convertis
+    return {"operations": len(n["operations"]), "copie": os.path.basename(copie)}
+
+
+def etat_corbeille(d):
+    """GET /api/corbeille : délai et opérations de la corbeille, la plus récemment supprimée d'abord."""
+    return {"jours": delai_corbeille(d),
+            "operations": sorted(d.get("corbeille") or [], key=lambda x: str(x.get("supprimee", "")), reverse=True)}
+
+
+def resume_historique(d):
+    """GET /api/historique : les points de retour en arrière, sans les réglages qu'ils contiennent (mêmes rangs) ;
+    « sections » = types de réglages que ce changement a modifiés (état d'avant ≠ état d'avant le point suivant, ou
+    réglages actuels pour le dernier)."""
+    h = d.get("historique") or []
+    out = []
+    for i, e in enumerate(h):
+        avant = e.get("parametres") or {}
+        apres = (h[i + 1].get("parametres") or {}) if i + 1 < len(h) else d.get("parametres", {})
+        out.append({"date": e.get("date"), "resume": e.get("resume"), "n": len(e.get("ops") or {}),
+                    "sections": [k for k in SECTIONS_REGLAGES if avant.get(k) != apres.get(k)]})
+    return out
+
+
+def convertir_versements_tiers(d):
+    """« Versé au compte de » retiré le 2026-12-01 (demande de l'utilisateur, qui note un versement au compte d'un tiers
+    comme un revenu de ce compte, plus sa propre dépense). Une ancienne dépense liée (champ « tiers ») est convertie à
+    cette méthode : la dépense reste, sans le lien, et un revenu du même montant entre sur le compte du tiers (même date,
+    même libellé) ; le solde du tiers ne change pas. Idempotent. Rend le nombre de dépenses converties."""
+    tiers, n = ids_tiers(d), 0
+    for o in list(d.get("operations", [])):
+        if "tiers" not in o:
+            continue
+        t = o.pop("tiers")
+        if o.get("nature") == "depense" and t in tiers and t != o.get("compte"):
+            d["operations"].append(marquer(d, {"id": uuid.uuid4().hex[:12], "date": o.get("date"), "montant": o.get("montant"),
+                                               "libelle": o.get("libelle"), "nature": "revenu", "compte": t, "cat_revenu": "autre",
+                                               "cree": o.get("cree") or horodatage()}))
+        marquer(d, o)
+        n += 1
+    return n
+
+
+def corbeille(d, corps, aujourdhui=None):
+    """POST /api/corbeille : {"action": "retablir" | "effacer", "ids": [...]}, {"action": "vider"},
+    {"action": "delai", "jours": N}. Rétablir remet l'opération telle quelle (même identifiant) dans le journal."""
+    if not isinstance(corps, dict):
+        raise ValueError("Corps de requête invalide.")
+    action = corps.get("action")
+    corb = d.get("corbeille") or []
+    if action == "delai":
+        j = corps.get("jours")
+        if isinstance(j, bool) or not isinstance(j, (int, float)) or j != int(j) or not 1 <= j <= JOURS_CORBEILLE_MAX:
+            raise ValueError("Le délai de la corbeille va de 1 à %d jours." % JOURS_CORBEILLE_MAX)
+        d.setdefault("parametres", {})["corbeille_jours"] = int(j)
+        marquer_parametres(d)
+        purger_corbeille(d, aujourdhui)   # délai raccourci : effet immédiat (l'écran l'a annoncé avant de demander)
+        return {"jours": int(j)}
+    if action == "vider":
+        d["corbeille"] = []
+        return {"effacees": len(corb)}
+    if action not in ("retablir", "effacer"):
+        raise ValueError("Action de corbeille inconnue.")
+    ids = corps.get("ids")
+    if not isinstance(ids, list) or not ids:
+        raise ValueError("Aucune opération désignée.")
+    ids = {str(i) for i in ids}
+    choisies = [x for x in corb if x.get("id") in ids]
+    if len(choisies) != len(ids):
+        raise ValueError("Opération introuvable dans la corbeille (déjà effacée ?).")
+    d["corbeille"] = [x for x in corb if x.get("id") not in ids]
+    if action == "effacer":
+        return {"effacees": len(choisies)}
+    presents = {o.get("id") for o in d.get("operations", [])}
+    retablies = []
+    for x in choisies:
+        if x.get("id") in presents:
+            continue
+        o = marquer(d, {k: v for k, v in x.items() if k != "supprimee"})
+        d.setdefault("operations", []).append(o)
+        retablies.append(o)
+    d["supprimees"] = [t for t in d.get("supprimees", []) if t["id"] not in ids]
+    return {"retablies": retablies}
 
 
 def ids_tiers(d):
@@ -608,7 +766,7 @@ def sauvegarde_du_jour():
 
 
 # Copie miroir : le dossier d'où Daftar a été installé (ex. un second disque) reçoit, dans son
-# donnees/, une copie à jour de carnet.json et des sauvegardes. Ce dossier se copie tel quel sur un autre
+# donnees/, une copie à jour de carnet.json, des sauvegardes et des documents scannés des biens. Ce dossier se copie tel quel sur un autre
 # ordinateur : « bash installer.sh » y reprend les données. Le chemin est écrit par l'installateur dans
 # donnees/.miroir ; disque absent (non monté) = copie sautée, refaite à l'écriture suivante.
 FICHIER_MIROIR = os.path.join(DONNEES, ".miroir")
@@ -623,6 +781,25 @@ def dossier_miroir():
     if not chemin or not os.path.isdir(chemin) or os.path.realpath(chemin) == os.path.realpath(DONNEES):
         return None
     return chemin
+
+
+def copier_documents_miroir(m):
+    """Documents scannés des biens (2026-12-01, demande de l'utilisateur) : chaque fichier de donnees/documents est copié une
+    fois dans le miroir (nouveau, ou de taille différente) ; un document supprimé ici est retiré là-bas. Seuls les noms de
+    documents (16 caractères hexadécimaux) sont touchés dans le miroir."""
+    ici = {f for f in os.listdir(DOCUMENTS) if RE_DOC_ID.match(f)} if os.path.isdir(DOCUMENTS) else set()
+    md = os.path.join(m, "documents")
+    if not ici and not os.path.isdir(md):
+        return
+    os.makedirs(md, exist_ok=True)
+    for f in sorted(ici):
+        src, dst = os.path.join(DOCUMENTS, f), os.path.join(md, f)
+        if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(src):
+            shutil.copyfile(src, dst + ".tmp")
+            os.replace(dst + ".tmp", dst)
+    for f in os.listdir(md):
+        if RE_DOC_ID.match(f) and f not in ici:
+            os.remove(os.path.join(md, f))
 
 
 def copier_miroir():
@@ -643,6 +820,7 @@ def copier_miroir():
             for f in os.listdir(ms):   # copies quotidiennes et sauvegardes automatiques élaguées ici : élaguées aussi là-bas
                 if (re.match(r"^carnet-\d{4}-\d{2}-\d{2}\.json$", f) or RE_SAUV_AUTO.match(f)) and f not in ici:
                     os.remove(os.path.join(ms, f))
+        copier_documents_miroir(m)
     except OSError as e:
         print("  Copie miroir impossible vers %s : %s" % (m, e), file=sys.stderr)
 
@@ -658,6 +836,7 @@ HEURE_SAUV_DEFAUT = "20:00"
 GARDER_SAUV_AUTO = {"jour": 3, "mois": 3}
 RE_HEURE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
 RE_SAUV_AUTO = re.compile(r"^sauvegarde-(jour-\d{4}-\d{2}-\d{2}|mois-\d{4}-\d{2})\.json$")
+RE_AVANT_IMPORT = re.compile(r"^avant-import-\d{4}-\d{2}-\d{2}-\d{6}\.json$")   # état remplacé par un import (importer), 3 gardés
 
 
 def heure_sauv_auto():
@@ -738,7 +917,18 @@ def liste_sauv_auto():
         sorte, cle = m.group(1).split("-", 1)
         res.append({"nom": f, "sorte": sorte, "cle": cle, "operations": n,
                     "quand": dt.datetime.fromtimestamp(os.path.getmtime(chemin)).isoformat(timespec="minutes")})
-    return sorted(res, key=lambda x: (x["sorte"] != "jour", [-ord(c) for c in x["cle"]]))   # jours puis mois, récents d'abord
+    res.sort(key=lambda x: (x["sorte"] != "jour", [-ord(c) for c in x["cle"]]))   # jours puis mois, récents d'abord
+    avant = sorted(f for f in os.listdir(SAUVEGARDES) if RE_AVANT_IMPORT.match(f))
+    if avant:   # le dernier état remplacé par un import, pour pouvoir y revenir
+        chemin = os.path.join(SAUVEGARDES, avant[-1])
+        try:
+            with open(chemin, encoding="utf-8") as g:
+                n = len(json.load(g).get("operations") or [])
+        except (OSError, ValueError, AttributeError):
+            n = None
+        res.append({"nom": avant[-1], "sorte": "avant-import", "cle": avant[-1][13:23], "operations": n,
+                    "quand": dt.datetime.fromtimestamp(os.path.getmtime(chemin)).isoformat(timespec="minutes")})
+    return res
 
 
 def sauv_auto_en_continu():
@@ -802,10 +992,14 @@ def nettoyer(doc, d):
             if not RE_DATE.match(ech):
                 raise ValueError("Échéance invalide (format attendu AAAA-MM-JJ).")
             out["echeance"] = ech
-    elif nature == "investissement":
+    elif nature in ("investissement", "cession"):
         if doc.get("bien") not in ids_de(d, "biens"):
-            raise ValueError("Choisissez le bien concerné par l'investissement.")
+            raise ValueError("Choisissez le bien concerné par l'investissement." if nature == "investissement" else "Choisissez le bien vendu.")
         out["bien"] = doc["bien"]
+        if doc.get("achat") is True and nature == "investissement":
+            # achat du bien lui-même (2026-12-01, demande de l'utilisateur) : la sortie d'argent du prix d'achat, notée au
+            # journal ; le coût de revient ne le compte qu'une fois (prix d'achat du bien, sinon ces opérations)
+            out["achat"] = True
     if nature == "revenu":
         out["cat_revenu"] = doc.get("cat_revenu") if doc.get("cat_revenu") in ids_revenus(d) else "autre"
         if doc.get("ponctuel") not in (None, "", 0):
@@ -826,11 +1020,6 @@ def nettoyer(doc, d):
                 raise ValueError("Mois concerné trop éloigné de la date (12 mois au plus).")
             if ecart:
                 out["mois"] = mois
-    if nature == "depense" and doc.get("tiers"):
-        # votre dépense versée au compte d'un tiers (votre part à la maison familiale) : elle l'alimente aussi
-        if doc["tiers"] not in ids_tiers(d) or doc["tiers"] == compte:
-            raise ValueError("Compte du tiers inconnu : %s" % doc["tiers"])
-        out["tiers"] = doc["tiers"]
     if nature == "depense" and doc.get("pour"):
         # pour qui : un foyer (dépense commune) OU un ou plusieurs membres (part égale de chacun)
         pour, connus = doc["pour"] if isinstance(doc["pour"], list) else [doc["pour"]], ids_pour(d)
@@ -1023,23 +1212,59 @@ def nettoyer_comptes(liste, d):
             c["taux"] = montant_positif(x.get("taux"), "Taux d'intérêt de %s" % nom, zero=True)
             c["periode"] = int(montant_positif(x.get("periode") or 12, "Période des intérêts"))
         if cid != "especes" and RE_DATE.match(str(x.get("supprime") or "")):
-            c["supprime"] = x["supprime"]   # compte supprimé ce jour-là : masqué, rétablissable 30 jours (purger_corbeille)
+            c["supprime"] = x["supprime"]   # compte supprimé ce jour-là : masqué, rétablissable pendant le délai de la corbeille (purger_corbeille)
         if typ == "tiers":
             c["titulaire"] = texte(x.get("titulaire"), 60) or nom
             c["morale"] = bool(x.get("morale"))          # personne morale (association, famille, entreprise…)
-            c["moi"] = nettoyer_mots(x.get("moi"))       # vos noms dans les notes de ce compte (« prt Ali » = votre part)
-            c["contrib"] = nettoyer_mots(x.get("contrib"))   # libellés de vos dépenses versées à ce compte
             if x.get("sourdine"):
                 c["sourdine"] = True   # solde négatif (avance) gardé dans le compte mais pas compté dans le patrimoine
         comptes.append(c)
     if "especes" not in vus:
         comptes.insert(0, json.loads(json.dumps(COMPTES_DEFAUT[0])))
     ops = d.get("operations", [])
-    utilises = {o.get("compte") for o in ops} | {o.get("vers") for o in ops} | {o.get("tiers") for o in ops}
+    utilises = {o.get("compte") for o in ops} | {o.get("vers") for o in ops}
     manquants = (utilises - {None}) - {c["id"] for c in comptes}
     if manquants:
         raise ValueError("Impossible de supprimer un compte qui a des opérations : %s" % ", ".join(sorted(manquants)))
     return comptes
+
+
+def nettoyer_fiche_bien(x, nom):
+    """Vente, localisation, dimensions et documents d'un bien (2026-12-01, demande de l'utilisateur)."""
+    out = {}
+    vt = x.get("vente")
+    if vt:
+        if not isinstance(vt, dict) or not RE_DATE.match(str(vt.get("date") or "")):
+            raise ValueError("Date de vente invalide pour %s." % nom)
+        ech = str(vt.get("echeance") or "")
+        if ech and not RE_DATE.match(ech):
+            raise ValueError("Échéance de la vente invalide pour %s." % nom)
+        out["vente"] = {"date": vt["date"], "prix": montant_positif(vt.get("prix"), "Prix de vente de %s" % nom),
+                        "acheteur": texte(vt.get("acheteur"), 60), "echeance": ech}
+    gps = texte(x.get("gps"), 60)
+    if gps:
+        m = RE_GPS.match(gps)
+        if not m or abs(float(m.group(1))) > 90 or abs(float(m.group(2))) > 180:
+            raise ValueError("Position GPS invalide pour %s (ex. 12.1348, 15.0557)." % nom)
+        out["gps"] = "%s, %s" % (m.group(1), m.group(2))
+    for k, quoi in (("superficie", "Superficie"), ("longueur", "Longueur"), ("largeur", "Largeur")):
+        if x.get(k) not in (None, "", 0):
+            out[k] = montant_positif(x.get(k), "%s de %s" % (quoi, nom))
+    docs = []
+    for doc in x.get("documents") or []:
+        did = str((doc or {}).get("id") or "")
+        if not RE_DOC_ID.match(did):
+            raise ValueError("Document invalide pour %s." % nom)
+        try:
+            taille = max(0, int(float(doc.get("taille") or 0)))
+        except (TypeError, ValueError):
+            taille = 0
+        dd = str(doc.get("date") or "")
+        docs.append({"id": did, "type": texte(doc.get("type"), 60) or "Autre", "nom": texte(doc.get("nom"), 120) or "document",
+                     "date": dd if RE_DATE.match(dd) else "", "mime": texte(doc.get("mime"), 80), "taille": taille})
+    if docs:
+        out["documents"] = docs
+    return out
 
 
 def nettoyer_biens(liste, d):
@@ -1066,6 +1291,10 @@ def nettoyer_biens(liste, d):
                       "poste": x.get("poste") if x.get("poste") in postes else "",
                       "mots": nettoyer_mots(x.get("mots")),
                       "estimations": [{"date": k, "valeur": est[k]} for k in sorted(est)]})
+        sorte = texte(x.get("sorte"), 40)
+        if sorte and not x.get("vehicule") and not x.get("maison"):
+            biens[-1]["sorte"] = sorte   # type choisi par l'utilisateur pour un bien simple (terrain, bétail…), 2026-12-01
+        biens[-1].update(nettoyer_fiche_bien(x, nom))
         if x.get("vehicule"):
             vg = x.get("vidange") or {}
             def km(k, defaut=0):
@@ -1086,7 +1315,7 @@ def nettoyer_biens(liste, d):
                 biens[-1]["maison"] = True
             biens[-1]["projet"] = {"budget": montant_positif(pj.get("budget") or 0, "Budget du projet", zero=True),
                                    "echeance": ech, "note": texte(pj.get("note"), 300)}
-    manquants = ({o.get("bien") for o in d.get("operations", []) if o.get("nature") == "investissement"}
+    manquants = ({o.get("bien") for o in d.get("operations", []) if o.get("nature") in ("investissement", "cession")}
                  | {o.get("vehicule") for o in d.get("operations", []) if o.get("vehicule")}) - vus
     if manquants:
         raise ValueError("Impossible de supprimer un bien qui a des investissements : %s" % ", ".join(sorted(manquants)))
@@ -1138,6 +1367,13 @@ NOMS_SECTIONS = {"foyers": "foyers", "postes": "postes", "budgets": "budgets", "
 GARDER_HISTORIQUE = 20
 
 
+def defauts_sections(d):
+    """État d'une section absente d'un point d'historique (point plus ancien que la section) : celui de l'installation."""
+    return {"postes": POSTES_DEFAUT, "budgets": {}, "revenus": REVENUS_DEFAUT, "evenements": [], "programmees": [],
+            "comptes": COMPTES_DEFAUT, "biens": [], "devises": None,
+            "foyers": d.get("parametres", {}).get("foyers", [])}   # point d'avant les foyers : on les garde
+
+
 def regler(d, corps, resume=None):
     if corps.get("origine"):
         return regler(d, {"postes": json.loads(json.dumps(POSTES_DEFAUT)), "budgets": {},
@@ -1149,12 +1385,36 @@ def regler(d, corps, resume=None):
         except (TypeError, ValueError, IndexError):
             raise ValueError("Point de restauration introuvable.")
         snap = e.get("parametres") or {}
-        defauts = {"postes": POSTES_DEFAUT, "budgets": {}, "revenus": REVENUS_DEFAUT, "evenements": [], "programmees": [],
-                   "comptes": COMPTES_DEFAUT, "biens": [], "devises": None,
-                   "foyers": d.get("parametres", {}).get("foyers", [])}   # point d'avant les foyers : on les garde
+        defauts = defauts_sections(d)
         c2 = {k: json.loads(json.dumps(snap[k] if k in snap else defauts[k])) for k in SECTIONS_REGLAGES}
         c2["retablir"] = e.get("ops") or {}
         return regler(d, c2, "retour en arrière")
+    if corps.get("retablir_sections") is not None:
+        # retour en arrière par type de réglage (2026-12-01, demande de l'utilisateur) : {"postes": rang, "foyers": rang…},
+        # chaque section revient à son état d'avant le point d'historique indiqué (son dernier changement, choisi par l'écran)
+        rs = corps["retablir_sections"]
+        if not isinstance(rs, dict) or not rs:
+            raise ValueError("Aucun réglage choisi.")
+        h = d.get("historique") or []
+        defauts = defauts_sections(d)
+        c2, ops = {}, {}
+        for k in SECTIONS_REGLAGES:
+            if k not in rs:
+                continue
+            i = rs[k]
+            if isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < len(h):
+                raise ValueError("Point de restauration introuvable.")
+            snap = h[i].get("parametres") or {}
+            c2[k] = json.loads(json.dumps(snap[k] if k in snap else defauts[k]))
+            champ = {"postes": "categorie", "revenus": "cat_revenu"}.get(k)
+            for oid, vals in (h[i].get("ops") or {}).items() if champ else ():
+                if champ in vals:
+                    ops.setdefault(oid, {})[champ] = vals[champ]
+        inconnus = [k for k in rs if k not in SECTIONS_REGLAGES]
+        if inconnus:
+            raise ValueError("Réglage inconnu : %s" % ", ".join(sorted(map(str, inconnus))))
+        c2["retablir"] = ops
+        return regler(d, c2, "retour en arrière (%s)" % ", ".join(NOMS_SECTIONS[k] for k in SECTIONS_REGLAGES if k in c2))
     prm = d.setdefault("parametres", {})
     avant = json.loads(json.dumps({k: v for k, v in prm.items() if k != "rev"}))
     modifs = {}   # opérations reclassées par ce changement : {id: {champ: ancienne valeur}}, pour pouvoir revenir en arrière
@@ -1301,11 +1561,11 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(corps)
 
-    def _corps(self, liste=False):
+    def _corps(self, liste=False, max_n=2_000_000):
         """Corps JSON de la requête : un objet (ou, si liste, un objet ou une liste d'objets). Autre chose → ValueError
         (400), et non une erreur du serveur (500) plus loin (2026-11-27 : une liste envoyée à /api/reclasser)."""
         n = int(self.headers.get("Content-Length") or 0)
-        if n > 2_000_000:
+        if n > max_n:
             raise ValueError("Requête trop volumineuse.")
         corps = json.loads(self.rfile.read(n) or b"{}")
         if isinstance(corps, dict) or (liste and isinstance(corps, list) and all(isinstance(x, dict) for x in corps)):
@@ -1333,6 +1593,34 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(corps)))
         self.end_headers()
         self.wfile.write(corps)
+
+    def _document_ajouter(self):
+        """POST /api/documents?bien=…&type=…&nom=… : corps = le fichier (image ou PDF). Il est rangé dans
+        donnees/documents/<id> et décrit dans le bien (documents : id, type, nom, date, mime, taille)."""
+        q = parse_qs(urlparse(self.path).query)
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > TAILLE_DOC_MAX:
+            return self._json(400, {"erreur": "Document vide ou trop lourd (%d Mo au plus)." % (TAILLE_DOC_MAX // 1_000_000)})
+        data = self.rfile.read(n)
+        mime = (self.headers.get("Content-Type") or "").split(";")[0].strip()
+        if not (mime.startswith("image/") or mime == "application/pdf"):
+            return self._json(400, {"erreur": "Seuls les images et les PDF sont acceptés."})
+        bid = q.get("bien", [""])[0]
+        did = secrets.token_hex(8)
+
+        def ajouter(d):
+            b = next((x for x in d.get("parametres", {}).get("biens", []) if x.get("id") == bid), None)
+            if not b:
+                raise KeyError(bid)
+            doc = {"id": did, "type": texte(q.get("type", [""])[0], 60) or "Autre", "nom": texte(q.get("nom", [""])[0], 120) or "document",
+                   "date": dt.date.today().isoformat(), "mime": mime, "taille": len(data)}
+            os.makedirs(DOCUMENTS, exist_ok=True)
+            with open(os.path.join(DOCUMENTS, did), "wb") as f:
+                f.write(data)
+            b.setdefault("documents", []).append(doc)
+            marquer_parametres(d)
+            return doc
+        return self._ecriture(ajouter)
 
     def _controle(self):
         """Contrôle d'accès commun à toutes les requêtes. Retourne False si une réponse
@@ -1382,14 +1670,40 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             with VERROU:
                 d = lire()
             return self._json(200, d)
+        if p == "/api/corbeille":
+            with VERROU:
+                d = lire()
+            return self._json(200, etat_corbeille(d))
+        m = re.match(r"^/api/documents/([0-9a-f]{16})$", p)
+        if m:   # document scanné d'un bien : servi tel quel (image, PDF)
+            with VERROU:
+                doc = next((x for b in lire().get("parametres", {}).get("biens", []) for x in b.get("documents") or [] if x.get("id") == m.group(1)), None)
+            chemin = os.path.join(DOCUMENTS, m.group(1))
+            if not doc or not os.path.exists(chemin):
+                return self._json(404, {"erreur": "Document introuvable."})
+            with open(chemin, "rb") as f:
+                data = f.read()
+            self.send_response(200)
+            self.send_header("Content-Type", doc.get("mime") or "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition", "inline; filename*=UTF-8''%s" % quote(doc.get("nom") or "document"))
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Content-Security-Policy", "sandbox")
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if p == "/api/historique":   # téléphone relié : il ne garde pas l'historique, il le lit ici pour revenir en arrière
+            with VERROU:
+                d = lire()
+            return self._json(200, resume_historique(d))
         if p == "/api/info":
             return self._json(200, {"version": VERSION, "nom": VERSION_NOM, "fichier": FICHIER, "sauvegardes": SAUVEGARDES, "app": APP_ID,
                                     "reseau": RESEAU})
         if p == "/api/sauvegardes-auto":
             with VERROU:
                 return self._json(200, {"heure": heure_sauv_auto(), "garder": GARDER_SAUV_AUTO, "sauvegardes": liste_sauv_auto()})
-        m = re.match(r"^/api/sauvegardes-auto/(sauvegarde-[\w-]+\.json)$", p)
-        if m and RE_SAUV_AUTO.match(m.group(1)):
+        m = re.match(r"^/api/sauvegardes-auto/((?:sauvegarde|avant-import)-[\w-]+\.json)$", p)
+        if m and (RE_SAUV_AUTO.match(m.group(1)) or RE_AVANT_IMPORT.match(m.group(1))):
             chemin = os.path.join(SAUVEGARDES, m.group(1))
             try:
                 with open(chemin, "rb") as f:
@@ -1493,6 +1807,20 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             except ValueError as e:
                 return self._json(400, {"erreur": str(e)})
             return self._ecriture(lambda d: synchroniser(d, corps))
+        if p == "/api/corbeille":
+            try:
+                corps = self._corps()
+            except ValueError as e:
+                return self._json(400, {"erreur": str(e)})
+            return self._ecriture(lambda d: corbeille(d, corps))
+        if p == "/api/documents":
+            return self._document_ajouter()
+        if p == "/api/importer":
+            try:
+                corps = self._corps(max_n=60_000_000)
+            except ValueError as e:
+                return self._json(400, {"erreur": str(e)})
+            return self._ecriture(lambda d: importer(d, corps))
         if p == "/api/reclasser":
             # {"changements": [{"id": ..., "categorie": ...}, ...]} — dépenses seulement, appliqué en une fois
             try:
@@ -1556,16 +1884,33 @@ class Gestionnaire(SimpleHTTPRequestHandler):
         if not self._controle():
             return
         p = urlparse(self.path).path
+        md = re.match(r"^/api/documents/([0-9a-f]{16})$", p)
+        if md:
+            def retirer(d):
+                for b in d.get("parametres", {}).get("biens", []):
+                    if any(x.get("id") == md.group(1) for x in b.get("documents") or []):
+                        b["documents"] = [x for x in b["documents"] if x.get("id") != md.group(1)]
+                        if not b["documents"]:
+                            del b["documents"]
+                        marquer_parametres(d)
+                        try:
+                            os.remove(os.path.join(DOCUMENTS, md.group(1)))
+                        except OSError as e:
+                            print("document déjà absent :", e)
+                        return {"supprime": md.group(1)}
+                raise KeyError(md.group(1))
+            return self._ecriture(retirer)
         m = re.match(r"^/api/operations/([\w-]+)$", p)
         if not m:
             return self._json(404, {"erreur": "Adresse inconnue."})
         ident = m.group(1)
 
         def supprimer(d):
-            avant = len(d["operations"])
-            d["operations"] = [x for x in d["operations"] if x.get("id") != ident]
-            if len(d["operations"]) == avant:
+            ex = next((x for x in d["operations"] if x.get("id") == ident), None)
+            if ex is None:
                 raise KeyError(ident)
+            d["operations"] = [x for x in d["operations"] if x.get("id") != ident]
+            mettre_a_la_corbeille(d, ex)   # effacée pour de bon seulement à la fin du délai, ou en vidant la corbeille
             d["supprimees"] = [t for t in d.setdefault("supprimees", []) if t["id"] != ident] + [marquer(d, {"id": ident})]
             return {"supprime": ident}
         return self._ecriture(supprimer)
@@ -1617,7 +1962,8 @@ def main():
                  % (d.get("version"), FICHIER, VERSION_NOM + " " + VERSION))
 
     with VERROU:
-        if purger_corbeille(d):   # comptes supprimés depuis plus de 30 jours : effacés pour de bon
+        # corbeille plus vieille que le délai choisi : effacée pour de bon ; anciens « Versé au compte de » : convertis
+        if purger_corbeille(d) | bool(convertir_versements_tiers(d)):
             ecrire(d)
         sauv_auto_si_dues()   # ordinateur éteint à l'heure de la sauvegarde : carnet.json inchangé depuis = l'état à cet instant
         copier_miroir()   # au démarrage : rattrape les écritures faites pendant que le disque miroir était absent

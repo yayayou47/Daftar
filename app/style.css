@@ -23,6 +23,34 @@ dialog.confirm{border:1px solid var(--line);border-radius:14px;padding:18px 20px
   padding:10px 12px 10px 16px;border-radius:12px;background:var(--ink);color:var(--surface);box-shadow:0 8px 28px rgba(0,0,0,.3)}
 .toast .btn{background:transparent;color:inherit;border-color:currentColor;padding:6px 12px}
 .toast .mini{background:transparent;color:inherit;border:0}
+.histrow.ligne{flex-wrap:nowrap;align-items:flex-start}.histrow.ligne>span:first-child{flex:1 1 auto;min-width:0}.histrow.ligne>span:first-child>b{display:block}.histrow.ligne>button{flex:none}
+.retchoix{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}.retchoix .check{align-items:flex-start}
+/* Sauvegarde et retour (2026-12-01) : chaque fonction est une carte qui se déplie (icône, titre, résumé, chevron) */
+.savactions .btn,.savsec .btn{display:inline-flex;align-items:center;gap:6px}
+.savsec{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.savsec>summary{display:flex;align-items:center;gap:10px;min-height:48px;padding:8px 14px;cursor:pointer;list-style:none;border-radius:12px}
+.savsec>summary::-webkit-details-marker{display:none}
+.savsec>summary>.ic{width:1.5em;height:1.5em;color:var(--accent)}
+.savsec>summary .savtit{font-weight:650;flex:none}
+.savsec>summary .hint{flex:1 1 auto;min-width:0;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.savsec>summary::after{content:'›';flex:none;font-size:1.4em;line-height:1;color:var(--muted);transition:transform .15s}
+.savsec[open]>summary::after{transform:rotate(90deg)}
+.savsec>summary:hover{background:var(--accent-soft)}
+.savsec>summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.savsec .savcorps{display:flex;flex-direction:column;gap:12px;padding:4px 14px 14px}
+#secCorb>summary>.ic{color:var(--warn)}
+/* cartes de Mes biens : actions dans la carte (01/12) ; bien vendu grisé */
+.hubacts{display:flex;flex-wrap:wrap;gap:6px}.bienacts{margin-top:10px}
+.dash .linkbtn{color:#f2b93f}   /* lien lisible sur le fond sombre des fiches Engins / Maison */.hubacts .btn{display:inline-flex;align-items:center;gap:5px}
+.hubcard.vendu .hubgo b{color:var(--muted)}
+.cbrow.bien .bMai{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6.3px;align-items:center}.bMai[hidden]{display:none}.bChamp{display:flex;flex-direction:column;gap:3px;flex:1 1 7em;min-width:0;font-size:.8rem;color:var(--muted)}.bChampL{flex-basis:100%}
+.bGpsL{display:flex;gap:6.3px}.bGpsL input{flex:1;min-width:0}
+.vpv{display:block;font-weight:650;padding:6px 0}
+.fichekv .kv a{color:var(--accent)}
+.docajout{flex-wrap:wrap}.docajout select{width:auto}.docajout .btn{display:inline-flex;align-items:center;gap:6px}
+#addEngin,#hubBien{display:inline-flex;align-items:center;gap:6px}
+.savbtns{display:flex;gap:6px;flex:none}@media (max-width:567px){.savbtns{flex-direction:column;align-items:stretch}}
+#corbList .btn.armed{color:var(--warn);border-color:var(--warn);font-weight:600}
 .histrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
 dialog.confirm.large{width:min(640px,calc(100vw - 32px))}
 .accueil h2{margin:0 0 6px}.accueil p{margin:0 0 8px}
@@ -347,16 +375,12 @@ tr.sel td{background:var(--accent-soft)}
 .qty{display:flex;gap:6px}.qty input{flex:1;min-width:0}.qty select{width:auto;min-width:6.5em}
 .vidform{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 /* « Une opération » sur deux colonnes, par paires (demande de l'utilisateur, 2026-11-25) : Date | Montant, Nature | Payé avec,
-   Poste | Versé au compte de ; Libellé, Type de revenu et Événement sur toute la largeur (listes lisibles) ; Poste seul sur
-   toute la largeur quand « Versé au compte de » est caché */
+   Libellé, Poste, Type de revenu et Événement sur toute la largeur (listes lisibles) */
 #oneForm #wRev,#oneForm #wEvt,#oneForm #wPonct,#oneForm #wPour{grid-column:1/-1}
 .chips{display:flex;flex-wrap:wrap;gap:6px}.chips button{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:.9rem;cursor:pointer}
 .chips button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:600}
 .ponct{display:flex;gap:8px}.ponct>input{flex:1 1 40%;min-width:0}.ponct>select{flex:1 1 60%;min-width:0}
-#oneForm:has(#wTiers[hidden]) #wCat{grid-column:1/-1}
-/* petit téléphone : « Versé au compte de » tient sur deux lignes ; le libellé « Poste » prend la même hauteur, pour que
-   les deux listes restent alignées */
-@media (max-width:441px){#oneForm:not(:has(#wTiers[hidden])) #wCat>.label{min-height:2.7em;display:flex;align-items:flex-end}}
+#wCat{grid-column:1/-1}
 @media (max-width:672px){.vehf,.vidform{grid-template-columns:1fr}}
 /* carnet de la maison */
 :root{--cm-terrain:#8a6d3b;--cm-administratif:#6b7b90;--cm-arrosage:#2f97ad;--cm-eau:#1f5f99;--cm-maconnerie:#b5521d;--cm-materiaux:#c99a2e;--cm-electricite:#7a9a1e;--cm-main-oeuvre:#8e5aa8;--cm-autre:#9a968c}
@@ -476,7 +500,8 @@ tr.sel td{background:var(--accent-soft)}
 tr.solde td{color:var(--muted)}
 .cbrow{display:grid;grid-template-columns:46.2px minmax(0,1.2fr) minmax(0,1fr) minmax(0,1.6fr) auto 35.7px;gap:6.3px;align-items:center;padding:6.3px 0;border-bottom:1px solid var(--line)}
 .cbrow.bien{grid-template-columns:minmax(0,1fr) 6.5em 9.5em 7em 35.7px}
-.cbrow.bien .bRole{grid-row:3;grid-column:1/3}
+.cbrow.bien .bRoleW{grid-row:3;grid-column:1/3;display:flex;flex-wrap:wrap;gap:6.3px;align-items:center;min-width:0}.bRoleW .bRole{flex:1 1 12em;min-width:0}
+.bNType{display:flex;gap:6.3px;flex:1 1 100%}.bNType[hidden]{display:none}.bNType input{flex:1;min-width:0}.cbrow.bien .bPaie{grid-row:3;grid-column:3/5}
 .cbrow.bien .bPoste{grid-row:2;grid-column:1/3}.cbrow.bien .bMots{grid-row:2;grid-column:3/5}.cbrow.bien [data-x]{grid-row:1;grid-column:5}
 .cbhead{display:grid;gap:6.3px;font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
 #pretsList td:first-child{text-transform:none}
@@ -503,7 +528,7 @@ html{scroll-padding-top:calc(var(--hh,74px) + 60px)}
 .corb{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line)}
 .cNomL{display:contents}   /* ordinateur : couleur et nom gardent leurs colonnes ; téléphone : sur une même ligne */
 .cTiers{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6.3px}.cTiers[hidden]{display:none}
-@media (max-width:672px){.cbrow,.cbrow.bien{grid-template-columns:1fr 1fr}.cbrow>.cNomL{display:flex;gap:6.3px;align-items:center;grid-column:1/-1}.cNomL .cNom{flex:1;min-width:0}.cNomL .cCoul{width:46.2px;flex:none}.cTiers{grid-template-columns:1fr 1fr}.cbrow>.bNom{grid-column:1/-1}.cbrow.bien .bPoste,.cbrow.bien .bMots,.cbrow.bien [data-x]{grid-row:auto;grid-column:auto}.cbhead{display:none}}
+@media (max-width:672px){.cbrow,.cbrow.bien{grid-template-columns:1fr 1fr}.cbrow>.cNomL{display:flex;gap:6.3px;align-items:center;grid-column:1/-1}.cNomL .cNom{flex:1;min-width:0}.cNomL .cCoul{width:46.2px;flex:none}.cTiers{grid-template-columns:1fr 1fr}.cbrow>.bNom{grid-column:1/-1}.cbrow.bien .bPoste,.cbrow.bien .bMots,.cbrow.bien [data-x]{grid-row:auto;grid-column:auto}.cbrow.bien .bRoleW,.cbrow.bien .bPaie,.cbrow.bien .bType{grid-row:auto;grid-column:1/-1}.cbhead{display:none}}
 /* clavier Daftar des montants (téléphone) */
 .clavier{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -6px 18px rgba(0,0,0,.12);padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
 .clavier[hidden]{display:none}
@@ -610,6 +635,8 @@ main.wrap>header{position:sticky;top:0;z-index:41;background:var(--bg);margin:-8
 .pourList[hidden]{display:none}.pourList .check{padding:7px 2px;display:flex;align-items:center;gap:8px}
 /* tableaux larges (.tbl.fige) : la ligne des titres et la première colonne restent visibles en défilant, sur téléphone
    comme sur ordinateur (demande du 28/11) ; le tableau défile dans son cadre (hauteur limitée) */
+.relhist{flex:1 1 100%;min-width:0}.relhist .tbl{margin-top:6px}.relhist td,.relhist th{white-space:nowrap}
+.relact{text-align:right}.relact .btn{margin-right:6px}
 .tbl.fige{max-height:70vh;overflow:auto;overscroll-behavior:contain}
 .tbl.fige thead th{position:sticky;top:0;z-index:2;background:var(--surface);box-shadow:inset 0 -1px 0 var(--line)}
 .tbl.fige th:first-child,.tbl.fige td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:inset -1px 0 0 var(--line)}

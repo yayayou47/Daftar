@@ -112,6 +112,8 @@ class Parite(unittest.TestCase):
             {"nature": "pret", "personne": "Ali", "echeance": "2026-12-31"}, {"nature": "pret", "personne": ""},
             {"nature": "remboursement", "personne": "Ali"}, {"nature": "investissement", "bien": "villa", "cat_maison": "materiaux"},
             {"nature": "investissement", "bien": ""}, {"nature": "investissement", "bien": "inconnu"},
+            {"nature": "investissement", "bien": "villa", "achat": True}, {"nature": "investissement", "bien": "villa", "achat": "oui"},
+            {"achat": True},
             {"nature": "revenu", "compte": "banque", "cat_revenu": "salaire"}, {"nature": "revenu", "cat_revenu": "inconnu"},
             {"categorie": "voiture", "vehicule": "corolla", "cat_vehicule": "carburant", "km": 120000, "quantite": 30.5},
             {"categorie": "voiture", "vehicule": "corolla", "km": -3}, {"vehicule": "inconnu"},
@@ -166,6 +168,9 @@ class Parite(unittest.TestCase):
                                        "projet": {"budget": 500000, "echeance": "2027-06-30", "note": "clôture"}}]},
             {"biens": prm["biens"] + [{"id": "champ", "nom": "Champ", "type": "actif", "mots": [], "projet": {"echeance": "demain"}}]},
             {"biens": [{**b, "maison": False, "projet": None} if b["id"] == "villa" else b for b in prm["biens"]]},
+            # type choisi par l'utilisateur (sorte) : gardé pour un bien simple, ignoré pour une maison ou un engin
+            {"biens": prm["biens"] + [{"id": "champ", "nom": "Champ", "type": "actif", "mots": [], "sorte": "  Terrain   agricole "}]},
+            {"biens": [{**b, "sorte": "Terrain"} for b in prm["biens"]]},
             # foyers : membre ajouté, membre utilisé retiré (refus), identifiants en double, date invalide, foyer sans nom
             {"foyers": [{**prm["foyers"][0], "membres": prm["foyers"][0]["membres"] + [{"id": "ali", "nom": "Ali", "role": "enfant", "mots": ["ali"]}]},
                         {"id": "foyer2", "nom": "Foyer 2", "membres": []}]},
@@ -184,6 +189,42 @@ class Parite(unittest.TestCase):
         appels = [{"fn": "regler", "args": [CARNET, c]} for c in corps]
         attendu = [py(serveur.regler, copy.deepcopy(self.demo), copy.deepcopy(c)) for c in corps]
         self.comparer(appels, attendu, "regler")
+
+    def test_retablir_par_type(self):
+        # retour en arrière par type de réglage (2026-12-01) : historique construit par serveur.py, puis mêmes retours des deux côtés
+        d = copy.deepcopy(self.demo)
+        prm = d["parametres"]
+        serveur.regler(d, {"postes": [p for p in prm["postes"] if p["id"] != "repas"], "deplacer": {"repas": "foyer"}})
+        serveur.regler(d, {"foyers": [{**prm["foyers"][0], "nom": "Maison A"}]})
+        serveur.regler(d, {"budgets": {"foyer": 50000}})
+        n = len(d["historique"])
+        corps = [{"retablir_sections": {"postes": n - 3}}, {"retablir_sections": {"foyers": n - 2, "budgets": n - 1}},
+                 {"retablir_sections": {}}, {"retablir_sections": {"postes": n}}, {"retablir_sections": {"postes": -1}},
+                 {"retablir_sections": {"inconnu": 0}}, {"retablir_sections": {"postes": True}}, {"retablir_sections": []}]
+        appels = [{"fn": "regler", "args": [d, c]} for c in corps]
+        attendu = [py(serveur.regler, copy.deepcopy(d), copy.deepcopy(c)) for c in corps]
+        self.comparer(appels, attendu, "retablir_sections")
+        apres = attendu[0]["apres"]
+        self.assertIn("repas", [p["id"] for p in apres["parametres"]["postes"]])
+        self.assertEqual(apres["parametres"]["foyers"][0]["nom"], "Maison A")            # les autres types ne bougent pas
+        self.assertTrue(any(o.get("categorie") == "repas" for o in apres["operations"]))   # lignes déplacées revenues
+        res = serveur.resume_historique(d)
+        self.assertEqual(res[-2]["sections"], ["foyers"])
+        self.assertEqual(res[-1]["sections"], ["budgets"])
+        self.assertIn("postes", res[-3]["sections"])
+        self.assertEqual(node([{"fn": "resumeHistorique", "args": [d]}])["res"][0]["ok"], json.loads(json.dumps(res)))
+
+    def test_convertir_versements_tiers(self):
+        # « Versé au compte de » retiré (2026-12-01) : même conversion des deux côtés (identifiants des revenus créés mis à part)
+        d = copy.deepcopy(self.demo)
+        d["parametres"]["comptes"].append({"id": "caisse", "nom": "Caisse", "type": "tiers", "mots": [], "releves": []})
+        d["operations"][0].update({"nature": "depense", "tiers": "caisse", "compte": "especes"})
+        d["operations"][1]["tiers"] = "inconnu"
+        js = node([{"fn": "convertirVersementsTiers", "args": [d]}])["res"][0]
+        p = py(serveur.convertir_versements_tiers, copy.deepcopy(d))
+        sans_id = lambda x: [{k: v for k, v in o.items() if k != "id"} for o in x["apres"]["operations"]]
+        self.assertEqual(js["ok"], p["ok"])
+        self.assertEqual(sans_volatil(sans_id(js)), sans_volatil(json.loads(json.dumps(sans_id(p)))))
 
     def test_reclasser(self):
         ops = self.demo["operations"]
@@ -225,6 +266,32 @@ class Parite(unittest.TestCase):
         self.assertEqual(sans_volatil(js["apres"]), sans_volatil(json.loads(json.dumps(p["apres"]))))
         self.assertNotIn("mobile", [c["id"] for c in p["apres"]["parametres"]["comptes"]])
         self.assertIn("epargne", [c["id"] for c in p["apres"]["parametres"]["comptes"]])
+
+
+    def test_corbeille(self):
+        # corbeille des opérations : purge au délai (réglable), retablir / effacer / vider / délai, refus identiques
+        d = copy.deepcopy(self.demo)
+        ops = d["operations"]
+        d["corbeille"] = [dict(ops[0], supprimee="2026-10-01T08:00:00.000Z"), dict(ops[1], supprimee="2026-11-20T08:00:00.000Z"),
+                          dict(ops[2], supprimee="2026-11-24T08:00:00.000Z")]
+        d["operations"] = ops[3:]
+        for c in d["parametres"]["comptes"]:
+            if c["id"] == "mobile":
+                c["supprime"] = "2026-11-12"
+        corps = [{"action": "retablir", "ids": [ops[1]["id"]]}, {"action": "effacer", "ids": [ops[2]["id"]]}, {"action": "vider"},
+                 {"action": "delai", "jours": 10}, {"action": "delai", "jours": 400}, {"action": "delai", "jours": 2.5},
+                 {"action": "retablir", "ids": []}, {"action": "retablir", "ids": ["inconnu"]}, {"action": "x"}, []]
+        appels = [{"fn": "purgerCorbeille", "args": [d, JOUR]}] + [{"fn": "corbeille", "args": [d, c, JOUR]} for c in corps]
+        jour = dt.date.fromisoformat(JOUR)
+        attendus = [py(serveur.purger_corbeille, copy.deepcopy(d), jour)] + [py(serveur.corbeille, copy.deepcopy(d), c, jour) for c in corps]
+        self.comparer(appels, attendus, "corbeille")
+        self.assertEqual([x["id"] for x in attendus[0]["apres"]["corbeille"]], [ops[1]["id"], ops[2]["id"]])   # plus de 30 jours : effacée
+        self.assertIn(ops[1]["id"], [o["id"] for o in attendus[1]["apres"]["operations"]])
+        self.assertNotIn("mobile", [c["id"] for c in attendus[4]["apres"]["parametres"]["comptes"]])            # délai 10 j : compte effacé
+        e = copy.deepcopy(d)
+        jsr = node([{"fn": "etatCorbeille", "args": [e]}, {"fn": "resumeHistorique", "args": [e]}])["res"]
+        self.assertEqual(jsr[0]["ok"], json.loads(json.dumps(serveur.etat_corbeille(e))))
+        self.assertEqual(jsr[1]["ok"], serveur.resume_historique(e))
 
 
 if __name__ == "__main__":

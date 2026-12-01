@@ -19,9 +19,9 @@ function setPostes(p){
 }
 const ESPECES={id:'especes',nom:'Espèces',type:'especes',mots:['espèces','especes','cash','liquide'],releves:[]};
 let COMPTES=[ESPECES], TOUS=[ESPECES], CORB=[], CPT={especes:ESPECES};
-const DELAI_CORB=30;   // jours pour rétablir un compte supprimé (DELAI_CORBEILLE dans serveur.py et moteur.js)
+let DELAI_CORB=30;   // délai de la corbeille (opérations et comptes supprimés), en jours : parametres.corbeille_jours, lu par charger() (delai_corbeille dans serveur.py)
 function setComptes(c){
-  if(Array.isArray(c)&&c.length)COMPTES=c.map(x=>({id:x.id,nom:x.nom,type:x.type||'courant',mots:Array.isArray(x.mots)?x.mots:[],releves:Array.isArray(x.releves)?x.releves:[],taux:x.taux,periode:x.periode,couleur:x.couleur||'',titulaire:x.titulaire||'',morale:!!x.morale,moi:Array.isArray(x.moi)?x.moi:[],contrib:Array.isArray(x.contrib)?x.contrib:[],sourdine:!!x.sourdine,supprime:x.supprime||''}));
+  if(Array.isArray(c)&&c.length)COMPTES=c.map(x=>({id:x.id,nom:x.nom,type:x.type||'courant',mots:Array.isArray(x.mots)?x.mots:[],releves:Array.isArray(x.releves)?x.releves:[],taux:x.taux,periode:x.periode,couleur:x.couleur||'',titulaire:x.titulaire||'',morale:!!x.morale,sourdine:!!x.sourdine,supprime:x.supprime||''}));
   if(!COMPTES.some(c=>c.id==='especes'))COMPTES.unshift({...ESPECES});
   // compte supprimé (supprime = date) : masqué partout avec ses opérations, rétablissable DELAI_CORBEILLE jours
   TOUS=COMPTES;CORB=TOUS.filter(c=>c.supprime);COMPTES=TOUS.filter(c=>!c.supprime);
@@ -35,7 +35,10 @@ const perso=e=>!estTiers(e.compte);
 const allP=()=>all.filter(perso);
 let BIENS=[], BIEN={};
 function setBiens(b){
-  BIENS=(Array.isArray(b)?b:[]).map(x=>({id:x.id,nom:x.nom,type:x.type==='passif'?'passif':'actif',date_achat:x.date_achat||'',prix_achat:+x.prix_achat||0,poste:x.poste||'',mots:Array.isArray(x.mots)?x.mots:[],estimations:Array.isArray(x.estimations)?x.estimations:[],vehicule:!!x.vehicule,engin:x.engin||'voiture',vidange:x.vidange||null,maison:!!x.maison,projet:x.projet||null}));
+  BIENS=(Array.isArray(b)?b:[]).map(x=>({id:x.id,nom:x.nom,type:x.type==='passif'?'passif':'actif',date_achat:x.date_achat||'',prix_achat:+x.prix_achat||0,poste:x.poste||'',mots:Array.isArray(x.mots)?x.mots:[],estimations:Array.isArray(x.estimations)?x.estimations:[],...(x.sorte?{sorte:String(x.sorte)}:{}),
+    // fiche (2026-12-01) : vente (date, prix, acheteur, échéance du reste dû), position GPS, superficie et dimensions, documents scannés
+    ...(x.vente?{vente:x.vente}:{}),...(x.gps?{gps:x.gps}:{}),...(x.superficie?{superficie:+x.superficie}:{}),...(x.longueur?{longueur:+x.longueur}:{}),...(x.largeur?{largeur:+x.largeur}:{}),
+    documents:Array.isArray(x.documents)?x.documents:[],vehicule:!!x.vehicule,engin:x.engin||'voiture',vidange:x.vidange||null,maison:!!x.maison,projet:x.projet||null}));
   BIEN=Object.fromEntries(BIENS.map(b=>[b.id,b]));
 }
 /* Courant / exceptionnel : types de revenus (courants ou ponctuels) et événements (mariage, voyage…) ; une dépense ou un
@@ -86,7 +89,7 @@ const PERIODES={1:'chaque mois',2:'tous les 2 mois',3:'chaque trimestre',6:'chaq
 const TYPES_EVT={mariage:'Mariage',bapteme:'Baptême',circoncision:'Circoncision',funerailles:'Funérailles',fete:'Fête','voyage-tourisme':'Voyage (tourisme)','voyage-mission':'Voyage (mission)','voyage-vacances':'Voyage (vacances)',sante:'Santé',projet:'Projet',autre:'Autre'};
 /* Nature d'une opération : s = sens sur le compte (+1 entrée, −1 sortie, 0 virement) */
 const VERSION_APP=DAFTAR_VERSION.nom+' '+DAFTAR_VERSION.numero;   // nom et numéro : app/version.js (seul endroit)
-const NAT={depense:{l:'Dépense',s:-1},revenu:{l:'Revenu',s:1},virement:{l:'Virement',s:0},pret:{l:'Prêt accordé',s:-1},remboursement:{l:'Remboursement reçu',s:1},investissement:{l:'Investissement',s:-1}};
+const NAT={depense:{l:'Dépense',s:-1},revenu:{l:'Revenu',s:1},virement:{l:'Virement',s:0},pret:{l:'Prêt accordé',s:-1},remboursement:{l:'Remboursement reçu',s:1},investissement:{l:'Investissement',s:-1},cession:{l:"Vente d'un bien",s:1}};
 const TYPES_CPT={especes:'Espèces',courant:'Compte courant',epargne:'Épargne',carte:'Carte prépayée',mobile:'Mobile money',tiers:"Compte d'un tiers"};
 const MOTS_REVENU=['salaire','salary','prime','revenu','interet','honoraire','indemnite','bourse','vacation','perdiem','per diem','prodes','frais de mission','consultance','jury','soutenance','seminaire','atelier'];
 
@@ -199,7 +202,39 @@ async function locCharger(){if(LOC.lu)return;const e=await kvGet('etat');if(e)Ob
 async function locSauver(){
   try{await sauvAutoDues()}catch(e){note('sauvegarde automatique',e)}   // avant d'écrire : l'état enregistré est encore celui de l'instant d'une sauvegarde due
   LOC.modifie=new Date().toISOString();
-  await kvSet('etat',{donnees:LOC.donnees,file:LOC.file,rev:LOC.rev,dernier:LOC.dernier,demoV:LOC.demoV,modifie:LOC.modifie})}
+  await kvSet('etat',{donnees:LOC.donnees,file:LOC.file,rev:LOC.rev,dernier:LOC.dernier,demoV:LOC.demoV,modifie:LOC.modifie});
+  copieHorsBientot()}
+
+/* ================= APK Android : copie hors de l'application (2026-12-01, demande de l'utilisateur) =================
+   Dans l'application Android, les données vivent dans la WebView (IndexedDB), effacées avec les données de l'application
+   ou sa désinstallation. Après chaque écriture (3 s plus tard, une fois pour une rafale), une copie complète va dans le
+   stockage partagé du téléphone : Documents/Daftar/daftar-donnees.json (même format que l'export, réimportable). Android
+   ne laisse pas une nouvelle installation réécrire le fichier d'une ancienne : on en prend alors un autre, daté. À la
+   première ouverture (base vide), si la copie se lit, Daftar propose de la reprendre. Un navigateur (lien web), lui,
+   ne peut rien écrire hors de son propre stockage. */
+const COPIE_DOSSIER='Daftar';
+const copieHors=()=>{const C=window.Capacitor;return MODE_AUTONOME&&!MODE_DEMO&&C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.Filesystem?C.Plugins.Filesystem:null};
+let copieT=0;
+function copieHorsBientot(){if(!copieHors())return;clearTimeout(copieT);copieT=setTimeout(()=>{ecrireCopieHors().catch(e=>note('copie dans Documents',e))},3000)}
+async function ecrireCopieHors(){
+  const F=copieHors();if(!F||!LOC.donnees)return;
+  const data=JSON.stringify(LOC.donnees),ecrire=n=>F.writeFile({path:COPIE_DOSSIER+'/'+n,data,directory:'DOCUMENTS',encoding:'utf8',recursive:true});
+  let nom=lsGet('daftar-copie-nom')||'daftar-donnees.json';
+  try{await ecrire(nom)}
+  catch(e){const n2='daftar-donnees-'+new Date().toISOString().slice(0,19).replace(/[T:]/g,'-')+'.json';
+    try{await ecrire(n2);nom=n2;lsSet('daftar-copie-nom',n2)}
+    catch(e2){lsSet('daftar-copie-erreur',String(e2&&e2.message||e2));throw e2}}
+  lsSet('daftar-copie-faite',new Date().toISOString());lsSet('daftar-copie-erreur','');
+}
+/* base vide dans l'APK : reprendre la copie de Documents/Daftar si elle se lit (sinon : « Importer », qui ouvre le sélecteur) */
+async function reprendreCopieHors(){
+  const F=copieHors();if(!F)return null;
+  try{const r=await F.readFile({path:COPIE_DOSSIER+'/'+(lsGet('daftar-copie-nom')||'daftar-donnees.json'),directory:'DOCUMENTS',encoding:'utf8'});
+    const d=window.AppYaMoteur.verifierImport(JSON.parse(r.data));
+    if(!d.operations.length||!confirm(`Une copie de vos données Daftar a été trouvée dans Documents/Daftar (${d.operations.length} opérations). La reprendre ?`))return null;
+    return d}
+  catch(e){note('copie de Documents illisible ou absente',e);return null}
+}
 
 /* ================= sauvegardes automatiques (2026-11-30, demande de l'utilisateur : traçabilité) =================
    Chaque jour à l'heure choisie (20:00 par défaut), une copie complète des données ; le 1er du mois à minuit, la
@@ -264,11 +299,14 @@ async function reqAutonome(method,url,body){
   const p=url.split('?')[0],M=window.AppYaMoteur;
   await locCharger();
   await demoAJour();
-  if(!LOC.donnees){LOC.donnees=MODE_DEMO?await donneesDemo():M.vide();await locSauver()}
-  if(M.purgerCorbeille(LOC.donnees))await locSauver();   // comptes supprimés depuis plus de 30 jours
+  if(!LOC.donnees){LOC.donnees=MODE_DEMO?await donneesDemo():(await reprendreCopieHors())||M.vide();await locSauver()}
+  if(M.purgerCorbeille(LOC.donnees))await locSauver();   // corbeille plus vieille que le délai choisi : effacée pour de bon
+  if(!MODE_DEMO&&M.convertirVersementsTiers(LOC.donnees,nouvelIdOp))await locSauver();   // anciens « Versé au compte de » (retirés le 01/12)
   const d=LOC.donnees,ops=d.operations;
   if(method==='GET'&&p==='/api/info')return MODE_DEMO?{version:'',fichier:'données de démonstration (simulées)',sauvegardes:'aucune',app:'appya'}:{version:'',fichier:'dans cet appareil (rien ne quitte le téléphone)',sauvegardes:'Données et réglages › Sauvegarde',app:'appya'};
   if(method==='GET'&&p==='/api/donnees')return JSON.parse(JSON.stringify(d));
+  if(method==='GET'&&p==='/api/corbeille')return M.etatCorbeille(d);
+  if(method==='GET'&&p==='/api/historique')return M.resumeHistorique(d);
   // chaque écriture travaille sur une copie : une erreur de validation ne laisse rien à moitié fait
   const essai=JSON.parse(JSON.stringify(d));let res;
   const m=p.match(/^\/api\/operations\/([\w-]+)$/);
@@ -278,9 +316,10 @@ async function reqAutonome(method,url,body){
   else if(m&&method==='PUT'){const i=essai.operations.findIndex(o=>o.id===m[1]);if(i<0)throw new Error('Ligne introuvable (déjà supprimée ?).');
     res=essai.operations[i]=M.marquer(essai,{id:m[1],...M.nettoyer(body,essai)})}
   else if(m&&method==='DELETE'){const i=essai.operations.findIndex(o=>o.id===m[1]);if(i<0)throw new Error('Ligne introuvable (déjà supprimée ?).');
-    essai.operations.splice(i,1);essai.supprimees=(essai.supprimees||[]).filter(t=>t.id!==m[1]).concat([M.marquer(essai,{id:m[1]})]);res={supprime:m[1]}}
+    M.mettreALaCorbeille(essai,essai.operations[i]);essai.operations.splice(i,1);essai.supprimees=(essai.supprimees||[]).filter(t=>t.id!==m[1]).concat([M.marquer(essai,{id:m[1]})]);res={supprime:m[1]}}
   else if(p==='/api/parametres'&&method==='PUT')res=M.regler(essai,body||{});
   else if(p==='/api/reclasser'&&method==='POST')res=M.reclasser(essai,body||{});
+  else if(p==='/api/corbeille'&&method==='POST')res=M.corbeille(essai,body||{});
   else throw new Error('Action indisponible dans la version autonome.');
   LOC.donnees=essai;await locSauver();return JSON.parse(JSON.stringify(res));
 }
@@ -288,6 +327,9 @@ async function reqLocale(method,url,body){
   if(MODE_AUTONOME)return reqAutonome(method,url,body);
   const p=url.split('?')[0];
   if(method==='GET'&&p==='/api/info'){try{return await reqServeur(method,url)}catch(e){return {version:'',fichier:"dans le téléphone, synchronisé avec l'ordinateur",sauvegardes:"sur l'ordinateur",app:'appya'}}}
+  /* corbeille et historique des réglages : gardés sur l'ordinateur seulement ; le téléphone les lit (et agit dessus) relié */
+  if(method==='GET'&&(p==='/api/corbeille'||p==='/api/historique')){try{return await reqServeur(method,url)}
+    catch(e){throw new Error(e.horsLigne?(p==='/api/corbeille'?'La corbeille est gardée sur l\'ordinateur':'L\'historique des réglages est gardé sur l\'ordinateur')+' : reliez le téléphone (Tailscale actif, ordinateur allumé).':e.message)}}
   await locPret();
   const ops=LOC.donnees.operations;
   if(method==='GET'&&p==='/api/donnees')return JSON.parse(JSON.stringify(LOC.donnees));
@@ -300,9 +342,9 @@ async function reqLocale(method,url,body){
   if(m&&method==='DELETE'){const i=ops.findIndex(o=>o.id===m[1]);if(i<0)throw new Error('Ligne introuvable.');
     ops.splice(i,1);enFile({type:'del',id:m[1],maj:maintenant()});await locSauver();syncBientot();return {supprime:m[1]}}
   /* réglages et reclassements : faits dans le téléphone (même hors ligne), mis en file d'attente comme les saisies et
-     appliqués par l'ordinateur à la synchronisation. Seul le retour en arrière (historique de l'ordinateur) demande la liaison. */
+     appliqués par l'ordinateur à la synchronisation. Seuls le retour en arrière, les réglages d'origine et la corbeille (gardés sur l'ordinateur) demandent la liaison. */
   const M=window.AppYaMoteur;
-  if(p==='/api/parametres'&&method==='PUT'&&M&&body&&body.restaurer==null){
+  if(p==='/api/parametres'&&method==='PUT'&&M&&body&&body.restaurer==null&&body.retablir_sections==null&&!body.origine){   // retour en arrière, réglages d'origine : sur l'ordinateur, qui garde l'historique
     /* base = sections touchées telles que le téléphone les voyait : l'ordinateur n'appliquera que ce qui a changé
        (fusion élément par élément), sans effacer ce qui a été réglé sur l'ordinateur entre-temps */
     const prm=LOC.donnees.parametres||{},base={};
@@ -375,22 +417,30 @@ $('syncBtn').onclick=async()=>{
 };
 
 const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:String(x.date||''),montant:+x.montant||0,libelle:String(x.libelle||''),nature:n,
-  compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',
+  compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',achat:n==='investissement'&&x.achat===true,
   categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):'',remarque:String(x.remarque||''),cree:String(x.cree||''),
-  tiers:x.tiers||'',vehicule:x.vehicule||'',cat_vehicule:x.cat_vehicule||'',cat_maison:x.cat_maison||'',km:+x.km||0,quantite:+x.quantite||0,unite:x.unite||'',
+  vehicule:x.vehicule||'',cat_vehicule:x.cat_vehicule||'',cat_maison:x.cat_maison||'',km:+x.km||0,quantite:+x.quantite||0,unite:x.unite||'',
   cat_revenu:n==='revenu'?String(x.cat_revenu||''):'',pour:n==='depense'&&Array.isArray(x.pour)?x.pour.slice():[],ponctuel:n==='revenu'?+x.ponctuel||0:0,cat_ponctuel:n==='revenu'&&x.ponctuel?String(x.cat_ponctuel||'autre'):'',mois:n==='revenu'&&/^\d{4}-\d{2}$/.test(x.mois||'')?x.mois:'',evenement:(n==='depense'||n==='revenu')?String(x.evenement||''):'',prog:x.prog||'',prog_date:x.prog_date||''}};
 const api={
   async add(doc){const x=await req('POST','/api/operations',doc);all.push(norm(x));return x},
   async addMany(docs){const xs=await req('POST','/api/operations',docs);xs.forEach(x=>all.push(norm(x)));return xs},
   async put(id,doc){const x=await req('PUT','/api/operations/'+encodeURIComponent(id),doc);all=all.map(e=>e.id===id?norm(x):e);return x},
   async del(id){await req('DELETE','/api/operations/'+encodeURIComponent(id));all=all.filter(e=>e.id!==id)},
+  /* « Annuler » juste après une suppression : l'opération revient de la corbeille, même identifiant. Téléphone relié :
+     la suppression est peut-être encore en attente d'envoi ; la remise (même id, plus récente) la remplace dans la file,
+     et l'ordinateur la retire de sa corbeille s'il l'avait déjà reçue (synchroniser → hors_corbeille). */
+  async retablir(e){
+    if(MODE_SYNC){await locPret();const o={...docOp(e),id:e.id,cree:e.cree||new Date().toISOString().slice(0,19)+'Z',maj:maintenant()};
+      LOC.donnees.operations.push(o);enFile({type:'set',id:o.id,maj:o.maj,doc:o});await locSauver();syncBientot();all.push(norm(o));return}
+    await req('POST','/api/corbeille',{action:'retablir',ids:[e.id]});await charger(true)},
   async params(body){const r=await req('PUT','/api/parametres',body);if(!MODE_SYNC)annulable('Réglages enregistrés.',annulerDernierReglage);return r},
   async reclasser(changements){return req('POST','/api/reclasser',{changements})},
   /* noter (ou retirer, solde null) le solde d'un compte à une date. Téléphone synchronisé : file d'attente, comme
      une saisie, donc possible hors ligne ; ailleurs : réglage direct (liste des comptes). */
-  async releve(compte,date,solde){
-    // solde noté pour aujourd'hui : on retient l'heure, pour que les opérations du jour saisies ensuite comptent après lui
-    const heure=date===today&&solde!==null?new Date().toISOString().slice(0,19)+'Z':'';
+  async releve(compte,date,solde,heureGardee){
+    // solde noté pour aujourd'hui : on retient l'heure, pour que les opérations du jour saisies ensuite comptent après lui ;
+    // correction d'un relevé existant : son heure d'origine (heureGardee) est gardée
+    const heure=solde===null?'':heureGardee!==undefined?heureGardee:date===today?new Date().toISOString().slice(0,19)+'Z':'';
     if(MODE_SYNC)return releveLocal(compte,date,solde,heure);
     return this.params({comptes:TOUS.map(c=>c.id!==compte?c:{...c,releves:c.releves.filter(r=>r.date!==date).concat(solde===null?[]:[{date,solde,...(heure?{heure}:{})}])})})}
 };
@@ -409,7 +459,8 @@ async function charger(silencieux){
     const p=d.parametres||{};
     setPostes(p.postes);setComptes(p.comptes);setBiens(p.biens);setRevenus(p.revenus);setEvenements(p.evenements);setProgrammees(p.programmees);setFoyers(p.foyers);setDevises(p.devises);DEBUT_SUIVI=p.debut_suivi||'';
     const enCorb=new Set(CORB.map(c=>c.id));OPS_CORB={};
-    all=(d.operations||[]).map(norm).filter(e=>{if(!e.date)return false;const k=enCorb.has(e.compte)?e.compte:enCorb.has(e.vers)?e.vers:'';if(k){OPS_CORB[k]=(OPS_CORB[k]||0)+1;return false}return true});HIST=Array.isArray(d.historique)?d.historique:null;if(!$('savBox').hidden)renderHistorique();
+    all=(d.operations||[]).map(norm).filter(e=>{if(!e.date)return false;const k=enCorb.has(e.compte)?e.compte:enCorb.has(e.vers)?e.vers:'';if(k){OPS_CORB[k]=(OPS_CORB[k]||0)+1;return false}return true});HIST=Array.isArray(d.historique)?d.historique:MODE_SYNC?HIST:null;   // téléphone relié : lu sur l'ordinateur par renderHistorique
+    DELAI_CORB=Number.isInteger(p.corbeille_jours)&&p.corbeille_jours>=1&&p.corbeille_jours<=365?p.corbeille_jours:30;if(!$('savBox').hidden){renderHistorique();renderCorbeille()}
     budgets=p.budgets||{};
     if(!ready){ready=true;
       // au premier chargement, se placer sur le dernier mois saisi si le mois courant est vide
@@ -454,9 +505,14 @@ function byCat(items){const r={};deps(items).forEach(e=>r[e.categorie]=(r[e.cate
 /* ent = entrées courantes (revenus courants + remboursements), entX = revenus exceptionnels ; dep = dépenses courantes,
    exc = dépenses exceptionnelles ; net compte TOUT (aucune opération n'échappe au solde) */
 function flux(items){items=items.filter(perso);const ent=sumF(items,revCour)+ofNat(items,'remboursement'),entX=sumF(items,revExc),
-  dep=sum(deps(items)),exc=sum(depsExc(items)),inv=ofNat(items,'investissement'),pre=ofNat(items,'pret');return {ent,entX,dep,exc,inv,pre,net:ent+entX-dep-exc-inv-pre}}
+  dep=sum(deps(items)),exc=sum(depsExc(items)),inv=ofNat(items,'investissement'),pre=ofNat(items,'pret'),ces=ofNat(items,'cession');
+  // cour = « Solde du mois / de l'année » (règle de l'utilisateur, 01/12, 2e version) : entrées courantes et exceptionnelles
+  // − dépenses courantes et exceptionnelles ; ni l'investi, ni le prêté, ni les ventes de biens. net = toutes entrées −
+  // toutes sorties (variation des comptes, vue Statistiques)
+  // ces = argent reçu de la vente de biens (01/12) : ni revenu ni entrée courante, mais il entre sur les comptes (net)
+  return {ent,entX,dep,exc,inv,pre,ces,cour:ent+entX-dep-exc,net:ent+entX+ces-dep-exc-inv-pre}}
 /* Effet d'une opération sur le solde d'un compte */
-function effet(e,cid){if(e.nature==='depense'&&e.tiers===cid&&e.compte!==cid)return e.montant;   // votre part versée au compte d'un tiers
+function effet(e,cid){
   if(e.nature==='virement')return (e.vers===cid?e.montant:0)-(e.compte===cid?e.montant:0);return e.compte===cid?NAT[e.nature].s*e.montant:0}
 /* Solde d'un compte = dernier relevé noté + opérations datées APRÈS ce relevé (un relevé inclut les opérations de son jour).
    Chaque relevé est comparé au précédent + opérations intermédiaires : l'écart révèle une opération oubliée. */
@@ -479,19 +535,31 @@ function creances(){
     if(e.nature==='pret'){x.prete+=e.montant;if(e.echeance&&(!x.echeance||e.echeance<x.echeance))x.echeance=e.echeance}else x.rembourse+=e.montant;
     x.dernier=e.date;
   }
+  // vente d'un bien avec un reste dû (01/12) : une créance sur l'acheteur, réduite par les encaissements (opérations « cession »)
+  for(const b of BIENS){if(!b.vente)continue;const s=etatVente(b);
+    g.set('vente:'+b.id,{key:'vente:'+b.id,filtre:'b:'+b.id,nom:`${b.vente.acheteur||'Acheteur'} · vente de ${b.nom}`,prete:b.vente.prix,rembourse:s.encaisse,
+      premier:b.vente.date,dernier:s.dernier||b.vente.date,echeance:b.vente.echeance||''})}
   return [...g.values()].map(x=>({...x,reste:x.prete-x.rembourse,retard:x.prete>x.rembourse&&x.echeance&&x.echeance<today})).sort((a,b)=>(b.reste>0)-(a.reste>0)||b.reste-a.reste);
 }
 function personneConnue(nom){const k=normTxt(nom);if(!k)return nom;const cs=creances();const ex=cs.find(c=>c.key===k);if(ex)return ex.nom;
   const m=cs.filter(c=>c.key.startsWith(k+' ')||k.startsWith(c.key+' '));return m.length===1?m[0].nom:nom}
 /* Bien : coût de revient = prix d'achat + investissements ; la valeur actuelle (estimée à la main) donne la plus- ou moins-value
-   et un taux annuel moyen depuis l'achat : (valeur / coût)^(1/années) − 1 */
+   et un taux annuel moyen depuis l'achat : (valeur / coût)^(1/années) − 1.
+   Achat noté au journal (investissement « achat », 2026-12-01) : c'est la sortie d'argent du prix d'achat ; il n'est compté
+   qu'une fois (prix d'achat du bien, ou, s'il n'est pas renseigné, ces opérations) et ne fait pas partie des travaux. */
+/* Vente d'un bien (2026-12-01) : prix convenu, encaissé (opérations « cession » du bien : comptant puis échéances), reste dû
+   (créance sur l'acheteur), plus- ou moins-value = prix de vente − coût de revient. Un bien vendu ne compte plus dans les biens. */
+function etatVente(b){const v=b.vente;if(!v)return null;const ops=all.filter(e=>e.nature==='cession'&&e.bien===b.id),encaisse=sum(ops);
+  return {encaisse,reste:v.prix-encaisse,n:ops.length,dernier:ops.reduce((a,e)=>e.date>a?e.date:a,'')}}
 function etatBien(b){
-  const inv=all.filter(e=>e.nature==='investissement'&&e.bien===b.id),I=sum(inv);
+  const tout=all.filter(e=>e.nature==='investissement'&&e.bien===b.id),inv=tout.filter(e=>!e.achat),I=sum(inv);
+  const achatNote=sum(tout.filter(e=>e.achat)),prix=b.prix_achat||achatNote;
   const usage=b.poste?all.filter(e=>e.nature==='depense'&&e.categorie===b.poste&&(!b.date_achat||e.date>=b.date_achat)):[];
-  const cout=b.prix_achat+I;const est=[...b.estimations].sort((x,y)=>x.date<y.date?-1:1).pop()||null;
+  const cout=prix+I;const est=[...b.estimations].sort((x,y)=>x.date<y.date?-1:1).pop()||null;
   let V=null,pv=null,taux=null,ans=null;
   if(est){V=est.valeur;pv=V-cout;if(b.date_achat&&cout>0&&V>0){ans=(new Date(est.date)-new Date(b.date_achat))/(365.25*864e5);if(ans>=.25)taux=Math.pow(V/cout,1/ans)-1}}
-  return {nInv:inv.length,I,U:sum(usage),nU:usage.length,cout,est,V,pv,taux,ans,valeur:V!==null?V:cout};
+  const vente=b.vente?{...etatVente(b),pv:b.vente.prix-cout}:null;
+  return {nInv:inv.length,I,prix,achatNote,U:sum(usage),nU:usage.length,cout,est,V,pv,taux,ans,vente,valeur:b.vente?0:V!==null?V:cout};
 }
 function patrimoine(){
   const liq=MES().reduce((s,c)=>s+etatCompte(c).solde,0);
@@ -554,8 +622,6 @@ function guessOp(lib){
   if(r.nature==='revenu')r.cat_revenu=guessCatR(lib);
   if(r.nature==='depense'||r.nature==='revenu')r.evenement=guessEvt(lib);
   if(r.nature==='depense'){const p=guessPour(lib);if(p.length)r.pour=p}
-  // votre part versée au compte d'un tiers (« contribution maison ») : reste votre dépense, et alimente ce compte
-  if(r.nature==='depense'){const t=TIERS().find(c=>c.contrib.some(m=>{const k=normTxt(m);return k&&(L===k||hasWord(L,k))}));if(t&&t.id!==r.compte)r.tiers=t.id}
   return r;
 }
 

@@ -4,6 +4,57 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.26 — 2026-12-01
+
+- Corbeille : une opération supprimée n'est plus effacée, elle va dans la corbeille (Sauvegarde et retour), d'où
+  « Rétablir » la remet telle quelle. Elle n'est effacée pour de bon qu'à la fin du délai (30 jours par défaut,
+  réglable de 1 à 365 jours, le même pour les comptes supprimés), ou en l'effaçant soi-même ou en vidant la corbeille.
+  « Annuler » juste après une suppression la reprend de la corbeille (même identifiant). Ordinateur, téléphone relié
+  (corbeille de l'ordinateur) et version autonome.
+- Retour en arrière : seul le dernier changement est affiché ; « Rétablir… » propose chaque type de réglage (postes,
+  budgets, comptes, biens, foyers…) avec la date de son dernier changement, et ne remet que ceux qu'on coche.
+- Téléphone relié à l'ordinateur : « Retour en arrière » et « Revenir aux réglages d'origine » marchent (l'historique est
+  lu sur l'ordinateur) ; ils étaient toujours grisés.
+- Application Android : copie complète des données dans Documents/Daftar après chaque saisie, hors de l'application
+  (elle survit à l'effacement des données ou à la désinstallation) ; proposée à la reprise sur une installation vide.
+- Sauvegardes automatiques : « Télécharger » sur la ligne de la date.
+- Relevés d'un compte : « Modifier » sur chaque relevé (formulaire pré-rempli ; même date = relevé remplacé, heure
+  gardée) ; la liste défile de gauche à droite sur téléphone, colonne Date et titres figés.
+- Sauvegarde et retour : icônes, et chaque fonction (Corbeille, Sauvegardes automatiques, Retour en arrière, Réglages
+  d'origine) dans une carte qui se déplie ; « Importer des données » à côté d'« Exporter », aussi sur l'ordinateur
+  (l'état remplacé est gardé dans sauvegardes/avant-import-….json) et sur le téléphone relié (l'import se fait sur
+  l'ordinateur, puis le téléphone le recopie).
+- Sauvegardes automatiques : « Restaurer » à côté de « Télécharger » remet la base dans l'état de cette sauvegarde ;
+  l'état remplacé apparaît dans la liste (« Avant le dernier import ») et se restaure de même.
+- Création d'un bien : « Type » (ex-« Rôle », sans parenthèses : Bien simple, Engin : voiture, Maison…) et « + Nouveau
+  type » pour un type à vous (Terrain, Bétail…) ; nom en texte de fond ; date du jour par défaut ; prix « déjà possédé »
+  (patrimoine seulement) ou « payé depuis un compte » (achat noté au journal).
+- Achat d'un bien au journal : « Noter l'achat au journal » (carte du bien dans Patrimoine, vue Maison) crée un
+  investissement « Achat du bien lui-même » (case dans Une opération) du prix d'achat : il sort du compte qui a payé et
+  compte dans « Investi », sans être compté deux fois dans le coût de revient ni dans les travaux.
+- Correction (depuis 1.4.24) : le formulaire Une opération perdait le type de revenu choisi (deviné à la place),
+  « Dont ponctuel », « Revenu du mois de », l'événement et « Versé au compte de » (un commentaire avalait la fin de la
+  ligne).
+- Import d'une sauvegarde (version autonome) : les données remplacées restent téléchargeables (« Avant le dernier
+  import »).
+- Lien web : l'écran Sauvegarde dit si le navigateur protège le stockage, et comment le protéger (installer Daftar).
+- Mes biens : « Modifier » et « Vendre » dans la fiche de chaque bien (vue Engins, vue Maison, carte du bien dans
+  Patrimoine), pas dans la liste ; plus de « Modifier les biens » ; un seul « Ajouter un bien », avec icône (le type, engin compris, se choisit dans la fiche).
+- Vente d'un bien : prix, date, acheteur, montant perçu (noté au journal, nouvelle nature « Vente d'un bien »), montant
+  restant (créance sur l'acheteur, avec échéance), gain ou perte calculés ; « Encaisser » les échéances suivantes ;
+  « Annuler la vente ». Un bien vendu sort du patrimoine.
+- Maison : fiche du terrain (position GPS, superficie, dimensions) et documents scannés (croquis, titre foncier…),
+  recopiés dans la copie miroir et repris par installer.sh.
+- Solde du mois / de l'année = entrées − dépenses, courantes et exceptionnelles (l'investi, le prêté et les ventes de
+  biens n'y entrent plus ; la variation des comptes reste dans Statistiques, « Solde des opérations »). Taux d'épargne
+  réel : même règle, rapportée aux entrées. Prévisionnel : courant seulement, estimé de façon symétrique sur les 12
+  derniers mois suivis (revenus courants : médiane mensuelle ; dépenses restantes : médiane des dépenses par jour) ; le
+  1er du mois, le rythme d'un seul jour donnait −326,7 %.
+- « Versé au compte de » retiré, avec ce qui l'accompagnait (libellés de vos versements et votre nom dans les comptes de
+  tiers, rattachement dans « Lignes d'un seul compte ») : un versement à la caisse d'un tiers se note comme un revenu de
+  ce compte, plus votre dépense. Les anciennes dépenses liées sont converties ainsi au démarrage (solde du tiers
+  inchangé).
+
 ## 1.4.25 — 2026-11-30
 
 - Sauvegardes automatiques de toute la base de données, sur l'ordinateur et sur le téléphone : chaque jour à 20:00

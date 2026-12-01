@@ -20,7 +20,7 @@ function filtreOk(e,f){
   if(t==='e')return e.evenement===v;
   if(t==='r')return e.nature==='revenu'&&!e.evenement&&(catRev(e)===v||(partPonct(e)>0&&e.cat_ponctuel===v));
   if(t==='x')return estExc(e)||partPonct(e)>0;
-  if(t==='c')return e.compte===v||e.vers===v||e.tiers===v;
+  if(t==='c')return e.compte===v||e.vers===v;
   if(t==='m')return pourDe(e).includes(v)||(!!FOYER[v]&&pourDe(e).some(x=>(MEMBRE[x]||{}).foyer===v));   // foyer : commun + ses membres
   if(t==='o')return e.nature==='depense'&&perso(e)&&pourDe(e).includes('moi');   // Moi
   if(t==='p')return normTxt(e.personne)===v;
@@ -71,7 +71,7 @@ function renderVue(){
   ['comptesPanel','biensPanel','pretsPanel'].forEach(i=>$(i).hidden=!isP);
   $('statsBox').hidden=!isS;$('saisie').hidden=!isD;if(!isS)cacherTip();
   ['vehDash','vehStats','vehRecap','vehVid','vehJournal'].forEach(i=>$(i).hidden=!isV);
-  ['maiDash','maiStats','maiRecap','maiPersp','maiJournal'].forEach(i=>$(i).hidden=!isH);
+  ['maiDash','maiFiche','maiStats','maiRecap','maiPersp','maiJournal'].forEach(i=>$(i).hidden=!isH);
   document.title=(isD?'Données et réglages':isB?'Mes biens':isH?'Maison':isV?'Engins · '+(vehAll?'toutes les années':cur.y):isP?'Patrimoine':(isS?'Statistiques · ':'')+$('perLabel').textContent.replace(/^./,c=>c.toUpperCase()))+' · Daftar';
   if(isB){renderHub();return}
   if(isV){renderVehicule();return}
@@ -88,7 +88,7 @@ function renderVue(){
 
   /* résumé */
   const stat=(l,v,s,big,col)=>`<div class="stat"><span class="label">${lblIc(l)}</span><span class="${big?'big':'v'}"${col?` style="color:${col}"`:''}>${valAbr(l,v)}</span><span class="s">${s}</span></div>`;
-  const fluxCol=F.net>=0?'var(--ok)':'var(--warn)';
+  const fluxCol=F.cour>=0?'var(--ok)':'var(--warn)';   // solde courant (flux : cour)
   if(isP){
     const P=patrimoine();
     $('hero').innerHTML=`<div class="oeilL"><button class="btn ghost small oeil" id="oeilBtn" type="button" title="Afficher ou masquer le patrimoine, les soldes, les biens et les prêts"></button></div>`+stat('Patrimoine net',fmtM(P.net),`${U()} · comptes + biens + créances`,true)+
@@ -117,7 +117,7 @@ function renderVue(){
       // plus grosse journée, jours sans dépense ; puis moyenne par jour et exceptionnel ; dépenses par semaine
       $('hero').innerHTML=stat('Dépenses courantes du mois',fmtM(total),`${U()}${btot?` · budget ${fmtM(btot)}`:''} · ${deps(items).length} lignes`,true)+
       stat('Entrées courantes',fmtM(F.ent),`${U()} · revenus courants et remboursements`,true)+
-      stat('Solde du mois',sgnM(F.net),`${U()} · toutes entrées − toutes sorties`,false,fluxCol)+
+      stat('Solde du mois',sgnM(F.cour),`${U()} · entrées − dépenses (courantes et exceptionnelles)`,false,fluxCol)+
       stat(`Vs ${isCur?'même période':'mois précédent'}`,delta,prevTot?`${fmtM(prevTot)} ${U()} ${isCur?`(1–${elapsed} ${pmName})`:`en ${pmName}`}`:'pas de données',false,dcol)+
       statEpargne(itemsI,total,isCur,elapsed,days,stat,nj)+
       stat('Investi et prêté',fmtM(F.inv+F.pre),`${U()} · investi ${fmtM(F.inv)} · prêté ${fmtM(F.pre)}`)+J.gros+J.vides+
@@ -137,7 +137,7 @@ function renderVue(){
       const barresMois=mm.length?`<div class="stat semaine"><span class="label">Dépenses par mois</span><div class="hsem">`+mm.map(x=>`<div class="hs${isCurY&&x.i===now.getMonth()?' now':''}" title="${new Date(cur.y,x.i,1).toLocaleDateString('fr-FR',{month:'long'})} : ${fmtM(x.v)} ${U()}"><span class="d">${MOIS[x.i].slice(0,4)}</span><span class="tr"><span class="col" style="width:${x.v?Math.max(1,x.v/mmx*100):0}%"></span></span><span class="v">${x.v?fmtA(x.v):'–'}</span></div>`).join('')+'</div></div>':'';
       $('hero').innerHTML=partielA+stat(`Dépenses courantes ${cur.y}`,fmtM(total),U(),true)+
       stat('Entrées courantes',fmtM(F.ent),`${U()} · revenus courants et remboursements`,true)+
-      stat("Solde de l'année",sgnM(F.net),`${U()} · toutes entrées − toutes sorties`,false,fluxCol)+
+      stat("Solde de l'année",sgnM(F.cour),`${U()} · entrées − dépenses (courantes et exceptionnelles)`,false,fluxCol)+
       stat(`Vs ${y0}${isCurY?' même période':''}`,dA,av?`${fmtM(av)} ${U()} en ${y0}${isCurY?` (au ${dmy(lim)})`:''}`:'pas de données suivies',false,cA)+
       statEpargneAn(itemsI,total,stat)+
       stat('Investi et prêté',fmtM(F.inv+F.pre),`${U()} · investi ${fmtM(F.inv)} · prêté ${fmtM(F.pre)}`)+J.gros+J.vides+
@@ -204,9 +204,6 @@ function renderVue(){
 /* Médiane des dépenses par jour sur les jours 1 … n de la période (un jour sans dépense compte 0, comme dans la moyenne) ;
    remplace l'écart type σ (1.4.6, demande de l'utilisateur) : les dépenses d'un jour sont très asymétriques (quelques
    grosses journées), la moyenne et σ en sont tirés vers le haut, la médiane dit ce qu'est un jour ordinaire. */
-/* Taux d'épargne du mois (1.4.6) = (revenus courants − dépenses courantes) / revenus courants ; remboursements de prêts et
-   revenus ponctuels exclus (ce ne sont pas des revenus réguliers). PRÉVISIONNEL (mois en cours) : même calcul sur les dépenses
-   à ce jour, comme si les revenus courants attendus étaient déjà tombés (revenuAttendu). */
 function revCourMois(y,m){const r={};monthItemsC(y,m).forEach(e=>{if(e.nature==='revenu'&&!estExc(e)){const c=catRev(e);r[c]=(r[c]||0)+revCour(e)}});return r}
 // les n mois complets qui précèdent (y, m), en s'arrêtant avant le début du suivi (ou la première opération)
 function moisPrecedents(y,m,n){const deb=DEBUT_SUIVI||all.reduce((a,e)=>!a||e.date<a?e.date:a,''),L=[];
@@ -222,42 +219,62 @@ function revenuAttendu(y,m){
   const M12=moisPrecedents(y,m,12),moy=M12.reduce((a,p)=>a+tot(revCourMois(p.y,p.m)),0)/M12.length;
   return {total:Math.max(t,moy),mode:'moyenne',moy,n:M12.length,mensuel:moy,manque:t<moy?[{c:'',v:moy-t}]:[]};
 }
-/* Prévisionnel (mois en cours) = (revenu attendu − dépenses prévues) / revenu attendu ; dépenses prévues = dépenses à ce
-   jour + moyenne par jour × jours restants (même projection que la vue Statistiques). */
-/* calculs (partagés par les vues Mois, Année et Statistiques) : rev = revenus courants, te = taux réel, tp = prévisionnel */
+/* Taux d'épargne (règle de l'utilisateur, 01/12, 2e version) :
+   RÉEL = (entrées − dépenses) / entrées, entrées et dépenses courantes ET exceptionnelles (événements, revenus ponctuels) ;
+   ni l'investi, ni le prêté, ni les ventes de biens.
+   PRÉVISIONNEL (période en cours) = courant seulement, version SYMÉTRIQUE (01/12) : (revenus courants prévus − dépenses
+   courantes prévues) / revenus courants prévus ; revenus prévus = médiane des revenus courants mensuels des 12 derniers
+   mois suivis (revMoisHist ; ce qui est déjà reçu s'il la dépasse) ; dépenses prévues = dépenses courantes à ce jour + dépense courante par jour MÉDIANE des 12 derniers
+   mois suivis × jours restants (historique, s'il existe ; sinon le rythme de la période). Le 01/12/2026, le rythme d'un seul
+   jour (gros achats du 1er) projeté sur 30 jours donnait −326,7 %. */
+function entreesEpargne(items){const f=flux(items);return {rev:f.ent+f.entX,dep:f.dep+f.exc}}
+/* dépense courante par jour attendue : MÉDIANE (demande de l'utilisateur, 01/12 : un mois exceptionnel ne doit pas tirer
+   l'estimation) des dépenses courantes par jour de chacun des n (12) mois complets suivis avant (y, m) ; jours comptés
+   depuis le début du suivi. Nombre pair de mois : moyenne des deux du milieu (médiane usuelle). */
+function depJourHist(y,m,n=12){const M=moisPrecedents(y,m,n);if(!M.length)return null;
+  const r=M.map(p=>{const fin=new Date(p.y,p.m+1,0).getDate(),d0=DEBUT_SUIVI&&DEBUT_SUIVI.slice(0,7)===`${p.y}-${pad(p.m+1)}`?+DEBUT_SUIVI.slice(8,10):1;
+    return sum(deps(monthItems(p.y,p.m).filter(e=>perso(e)&&(!DEBUT_SUIVI||e.date>=DEBUT_SUIVI))))/(fin-d0+1)}).sort((a,b)=>a-b),k=r.length>>1;
+  return {parJour:r.length%2?r[k]:(r[k-1]+r[k])/2,n:M.length}}
+/* revenus courants d'un mois : MÉDIANE des revenus courants mensuels des mêmes n (12) mois suivis que depJourHist (version
+   symétrique, demande de l'utilisateur, 01/12 : un mois exceptionnel, comme la prime d'octobre, pèse des deux côtés) */
+function revMoisHist(y,m,n=12){const M=moisPrecedents(y,m,n);if(!M.length)return null;
+  const r=M.map(p=>Object.values(revCourMois(p.y,p.m)).reduce((a,b)=>a+b,0)).sort((a,b)=>a-b),k=r.length>>1;
+  return {mensuel:r.length%2?r[k]:(r[k-1]+r[k])/2,n:M.length}}
+const nMois=n=>`médiane des ${n} dernier${n>1?'s':''} mois`;
 function epargneMois(y,m,items,dep,isCur,el,days,nj=el){
-  const rev=sumF(items,revCour),o={rev,te:rev>0?(rev-dep)/rev:null,tp:null,det:''};
-  /* mois en cours, Y COMPRIS son dernier jour (30/11/2026 : « el<days » faisait disparaître le prévisionnel et afficher
-     un réel de −14,7 % alors que la prime du mois n'était pas tombée) */
-  if(isCur){const A=revenuAttendu(y,m),R=A?A.total:rev,reste=Math.max(0,days-el),depP=dep+dep/nj*reste;
-    /* mois en cours, revenus attendus pas encore tous tombés : le taux réel n'a pas de sens (25 559 d'intérêts face à
-       355 000 de dépenses donnaient −1 289,6 %, 19/11/2026) ; « — » jusqu'à leur arrivée, le prévisionnel reste */
+  const E=entreesEpargne(items),rev=E.rev,o={rev,depTot:E.dep,te:rev>0?(rev-E.dep)/rev:null,tp:null,det:''};
+  /* mois en cours, Y COMPRIS son dernier jour (30/11/2026 : « el<days » faisait disparaître le prévisionnel) */
+  if(isCur){const A=revenuAttendu(y,m),recuCour=sumF(items.filter(perso),revCour),RH=revMoisHist(y,m),H=depJourHist(y,m),reste=Math.max(0,days-el);
+    // revenus : la médiane des mois passés, ou ce qui est déjà reçu s'il la dépasse ; sans historique : revenu attendu
+    const R=RH?Math.max(recuCour,RH.mensuel):A?A.total:recuCour,pj=H?H.parJour:dep/nj,depP=dep+pj*reste;
+    /* revenus attendus pas encore tous tombés : le taux réel n'a pas de sens (« — » jusqu'à leur arrivée), le prévisionnel reste */
     if(A&&A.manque.length&&o.te!==null){o.te=null;o.attente=true}
     if(R>0){o.tp=(R-depP)/R;
-      const quoi=!A||!A.manque.length?'':A.mode==='fixe'?A.manque.map(x=>`${(REV[x.c]||{label:x.c}).label.toLowerCase()} ${fmt(x.v)}`).join(' + '):`revenu moyen ${fmt(A.moy)} (${A.n} mois)`;
-      o.det=`Prévisionnel de fin de mois : ${quoi?`revenus attendus : ${quoi} ; `:''}dépenses prévues ${fmt(depP)}${reste?` (${fmt(dep/nj)} par jour × ${reste} jour${reste>1?'s':''} restant${reste>1?'s':''})`:' (dernier jour du mois)'} ${U()}.`}}
+      o.det=`Prévisionnel de fin de mois (courant seulement) : revenus courants ${fmt(R)} (${RH?(recuCour>RH.mensuel?`reçus ce mois, au-dessus de la ${nMois(RH.n)} (${fmt(RH.mensuel)})`:`${nMois(RH.n)} ; reçus à ce jour ${fmt(recuCour)}`):'revenus attendus'}) ; dépenses courantes ${fmt(depP)} = ${fmt(dep)} à ce jour${reste?` + ${fmt(pj)} par jour × ${reste} jour${reste>1?'s':''} restant${reste>1?'s':''} (${H?nMois(H.n):'rythme du mois'})`:' (dernier jour du mois)'} ${U()}.`}}
   return o;
 }
 function epargneAn(y,itemsI,dep){
-  const rev=sumF(itemsI,revCour),o={rev,te:rev>0?(rev-dep)/rev:null,tp:null,det:''};
+  const E=entreesEpargne(itemsI),rev=E.rev,o={rev,depTot:E.dep,te:rev>0?(rev-E.dep)/rev:null,tp:null,det:''};
   if(y===now.getFullYear()){
     const d0=DEBUT_SUIVI&&DEBUT_SUIVI>`${y}-01-01`?DEBUT_SUIVI:`${y}-01-01`,js=d0<=today?nbJ(d0,today):0,jr=nbJ(today,`${y}-12-31`)-1;
-    const A=revenuAttendu(y,now.getMonth());
-    if(js>0&&A){const manque=A.manque.reduce((a,x)=>a+x.v,0),mr=11-now.getMonth(),revP=rev+manque+A.mensuel*mr,depP=dep+dep/js*jr;
+    const mo=now.getMonth(),A=revenuAttendu(y,mo),RH=revMoisHist(y,mo),H=depJourHist(y,mo);
+    if(js>0&&(RH||A)){const mr=11-mo,recuCour=sumF(itemsI.filter(perso),revCour),recuMois=Object.values(revCourMois(y,mo)).reduce((a,b)=>a+b,0),
+        mens=RH?RH.mensuel:A.mensuel,ceMois=RH?Math.max(0,RH.mensuel-recuMois):A.manque.reduce((a,x)=>a+x.v,0),
+        revP=recuCour+ceMois+mens*mr,pj=H?H.parJour:dep/js,depP=dep+pj*jr;
       if(revP>0){o.tp=(revP-depP)/revP;
-        o.det=`Prévisionnel de fin d'année : revenus ${fmt(revP)} (reçus ${fmt(rev)} + attendus ce mois ${fmt(manque)} + ${fmt(A.mensuel)} × ${mr} mois) ; dépenses ${fmt(depP)} (${fmt(dep/js)} par jour suivi × ${jr} jours restants) ${U()}.`}}}
+        o.det=`Prévisionnel de fin d'année (courant seulement) : revenus courants ${fmt(revP)} (reçus ${fmt(recuCour)} + attendus ce mois ${fmt(ceMois)} + ${fmt(mens)} × ${mr} mois, ${RH?nMois(RH.n):'revenu habituel'}) ; dépenses courantes ${fmt(depP)} (${fmt(dep)} à ce jour + ${fmt(pj)} par jour × ${jr} jours restants, ${H?nMois(H.n):"rythme de l'année"}) ${U()}.`}}}
   return o;
 }
 function pcE(x){return fmt1(x*100)+'\u00a0%'}   // espace insécable : « 6,9 % » ne se coupe pas
 // case « Taux d'épargne » : seuls les taux à l'écran (réel · prévisionnel en jaune), le détail dans la bulle
 function caseEpargne(o,stat,sansRev){
   const reel=`<span${o.te!==null&&o.te<0?' style="color:var(--warn)"':''}${o.attente?' title="Taux réel affiché quand les revenus attendus du mois (salaire, prime…) seront tombés"':''}>${o.te===null?'—':pcE(o.te)}</span>`;
-  if(o.tp!==null)return stat("Taux d'épargne",`${reel} · <span style="color:var(--jm)" title="${esc(o.det)}">${pcE(o.tp)}</span>`,`réel · <span style="color:var(--jm)">prévisionnel</span>`);
-  return stat("Taux d'épargne",reel,o.rev>0?'revenus courants − dépenses courantes':sansRev);
+  if(o.tp!==null)return stat("Taux d'épargne",`${reel} · <span style="color:var(--jm)" title="${esc(o.det)}">${pcE(o.tp)}</span>`,`réel · <span style="color:var(--jm)">prévisionnel (courant)</span>`);
+  return stat("Taux d'épargne",reel,o.rev>0?'entrées − dépenses (courantes et exceptionnelles)':sansRev);
 }
 // fonctions déclarées (et non const) : render() peut être appelé avant cette ligne pendant le chargement du script
-function statEpargne(items,dep,isCur,el,days,stat,nj=el){return caseEpargne(epargneMois(cur.y,cur.m,items,dep,isCur,el,days,nj),stat,'pas encore de revenu courant ce mois')}
-function statEpargneAn(itemsI,dep,stat){return caseEpargne(epargneAn(cur.y,itemsI,dep),stat,'pas de revenu courant noté')}
+function statEpargne(items,dep,isCur,el,days,stat,nj=el){return caseEpargne(epargneMois(cur.y,cur.m,items,dep,isCur,el,days,nj),stat,'pas encore d\'entrée ce mois')}
+function statEpargneAn(itemsI,dep,stat){return caseEpargne(epargneAn(cur.y,itemsI,dep),stat,'pas d\'entrée notée')}
 /* ---- icônes des indicateurs (2026-11-19) : une icône colorée devant le libellé de chaque case, choisie d'après le libellé.
    La couleur porte sur l'icône seulement (le chiffre reste en couleur de texte, sauf comparaison verte/rouge). ---- */
 const IC_STAT=[[/^Patrimoine net/,'patrimoine','var(--accent)'],[/^Comptes/,'banque','var(--viz1)'],[/^Disponible/,'finances','var(--viz1)'],
@@ -346,12 +363,16 @@ function opTag(e){
     case 'pret':return `<span class="nat out">Prêt</span> · ${esc(e.personne)} · ${cn}${e.echeance?` · échéance ${dmy(e.echeance)}`:''}`;
     case 'remboursement':return `<span class="nat in">Remboursement</span> · ${esc(e.personne)} · ${cn}`;
     case 'investissement':return `<span class="nat inv">Investissement</span> · ${esc((BIEN[e.bien]||{}).nom||'')} · ${cn}`;
+    case 'cession':return `<span class="nat in">Vente d'un bien</span> · ${esc((BIEN[e.bien]||{}).nom||'')} · ${cn}`;
   }
   return '';
 }
 
 /* ---------- vue patrimoine ---------- */
 let releveOuvert=null, estimOuvert=null;
+/* relevé noté à corriger (2026-12-01, demande de l'utilisateur) : « Modifier » d'une ligne des relevés rouvre le formulaire
+   pré-rempli ; même date = le relevé est remplacé, son heure gardée. relevesVus : comptes dont la liste des relevés est dépliée */
+let releveModif=null;const relevesVus=new Set();
 function renderComptes(){
   let tot=0;
   const parts=MES().map(c=>({c,v:Math.max(0,etatCompte(c).solde)})).filter(x=>x.v>0),tp=parts.reduce((a,x)=>a+x.v,0);
@@ -368,8 +389,8 @@ function renderComptes(){
       <div class="acct-h">${dotCpt(c.id)}<button type="button" class="linkbtn" data-f="c:${c.id}"><b>${esc(c.nom)}</b></button>${tit}<span class="acct-s num${s.solde<0?' warn':''}">${fmtM(s.solde)}</span></div>
       ${c.type==='tiers'&&s.solde<0?`<div class="row" style="gap:4px 10px"><span class="hint">Avance de ${fmtM(-s.solde)} ${U()} : ${c.sourdine?'<b>en sourdine</b>, non comptée dans votre patrimoine':'<b>comptée comme dette</b> (« On vous doit »)'}</span><button type="button" class="linkbtn" data-sourd="${c.id}">${c.sourdine?'Compter comme dette':'Mettre en sourdine'}</button></div>`:''}
       <div class="acct-d"><span class="hint">${L?`Relevé du ${dmy(L.date)} : ${fmtM(L.solde)} ${U()}${s.n?` · ${s.n} opération${s.n>1?'s':''} depuis`:''}`:'Aucun relevé : solde calculé depuis zéro'}</span>${ec}${interet}</div>
-      <div class="row"><button type="button" class="btn ghost small" data-rel="${c.id}">Noter le solde</button>${s.hist.length?`<details><summary class="hint">Relevés (${s.hist.length})</summary><div class="tbl"><table><thead><tr><th>Date</th><th>Noté</th><th>Attendu</th><th>Écart</th><th></th></tr></thead><tbody>${s.hist.slice().reverse().map(h=>`<tr><td>${dmy(h.date)}</td><td>${fmtM(h.solde)}</td><td>${h.attendu===null?'–':fmtM(h.attendu)}</td><td class="${h.ecart?'warn':''}">${h.attendu===null?'–':h.ecart?sgnM(h.ecart):'0'}</td><td><button type="button" class="del" data-delrel="${c.id}|${h.date}" aria-label="Supprimer ce relevé">✕</button></td></tr>`).join('')}</tbody></table></div></details>`:''}</div>
-      ${releveOuvert===c.id?`<div class="row relform"><input type="date" id="relD" value="${today}" aria-label="Date du relevé"><input type="text" inputmode="decimal" id="relV" placeholder="solde ${U_SAISIE()}" aria-label="Solde ${U_SAISIE()}" aria-describedby="relH" style="max-width:11em"><span class="hint" id="relH"></span><button type="button" class="btn small" data-relok="${c.id}">Enregistrer</button><button type="button" class="btn ghost small" data-relno>Annuler</button></div>`:''}
+      <div class="row"><button type="button" class="btn ghost small" data-rel="${c.id}">Noter le solde</button>${s.hist.length?`<details class="relhist" data-relvus="${c.id}"${relevesVus.has(c.id)?' open':''}><summary class="hint">Relevés (${s.hist.length})</summary><div class="tbl fige"><table><thead><tr><th>Date</th><th>Noté</th><th>Attendu</th><th>Écart</th><th></th></tr></thead><tbody>${s.hist.slice().reverse().map(h=>`<tr><td>${dmy(h.date)}</td><td>${fmtM(h.solde)}</td><td>${h.attendu===null?'–':fmtM(h.attendu)}</td><td class="${h.ecart?'warn':''}">${h.attendu===null?'–':h.ecart?sgnM(h.ecart):'0'}</td><td class="relact"><button type="button" class="btn ghost small" data-modrel="${c.id}|${h.date}" aria-label="Modifier le relevé du ${dmy(h.date)}">Modifier</button><button type="button" class="del" data-delrel="${c.id}|${h.date}" aria-label="Supprimer ce relevé">✕</button></td></tr>`).join('')}</tbody></table></div></details>`:''}</div>
+      ${releveOuvert===c.id?`<div class="row relform">${releveModif?`<span class="hint" style="flex-basis:100%">Correction du relevé du ${dmy(releveModif.date)} (noté ${fmtM(releveModif.solde)} ${U()}) :</span>`:''}<input type="date" id="relD" value="${releveModif?releveModif.date:today}" aria-label="Date du relevé"><input type="text" inputmode="decimal" id="relV" value="${releveModif?versSaisie(releveModif.solde):''}" placeholder="solde ${U_SAISIE()}" aria-label="Solde ${U_SAISIE()}" aria-describedby="relH" style="max-width:11em"><span class="hint" id="relH"></span><button type="button" class="btn small" data-relok="${c.id}">Enregistrer</button><button type="button" class="btn ghost small" data-relno>Annuler</button></div>`:''}
     </div>`}).join('')+(tiers.length?'':`<div class="acct tot"><b>Total des comptes</b><span class="acct-s num">${fmtM(tot)}</span></div>`);
   const v=$('relV');if(v){v.focus();v.oninput=()=>{const m=montantSaisi(v.value,true);$('relH').textContent=isFinite(m)?`= ${fmtC(m)} FCFA`:''}}
 }
@@ -380,11 +401,15 @@ function renderBiens(){
     const pv=s.V!==null?`<div class="kv"><span>${s.pv>=0?'Plus-value':'Moins-value'}</span><b style="color:${s.pv>=0?'var(--ok)':'var(--warn)'}">${sgnA(s.pv)} (${s.cout?pct(s.pv/s.cout):'–'})</b></div>`:'';
     const tx=s.taux!==null?`<div class="kv"><span>${s.taux>=0?'Appréciation':'Dépréciation'} annuelle moyenne</span><b style="color:${s.taux>=0?'var(--ok)':'var(--warn)'}">${pct(s.taux)} par an</b></div>${(s.taux>=0)!==act?`<span class="hint">${act?'Ce bien actif perd de la valeur.':'Ce bien passif prend de la valeur.'}</span>`:''}`:'';
     return `<div class="card">
-      <div class="acct-h"><b>${esc(b.nom)}</b><span class="tag">${act?'Actif · prend de la valeur':'Passif · perd de la valeur'}</span></div>
-      <div class="kv"><span>Acheté${b.date_achat?` le ${dmy(b.date_achat)}`:''}</span><b>${fmtA(b.prix_achat)}</b></div>
+      <div class="acct-h"><b>${esc(b.nom)}</b><span class="tag">${b.sorte?esc(b.sorte)+' · ':''}${act?'Actif · prend de la valeur':'Passif · perd de la valeur'}</span></div>
+      <div class="hubacts bienacts" style="margin:4px 0 8px">${actionsBien(b)}</div>
+      <div class="kv"><span>Acheté${b.date_achat?` le ${dmy(b.date_achat)}`:''}${s.achatNote?' <span class="hint">· noté au journal</span>':b.prix_achat>0?` · <button type="button" class="linkbtn" data-achat="${b.id}">Noter l'achat au journal</button>`:''}</span><b>${fmtA(s.prix)}</b></div>
       <div class="kv"><button type="button" class="linkbtn" data-f="b:${b.id}">Investissements (${s.nInv})</button><b>${fmtA(s.I)}</b></div>
       <div class="kv"><span>Coût de revient</span><b>${fmtA(s.cout)}</b></div>
-      <div class="kv"><span>Valeur actuelle</span><b>${val}</b></div>${pv}${tx}
+      ${s.vente?`<div class="kv"><span>Vendu le ${dmy(b.vente.date)}${b.vente.acheteur?` à ${esc(b.vente.acheteur)}`:''}</span><b>${fmtA(b.vente.prix)}</b></div>
+      <div class="kv"><span>${s.vente.pv>=0?'Gain (plus-value)':'Perte (moins-value)'}</span><b style="color:${s.vente.pv>=0?'var(--ok)':'var(--warn)'}">${sgnA(s.vente.pv)}</b></div>
+      <div class="kv"><span>Encaissé · reste dû${b.vente.echeance&&s.vente.reste>0?` (échéance ${dmy(b.vente.echeance)})`:''}</span><b>${fmtA(s.vente.encaisse)} · ${fmtA(Math.max(0,s.vente.reste))}</b></div>`
+      :`<div class="kv"><span>Valeur actuelle</span><b>${val}</b></div>${pv}${tx}`}
       ${b.poste?`<div class="kv"><button type="button" class="linkbtn" data-f="b:${b.id}">Frais d'usage (${esc((CAT[b.poste]||{}).label||'')}, ${s.nU})</button><span class="num">${fmtA(s.U)}</span></div>`:''}
       ${estimOuvert===b.id?`<div class="row relform"><input type="date" id="estD" value="${today}" aria-label="Date de l’estimation"><input type="text" inputmode="decimal" id="estV" placeholder="valeur ${U_SAISIE()}" aria-label="Valeur ${U_SAISIE()}" aria-describedby="estH" style="max-width:11em"><span class="hint" id="estH"></span><button type="button" class="btn small" data-estok="${b.id}">Enregistrer</button><button type="button" class="btn ghost small" data-estno>Annuler</button></div>`:`<div class="row"><button type="button" class="btn ghost small" data-est="${b.id}">Mettre à jour la valeur</button></div>`}
     </div>`}).join('');
@@ -395,14 +420,16 @@ function renderPrets(){
   if(!cs.length){$('pretsList').innerHTML='<div class="empty">Aucun prêt. Notez par exemple « prêt 100 Ali échéance 30/07/26 ».</div>';return}
   const tot=cs.reduce((s,c)=>s+Math.max(0,c.reste),0);
   $('pretsList').innerHTML=`<div class="tbl"><table><thead><tr><th>Personne</th><th>Prêté</th><th>Remboursé</th><th>Reste dû</th><th>Échéance</th></tr></thead><tbody>`+
-    cs.map(c=>`<tr class="click${c.reste<=0?' solde':''}" data-f="p:${esc(c.key)}"><td>${esc(c.nom)}<span class="hint"> · depuis le ${dmy(c.premier)}</span></td><td>${fmtM(c.prete)}</td><td>${c.rembourse?fmtM(c.rembourse):'–'}</td><td class="${c.retard?'warn':''}"><b>${c.reste>0?fmtM(c.reste):c.reste<0?'trop-perçu '+fmtM(-c.reste):'soldé'}</b></td><td class="${c.retard?'warn':''}">${c.echeance&&c.reste>0?dmy(c.echeance)+(c.retard?' · en retard':''):'–'}</td></tr>`).join('')+
+    cs.map(c=>`<tr class="click${c.reste<=0?' solde':''}" data-f="${esc(c.filtre||'p:'+c.key)}"><td>${esc(c.nom)}<span class="hint"> · depuis le ${dmy(c.premier)}</span></td><td>${fmtM(c.prete)}</td><td>${c.rembourse?fmtM(c.rembourse):'–'}</td><td class="${c.retard?'warn':''}"><b>${c.reste>0?fmtM(c.reste):c.reste<0?'trop-perçu '+fmtM(-c.reste):'soldé'}</b></td><td class="${c.retard?'warn':''}">${c.echeance&&c.reste>0?dmy(c.echeance)+(c.retard?' · en retard':''):'–'}</td></tr>`).join('')+
     `<tr class="tot"><td>Total à recevoir</td><td></td><td></td><td>${fmtM(tot)}</td><td></td></tr></tbody></table></div>`;
 }
 document.querySelector('.wrap').addEventListener('click',ev=>{const t=ev.target.closest('[data-f]');if(t&&!t.closest('#bars'))voirJournal(t.dataset.f)});
 $('comptesList').addEventListener('click',async ev=>{
   const b=ev.target.closest('button');if(!b)return;
-  if(b.dataset.rel){releveOuvert=b.dataset.rel;renderComptes();return}
-  if('relno' in b.dataset){releveOuvert=null;renderComptes();return}
+  if(b.dataset.rel){releveOuvert=b.dataset.rel;releveModif=null;renderComptes();return}
+  if(b.dataset.modrel){const [id,date]=b.dataset.modrel.split('|'),r=((CPT[id]||{}).releves||[]).find(x=>x.date===date);if(!r)return;
+    releveOuvert=id;releveModif={date,solde:r.solde,heure:r.heure||''};relevesVus.add(id);renderComptes();const v=$('relV');if(v)v.select();return}
+  if('relno' in b.dataset){releveOuvert=null;releveModif=null;renderComptes();return}
   if(b.dataset.sourd){   // avance d'un compte de tiers : comptée comme dette, ou en sourdine
     const id=b.dataset.sourd,c=CPT[id];if(!c)return;b.disabled=true;
     try{await api.params({comptes:TOUS.map(x=>x.id!==id?x:{...x,sourdine:!x.sourdine})});await charger(true);
@@ -412,10 +439,13 @@ $('comptesList').addEventListener('click',async ev=>{
     let id,date,solde=null;
     if(b.dataset.relok){id=b.dataset.relok;date=$('relD').value;solde=montantSaisi($('relV').value,true);if(!date||!isFinite(solde)){$('relH').textContent=`Date et solde (${U_SAISIE()}) requis.`;return}}
     else{[id,date]=b.dataset.delrel.split('|');if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Supprimer ?';return}}
-    b.disabled=true;try{await api.releve(id,date,solde);releveOuvert=null;await charger()}
+    // correction d'un relevé à la même date : son heure est gardée (ordre avec les opérations du jour inchangé)
+    const garde=b.dataset.relok&&releveModif&&releveModif.date===date?releveModif.heure:undefined;
+    b.disabled=true;try{await api.releve(id,date,solde,garde);releveOuvert=null;releveModif=null;await charger()}
     catch(e){status(e.message,true);if($('relH'))$('relH').textContent=e.message;b.disabled=false}
   }
 });
+$('comptesList').addEventListener('toggle',ev=>{const d=ev.target;if(d.dataset&&d.dataset.relvus){if(d.open)relevesVus.add(d.dataset.relvus);else relevesVus.delete(d.dataset.relvus)}},true);
 $('biensList').addEventListener('click',async ev=>{
   const b=ev.target.closest('button');if(!b)return;
   if(b.dataset.est){estimOuvert=b.dataset.est;renderBiens();return}
@@ -460,30 +490,82 @@ $('aFin').onclick=()=>{view=vueFin;render();enHaut()};
 $('logoAccueil').onclick=()=>{nouveauJour();if(editId)resetForm();navEtape(()=>{retourVue=null;saisieSeule=false;vueFin='mois';view='mois';
   cur={y:now.getFullYear(),m:now.getMonth()};filtre='';shown=80;render()});enHaut()};
 $('aVeh').onclick=()=>{view='vehicule';render();enHaut()};
-/* Mes biens : page d'ensemble (engins, maisons, autres biens) ; un bien s'ouvre dans sa rubrique. Modifier se fait
-   seulement par « Modifier les biens » (Comptes et biens), pas sur chaque carte (demande de l'utilisateur, 2026-11-27) */
+/* Mes biens : page d'ensemble (engins, maisons, autres biens) ; un bien s'ouvre dans sa rubrique. Chaque carte porte ses
+   actions (2026-12-01, demande de l'utilisateur, qui revient sur celle du 27/11) : Modifier (sa fiche dans Comptes et biens),
+   Vendre, et pour un bien vendu avec un reste dû : Encaisser, Annuler la vente. Un seul « Ajouter un bien » (engin compris). */
+const icn=n=>`<svg class="ic" aria-hidden="true" focusable="false"><use href="#${n}"/></svg>`;
 $('aBiens').onclick=$('bHub').onclick=()=>{view='biens';render();enHaut()};
 function renderHub(){
   const V=VEHS(),M=MAISONS(),A=BIENS.filter(b=>!b.vehicule&&!b.maison);
   // projet d'un bien (maison ou autre) : investi / budget, échéance
   const pjTxt=b=>{if(!aProjet(b))return '';const pj=b.projet,s=etatBien(b);return ` · projet ${fmtA(s.I)}${pj.budget?` / ${fmtA(pj.budget)}`:''} ${U()}${pj.echeance?`, échéance ${dmy(pj.echeance)}`:''}`};
-  const carte=(b,sous,attr)=>`<div class="hubcard"><button type="button" class="hubgo" ${attr}><b>${esc(b.nom)}</b><span class="hint">${sous}${b.maison?'':pjTxt(b)}</span><span class="chev" aria-hidden="true">›</span></button></div>`;
+  const carte=(b,sous,attr)=>{const vt=b.vente?etatBien(b).vente:null;
+    const etat=vt?`vendu le ${dmy(b.vente.date)} · ${fmtA(b.vente.prix)} ${U()}${vt.reste>0?` · reste dû ${fmtA(vt.reste)} ${U()}`:''}`:sous+(b.maison?'':pjTxt(b));
+    return `<div class="hubcard${b.vente?' vendu':''}"><button type="button" class="hubgo" ${attr}><b>${esc(b.nom)}</b><span class="hint">${etat}</span><span class="chev" aria-hidden="true">›</span></button></div>`};
   const groupe=(titre,ic,l,f)=>l.length?`<h3 class="cbsec hubsec"><svg class="ic" aria-hidden="true" focusable="false"><use href="#${ic}"/></svg>${titre}</h3><div class="hubgrid">${l.map(f).join('')}</div>`:'';
   $('hubList').innerHTML=(BIENS.length?'':'<div class="empty">Aucun bien pour l\'instant : ajoutez un engin, une maison ou un terrain.</div>')+
     groupe('Engins','i-car',V,b=>{const k=kmNow(b);return carte(b,`${ENGINS[b.engin]||'Engin'}${k?` · ${nb(k)} ${UK(b)}`:''}`,`data-hv="${b.id}"`)})+
     groupe('Maisons','i-house',M,b=>{const s=etatBien(b);return carte(b,`travaux ${fmtA(s.I)} ${U()}`,`data-hh="${b.id}"`)})+
     groupe('Autres biens','i-patrimoine',A,b=>{const s=etatBien(b);return carte(b,`${s.V!==null?'valeur':'coût'} ${fmtA(s.V!==null?s.V:s.cout)} ${U()}`,`data-hp="${b.id}"`)});
 }
-function modifierBien(id,nouveau){navEtape(()=>{retourVue=view;view='donnees';showTab('tCB');render()});
+/* actions d'un bien, dans SA fiche seulement (demande du 01/12 : pas dans la liste de Mes biens) : vue Engins (#vehActs),
+   vue Maison (#maiActs), carte du bien dans Patrimoine */
+function actionsBien(b){const vt=b.vente?etatVente(b):null;
+  return `<button type="button" class="btn ghost small" data-hmod="${b.id}">${icn('i-crayon')}<span>Modifier</span></button>`+
+    (!b.vente?`<button type="button" class="btn ghost small" data-hvend="${b.id}">${icn('i-tag')}<span>Vendre</span></button>`
+      :(vt.reste>0?`<button type="button" class="btn ghost small" data-henc="${b.id}">${icn('i-pieces')}<span>Encaisser</span></button>`:'')+`<button type="button" class="btn ghost small" data-hannv="${b.id}">${icn('i-annuler')}<span>Annuler la vente</span></button>`)}
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-hmod],[data-hvend],[data-henc],[data-hannv]');if(!t)return;const d=t.dataset;
+  if(d.hmod)modifierBien(d.hmod);else if(d.hvend)ouvrirVente(d.hvend);else if(d.henc)encaisser(d.henc);else annulerVente(d.hannv)});
+function modifierBien(id,nouveau,type){navEtape(()=>{retourVue=view;view='donnees';showTab('tCB');render()});
   setTimeout(()=>{if(nouveau)$('addBien').click();
     const r=nouveau?$('bienEdit').lastElementChild:id?document.querySelector(`#bienEdit .cbrow[data-id="${CSS.escape(id)}"]`):$('bienEdit').previousElementSibling;
-    if(!r)return;r.scrollIntoView({block:'center',behavior:doux()});const n=r.querySelector('.bNom');if(n)n.focus({preventScroll:true})},0)}
+    if(!r)return;
+    if(nouveau&&type){const s=r.querySelector('.bRole');s.value=type;if(type.startsWith('v:'))r.querySelector('.bType').value='passif';s.dispatchEvent(new Event('change',{bubbles:true}))}
+    if(!nouveau&&id){const m=r.querySelector('.fmod');if(m&&!r.classList.contains('edit'))m.click()}   // la fiche du bien s'ouvre directement
+    r.scrollIntoView({block:'center',behavior:doux()});const n=r.querySelector('.bNom');if(n)n.focus({preventScroll:true})},0)}
 $('hubList').addEventListener('click',ev=>{const t=ev.target.closest('button');if(!t)return;const d=t.dataset;
   if(d.hv){choisirEngin(d.hv);view='vehicule'}else if(d.hh){choisirMaison(d.hh);view='maison'}else if(d.hp){vueFin='patrimoine';view='patrimoine'}else return;
   render();enHaut();if(d.hp)setTimeout(()=>allerJournal('biensPanel'),0)});
-$('hubEngin').onclick=()=>$('addEngin').click();
 $('hubBien').onclick=()=>modifierBien('',true);
-$('hubGerer').onclick=()=>modifierBien('');
+$('addEngin').onclick=()=>modifierBien('',true,'v:voiture');   // depuis Engins : le type est déjà « Engin : voiture », modifiable
+
+/* ================= vente d'un bien (2026-12-01, demande de l'utilisateur) =================
+   Prix de vente, date, acheteur, montant perçu (noté au journal : opération « cession » sur le compte choisi), montant
+   restant (créance sur l'acheteur, échéance), gain ou perte (prix − coût de revient), calculés en direct. */
+let venteBien=null;
+function ouvrirVente(id){const b=BIEN[id];if(!b)return;venteBien=id;$('venteForm').reset();$('venteTitre').textContent=`Vendre « ${b.nom} »`;
+  const s=etatBien(b);$('vCout').textContent=`Coût de revient : ${fmtC(s.cout)} FCFA (achat ${fmtC(s.prix)} + investissements ${fmtC(s.I)}).`;
+  $('vDate').value=today;$('vCpt').innerHTML=MES().map(c=>`<option value="${c.id}">${esc(c.nom)}</option>`).join('');
+  document.querySelectorAll('#venteForm .uS-court').forEach(x=>x.textContent=U_SAISIE());
+  majVente();$('vMsg').textContent='';if(typeof $('dlgVente').showModal==='function')$('dlgVente').showModal();$('vPrix').focus()}
+function lireVente(){const prix=$('vPrix').value.trim()?montantSaisi($('vPrix').value):NaN,percu=$('vPercu').value.trim()?montantSaisi($('vPercu').value):prix;
+  return {prix,percu,reste:prix-percu}}
+function majVente(){const b=BIEN[venteBien];if(!b)return;const v=lireVente(),cout=etatBien(b).cout;
+  $('vReste').value=isFinite(v.reste)?fmtC(Math.max(0,v.reste))+' FCFA':'';$('wVEch').hidden=!(v.reste>0);
+  const pv=v.prix-cout;$('vPV').textContent=v.prix>0?`${pv>=0?'Gain (plus-value)':'Perte (moins-value)'} : ${pv>=0?'+':'−'}${fmtC(Math.abs(pv))} FCFA${cout?` (${fmt1(pv/cout*100)} % du coût de revient)`:''}`:'Indiquez le prix de vente.';
+  $('vPV').style.color=v.prix>0?(pv>=0?'var(--ok)':'var(--warn)'):''}
+['vPrix','vPercu'].forEach(i=>$(i).addEventListener('input',majVente));
+$('vAnnuler').onclick=()=>$('dlgVente').close();
+$('venteForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=BIEN[venteBien];if(!b)return;
+  const v=lireVente(),date=$('vDate').value,acheteur=$('vAcheteur').value.trim(),msg=t=>{$('vMsg').textContent=t};
+  if(!(v.prix>0))return msg('Prix de vente invalide.');if(!(v.percu>=0)||v.percu>v.prix)return msg('Le montant perçu va de 0 au prix de vente.');
+  if(!date)return msg('Date de la vente ?');if(v.reste>0&&!acheteur)return msg("Un reste dû : indiquez l'acheteur.");
+  const vente={date,prix:v.prix,acheteur,echeance:v.reste>0?$('vEch').value:''};
+  try{await api.params({biens:BIENS.map(x=>x.id===b.id?{...x,vente}:x)});
+    if(v.percu>0)await api.add({date,montant:v.percu,libelle:`vente ${b.nom}${acheteur?' à '+acheteur:''}`,nature:'cession',bien:b.id,compte:$('vCpt').value,cree:new Date().toISOString()});
+    $('dlgVente').close();await charger();
+    status(`« ${b.nom} » vendu ${fmtC(v.prix)} FCFA${v.percu>0?` : ${fmtC(v.percu)} FCFA notés au journal sur ${nomCpt($('vCpt').value)}`:''}${v.reste>0?` ; reste dû ${fmtC(v.reste)} FCFA par ${acheteur}`:''}.`)}
+  catch(e){msg(e.message)}});
+/* encaissement d'une échéance : Une opération pré-remplie (Vente d'un bien, le bien, le reste dû) */
+function encaisser(id){const b=BIEN[id];if(!b||!b.vente)return;const s=etatVente(b);nouveauJour();resetForm();navEtape(()=>{saisieSeule=true;view='donnees';showTab('tOne');render()});
+  $('fNat').value='cession';$('fBien').value=id;touched.nat=true;touched.bien=true;$('fAmt').value=s.reste>0?versSaisie(s.reste):'';$('fLib').value=`encaissement vente ${b.nom}`;
+  majChamps();amtHint();$('addMsg').textContent=`Encaissement d'échéance : reste dû ${fmtC(Math.max(0,s.reste))} FCFA${b.vente.acheteur?' par '+b.vente.acheteur:''}. Montant reçu, compte, puis Ajouter.`;
+  window.scrollTo({top:0,behavior:'instant'});$('fAmt').focus()}
+async function annulerVente(id){const b=BIEN[id];if(!b||!b.vente)return;const s=etatVente(b);
+  if(!await dialogue(`Annuler la vente de « ${b.nom} » ?`,[['Vente',`${dmy(b.vente.date)} · ${fmtC(b.vente.prix)} FCFA`],['Encaissé',`${fmtC(s.encaisse)} FCFA (${s.n} opération${s.n>1?'s':''})`]],
+    "Le bien redevient à vous et compte de nouveau dans le patrimoine. Les encaissements restent dans le journal : supprimez-les s'ils n'ont pas eu lieu."))return;
+  try{await api.params({biens:BIENS.map(x=>{if(x.id!==id)return x;const y={...x};delete y.vente;return y})});await charger();status(`Vente de « ${b.nom} » annulée.`)}
+  catch(e){status(e.message,true)}}
 $('aMai').onclick=()=>{view='maison';render();enHaut()};
 $('aDon').onclick=()=>{navEtape(()=>{retourVue=null;saisieSeule=false;menuReglages=true;view='donnees';render()});enHaut()};
 function openMonth(ev){const t=ev.target.closest('[data-m]');if(!t)return;cur.m=+t.dataset.m;view='mois';render();window.scrollTo({top:0,behavior:doux()})}
@@ -564,7 +646,7 @@ const isVidange=e=>/vidange/i.test(e.libelle)&&!/bo[iî]te/i.test(e.libelle);
 const nb=(n,d=0)=>(+n).toLocaleString('fr-FR',{minimumFractionDigits:0,maximumFractionDigits:d});   // km, litres : jamais convertis en devise
 const colV=id=>`var(--cv-${CATV[id]?id:'autre'})`;
 let vehAll=false,vehSel=null,vehQ='',vehShown=60;   // plus d'étiquettes de catégorie (demande du 2026-11-13)
-function vehOps(v=VEH()){return v?sorted(all.filter(e=>e.vehicule===v.id)):[]}
+function vehOps(v=VEH()){return v?sorted(all.filter(e=>e.vehicule===v.id&&!e.achat)):[]}   // l'achat du véhicule n'est pas un frais
 function chaineKm(list){let prev=null;return list.map(e=>{let diff=null;if(e.km){if(prev!=null)diff=e.km-prev;prev=e.km}return {...e,diff}})}
 function statsVeh(items,v=VEH()){
   const total=sum(items),fuel=items.filter(e=>e.cat_vehicule==='carburant'),fuelTot=sum(fuel);
@@ -590,6 +672,7 @@ function renderVehicule(){
     const pill=$('vPill');pill.hidden=!warn;pill.className='pill warn';pill.textContent=left<=0?'Vidange dépassée':'Vidange bientôt';
   }else{const g=$('gauge');g.querySelector('.gfait').style.width='0';g.querySelectorAll('span').forEach(x=>x.textContent='');$('vPill').hidden=true}
   $('tLast').textContent='dernière '+(vd.dernier?nb(vd.dernier)+' '+UK(v):'—');$('tNext').textContent='prochaine '+(vd.prochain?nb(vd.prochain)+' '+UK(v):'—');
+  $('vehActs').innerHTML=actionsBien(v);
   $('vehDashNom').innerHTML=`<svg class="ic" style="margin-right:6px" aria-hidden="true" focusable="false"><use href="#i-car"/></svg>${esc(v.nom)} · ${esc(ENGINS[v.engin]||'Engin')}`;
   /* indicateurs de la période */
   const items=vehAll?list:list.filter(e=>e.date.startsWith(cur.y+'-')),st=statsVeh(items);
@@ -660,21 +743,6 @@ $('vehAn').onclick=()=>{vehAll=false;vehSel=null;render()};
 $('vehTout').onclick=()=>{vehAll=true;vehSel=null;render()};
 
 /* ajouter un engin depuis la rubrique Engins */
-function majEnginForm(){const t=$('eType').value,u=t==='groupe'?'h':'km';$('eIntLab').textContent=`Intervalle de vidange (${u})`;$('eDerLab').textContent=`Dernière vidange (${u}, facultatif)`;
-  if(!$('eInt').dataset.touche)$('eInt').value=INTERVALLE_DEFAUT(t);
-  if(!$('ePoste').dataset.touche){const pref=t==='groupe'?['energie','foyer']:t==='bus'||t==='camion'?['transport','voiture']:['voiture','transport'];$('ePoste').value=pref.find(x=>CAT[x])||'autre'}}
-$('addEngin').onclick=()=>{$('enginForm').reset();delete $('eInt').dataset.touche;delete $('ePoste').dataset.touche;
-  $('eType').innerHTML=Object.entries(ENGINS).map(([k,l])=>`<option value="${k}">${l}</option>`).join('');
-  $('ePoste').innerHTML=CATS.map(c=>`<option value="${c.id}">${esc(c.label)}</option>`).join('');majEnginForm();$('eMsg').textContent='';$('dlgEngin').showModal();$('eNom').focus()};
-$('eType').addEventListener('change',majEnginForm);$('eInt').addEventListener('input',()=>{$('eInt').dataset.touche=1});$('ePoste').addEventListener('change',()=>{$('ePoste').dataset.touche=1});
-$('eAnnuler').onclick=()=>$('dlgEngin').close();
-$('enginForm').addEventListener('submit',async ev=>{ev.preventDefault();
-  const nom=$('eNom').value.trim(),t=$('eType').value,int=Math.round(num($('eInt').value))||INTERVALLE_DEFAUT(t),der=Math.round(num($('eDer').value))||0;
-  const prix=$('ePrix').value.trim()?montantSaisi($('ePrix').value):0;if(!nom){$('eMsg').textContent='Donnez un nom.';return}if(!isFinite(prix)){$('eMsg').textContent=`Prix d'achat invalide (${U_SAISIE()}).`;return}
-  const id=nouvelId(nom,new Set(BIENS.map(b=>b.id)));
-  const b={id,nom,type:'passif',date_achat:$('eDate').value,prix_achat:prix,poste:$('ePoste').value==='autre'?'':$('ePoste').value,mots:[],estimations:[],vehicule:true,engin:t,vidange:{intervalle:int,dernier:der,prochain:der?der+int:0}};
-  try{await api.params({biens:BIENS.concat([b])});choisirEngin(id);$('dlgEngin').close();await charger();status(`Engin « ${nom} » ajouté.`)}catch(e){$('eMsg').textContent=e.message}});
-
 /* repères de vidange (Mes biens › Engins › Modifier les repères de vidange) */
 function openVidange(){const v=VEH(),vd=vidangeDe(v);$('vidVehNom').textContent=v?v.nom:'aucun engin (Comptes et biens › rôle « Engin »)';$('vidForm').hidden=!v;
   $('vidPanel').dataset.v=v?v.id:'';$('vidChoix').hidden=true;   // l'engin est celui affiché dans Engins
@@ -707,16 +775,17 @@ const MAISON=()=>{const l=MAISONS();return l.find(b=>b.id===maiSelId)||l[0]||nul
 function choisirMaison(id){maiSelId=id;memo('appya-maison',id);maiSel=null}
 const colM=id=>`var(--cm-${CATM[id]?id:'autre'})`;
 let maiAll=true,maiSel=null;   // plus d'étiquettes de catégorie (demande du 2026-11-13)
-function maiOps(){const m=MAISON();return m?sorted(all.filter(e=>e.nature==='investissement'&&e.bien===m.id)):[]}
+function maiOps(){const m=MAISON();return m?sorted(all.filter(e=>e.nature==='investissement'&&e.bien===m.id&&!e.achat)):[]}   // travaux : sans l'achat
 function renderMaison(){
   const m=MAISON();
-  ['maiDash','maiRecap','maiPersp','maiJournal'].forEach(i=>$(i).hidden=!m);
+  ['maiDash','maiFiche','maiRecap','maiPersp','maiJournal'].forEach(i=>$(i).hidden=!m);if(m)renderFicheMaison(m);
   if(!m){$('maiHero').innerHTML='<div class="empty">Aucune maison. Dans Données et réglages › Comptes et biens, ajoutez le terrain ou la maison et choisissez son rôle « Maison ».</div>';return}
   const s=etatBien(m),ops=maiOps(),pj={budget:0,echeance:'',note:'',...(m.projet||{})};
   /* bandeau : coût et valeur */
-  $('maiNom').textContent=m.nom;
+  $('maiNom').textContent=m.nom;$('maiActs').innerHTML=actionsBien(m);
   $('maiCout').innerHTML=`${fmtM(s.cout)}<small>${esc(U())}</small>`;
-  $('maiAchat').textContent=`terrain ${fmtM(m.prix_achat)} ${U()}${m.date_achat?` (acheté le ${dmy(m.date_achat)})`:''} + travaux ${fmtM(s.I)} ${U()}`;
+  $('maiAchat').textContent=`terrain ${fmtM(s.prix)} ${U()}${m.date_achat?` (acheté le ${dmy(m.date_achat)}${s.achatNote?', noté au journal':''})`:s.achatNote?' (noté au journal)':''} + travaux ${fmtM(s.I)} ${U()}`;
+  $('maiNoterAchat').hidden=!(m.prix_achat>0&&!s.achatNote);$('maiNoterAchat').dataset.achat=m.id;
   $('maiValeur').textContent=s.V!==null?`${fmtM(s.V)} ${U()}`:'non renseignée';
   $('maiValeurS').textContent=s.V!==null?`estimée le ${dmy(s.est.date)} · ${s.pv>=0?'plus':'moins'}-value ${sgnM(s.pv)} ${U()}${s.taux!==null?` · ${pct(s.taux)} par an`:''}`:'Notez-la dans Mes finances › Patrimoine';
   /* indicateurs de la période */
@@ -727,7 +796,7 @@ function renderMaison(){
   const tile=(l,val,sub)=>`<div class="stat"><span class="label">${lblIc(l)}</span><span class="v">${valAbr(l,val)}</span><span class="s">${sub}</span></div>`;
   $('maiHero').innerHTML=tile('Travaux',fmtM(tot),`${U()} · ${items.length} opérations`)+tile('Par mois de travaux',nmois?fmtM(tot/nmois):'—',`${U()} · ${nmois} mois avec dépense`)+
     tile('Poste principal',top?`<span style="font-family:var(--f-body)">${esc(CATM[top[0]].l)}</span>`:'—',top?`${fmtM(top[1])} ${U()} · ${Math.round(top[1]/tot*100)} %`:'')+
-    tile('Part du terrain',s.cout?Math.round(m.prix_achat/s.cout*100)+' %':'—','du coût de revient');
+    tile('Part du terrain',s.cout?Math.round(s.prix/s.cout*100)+' %':'—','du coût de revient');
   /* récapitulatif : années, ou mois de l'année */
   let bk;
   if(maiAll){const ys=[...new Set(ops.map(e=>e.date.slice(0,4)))].sort();bk=ys.map(y=>({key:y,label:y,court:y,items:ops.filter(e=>e.date.startsWith(y+'-'))}))}
@@ -792,6 +861,67 @@ function resumeProjet(r){const b=BIEN[r.querySelector('.jBien').value],bud=valIn
 function openProjet(){const l=BIENS.filter(aProjet);$('pjList').innerHTML=l.length?l.map(pjRow).join(''):'<div class="hint">Aucun projet pour l\'instant.</div>';
   fiches($('pjList'),resumeProjet,'pjSave',openEvt)}
 $('pjList').addEventListener('input',()=>{evtDirty=true});
+/* ================= fiche du terrain et documents (2026-12-01, demande de l'utilisateur) =================
+   Maison : position GPS (lien vers la carte), superficie, longueur × largeur ; documents scannés (croquis, attestation de
+   vente, titre foncier, arrêté de gré à gré, quittance…). Fichiers : sur l'ordinateur et le téléphone relié, dans
+   donnees/documents (POST/GET/DELETE /api/documents) ; version autonome, dans l'appareil (IndexedDB « doc:<id> »). */
+const TYPES_DOC=['Croquis','Attestation de vente','Titre foncier','Arrêté de gré à gré','Quittance de paiement','Permis de construire','Plan','Photo'];
+const m2=v=>`${nb(v,2)} m²`;
+function renderFicheMaison(m){
+  const kv=(l,v)=>`<div class="kv"><span>${l}</span><b>${v}</b></div>`;
+  const gps=m.gps?`<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(m.gps.split(',')[0].trim())}&amp;mlon=${encodeURIComponent((m.gps.split(',')[1]||'').trim())}#map=18/${encodeURIComponent(m.gps.split(',')[0].trim())}/${encodeURIComponent((m.gps.split(',')[1]||'').trim())}" target="_blank" rel="noopener">${esc(m.gps)} ↗</a>`:'<span class="hint">non renseignée</span>';
+  const dim=m.longueur&&m.largeur?`${nb(m.longueur,2)} m × ${nb(m.largeur,2)} m`:'<span class="hint">non renseignées</span>';
+  const sup=m.superficie?m2(m.superficie)+(m.superficie>=10000?` (${nb(m.superficie/10000,2)} ha)`:''):m.longueur&&m.largeur?m2(m.longueur*m.largeur):'<span class="hint">non renseignée</span>';
+  $('maiFicheTxt').innerHTML=kv('Position GPS',gps)+kv('Superficie',sup)+kv('Dimensions',dim);
+  $('maiFicheMod').dataset.id=m.id;
+  const docs=m.documents||[];
+  $('maiDocs').innerHTML=docs.length?docs.map(d=>`<div class="histrow ligne"><span><b>${esc(d.type)}</b> <span class="hint">${esc(d.nom)}${d.date?` · ajouté le ${dmy(d.date)}`:''}${d.taille?` · ${nb(d.taille/1e6,1)} Mo`:''}</span></span><span class="savbtns"><button type="button" class="btn ghost small" data-docvoir="${d.id}">Ouvrir</button><button type="button" class="btn ghost small" data-docsup="${d.id}">Supprimer</button></span></div>`).join('')
+    :'<p class="hint">Aucun document : croquis, attestation de vente, titre foncier, arrêté de gré à gré, quittance…</p>';
+  if(!$('docType').options.length)$('docType').innerHTML=TYPES_DOC.map(t=>`<option>${t}</option>`).join('')+'<option value="">Autre…</option>';
+}
+$('maiFicheMod').onclick=()=>modifierBien($('maiFicheMod').dataset.id);
+$('docType').onchange=()=>{$('docTypeAutre').hidden=$('docType').value!=='';if(!$('docTypeAutre').hidden)$('docTypeAutre').focus()};
+$('docAjouter').onclick=()=>$('docFichier').click();
+$('docFichier').onchange=async ev=>{const f=ev.target.files[0];ev.target.value='';const m=MAISON();if(!f||!m)return;
+  const type=$('docType').value||$('docTypeAutre').value.trim()||'Autre';$('docMsg').textContent='Enregistrement…';
+  try{await docAjouter(m,f,type);await charger();$('docMsg').textContent=`« ${type} » ajouté.`}catch(e){$('docMsg').textContent='Document non ajouté : '+e.message}};
+$('maiDocs').addEventListener('click',async ev=>{const b=ev.target.closest('[data-docvoir],[data-docsup]');if(!b)return;const m=MAISON();if(!m)return;
+  const d=(m.documents||[]).find(x=>x.id===(b.dataset.docvoir||b.dataset.docsup));if(!d)return;
+  if(b.dataset.docvoir){try{await docOuvrir(d)}catch(e){$('docMsg').textContent='Ouverture impossible : '+e.message}return}
+  if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Supprimer ?';return}
+  try{await docSupprimer(m,d);await charger();$('docMsg').textContent=`« ${d.type} » supprimé.`}catch(e){$('docMsg').textContent=e.message}});
+async function docAjouter(m,f,type){
+  if(f.size>20e6)throw new Error('fichier trop lourd (20 Mo au plus).');
+  if(!(f.type.startsWith('image/')||f.type==='application/pdf'))throw new Error('seuls les images et les PDF sont acceptés.');
+  if(MODE_AUTONOME){const id=[...crypto.getRandomValues(new Uint8Array(8))].map(x=>x.toString(16).padStart(2,'0')).join('');
+    await kvSet('doc:'+id,{blob:f,mime:f.type,nom:f.name});
+    try{await api.params({biens:BIENS.map(x=>x.id!==m.id?x:{...x,documents:(x.documents||[]).concat([{id,type,nom:f.name,date:today,mime:f.type,taille:f.size}])})})}
+    catch(e){await kvDel('doc:'+id);throw e}return}
+  let r;try{r=await fetch(`/api/documents?bien=${encodeURIComponent(m.id)}&type=${encodeURIComponent(type)}&nom=${encodeURIComponent(f.name)}`,{method:'POST',headers:{'Content-Type':f.type},body:f})}
+  catch(e){throw new Error(MODE_SYNC?"l'ordinateur n'est pas joignable (les documents sont rangés sur l'ordinateur).":'le serveur ne répond pas.')}
+  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.erreur)||('erreur '+r.status));
+  if(MODE_SYNC)await synchroniser()}
+async function docOuvrir(d){
+  let url;
+  if(MODE_AUTONOME){const x=await kvGet('doc:'+d.id);if(!x)throw new Error('fichier absent de cet appareil.');url=URL.createObjectURL(x.blob)}
+  else url='/api/documents/'+d.id;
+  if(window.Capacitor&&MODE_AUTONOME){const x=await kvGet('doc:'+d.id);await enregistrerFichier(d.nom||'document',x.blob);return}
+  const a=document.createElement('a');a.href=url;a.target='_blank';a.rel='noopener';document.body.appendChild(a);a.click();a.remove();
+  if(MODE_AUTONOME)setTimeout(()=>URL.revokeObjectURL(url),60000)}
+async function docSupprimer(m,d){
+  if(MODE_AUTONOME){await api.params({biens:BIENS.map(x=>x.id!==m.id?x:{...x,documents:(x.documents||[]).filter(y=>y.id!==d.id)})});await kvDel('doc:'+d.id);return}
+  let r;try{r=await fetch('/api/documents/'+d.id,{method:'DELETE'})}catch(e){throw new Error("l'ordinateur n'est pas joignable.")}
+  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.erreur)||('erreur '+r.status));if(MODE_SYNC)await synchroniser()}
+
+/* achat d'un bien noté au journal (2026-12-01, demande de l'utilisateur : le prix d'un terrain n'apparaissait ni dans les
+   investissements ni dans les sorties d'argent) : Une opération pré-remplie, investissement « achat » du prix d'achat, à la
+   date d'achat ; il reste à choisir le compte qui a payé. Le coût de revient ne le compte qu'une fois (etatBien). */
+function noterAchat(id){const b=BIEN[id];if(!b)return;nouveauJour();resetForm();navEtape(()=>{saisieSeule=true;view='donnees';showTab('tOne');render()});
+  $('fNat').value='investissement';$('fBien').value=id;$('fAchat').checked=true;touched.nat=true;touched.bien=true;
+  $('fDate').value=b.date_achat&&b.date_achat<=today?b.date_achat:today;$('fAmt').value=b.prix_achat?versSaisie(b.prix_achat):'';$('fLib').value='achat '+b.nom;
+  majChamps();amtHint();
+  $('addMsg').textContent=`Achat de « ${b.nom} » : choisissez le compte qui a payé (« Payé avec »), vérifiez la date, puis Ajouter.`;window.scrollTo({top:0,behavior:'instant'});$('fCpt').focus()}
+document.addEventListener('click',ev=>{const a=ev.target.closest('[data-achat]');if(a){ev.preventDefault();ev.stopPropagation();noterAchat(a.dataset.achat)}},true);
 /* dépense d'un projet = investissement dans son bien : Une opération pré-remplie (nature Investissement, le bien) */
 function depenseProjet(id){if(!BIEN[id])return;nouveauJour();resetForm();navEtape(()=>{saisieSeule=true;view='donnees';showTab('tOne');render()});
   $('fNat').value='investissement';$('fBien').value=id;touched.nat=true;touched.bien=true;majChamps();

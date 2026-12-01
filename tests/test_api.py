@@ -100,6 +100,96 @@ class Api(unittest.TestCase):
         self.assertEqual(self.req("DELETE", "/api/operations/" + o["id"])[0], 404)
         self.assertEqual(self.req("PUT", "/api/operations/inconnue", self.op())[0], 404)
 
+    def test_corbeille(self):
+        # suppression → corbeille (opération entière) ; rétablir (même id), effacer, vider, délai ; historique pour le téléphone
+        ids = [self.req("POST", "/api/operations", self.op(libelle="corb %d" % i))[1]["id"] for i in range(3)]
+        for i in ids:
+            self.assertEqual(self.req("DELETE", "/api/operations/" + i)[0], 200)
+        code, c = self.req("GET", "/api/corbeille")
+        self.assertEqual(code, 200)
+        self.assertEqual(c["jours"], 30)
+        self.assertEqual({x["id"] for x in c["operations"]} >= set(ids), True)
+        self.assertEqual(next(x for x in c["operations"] if x["id"] == ids[0])["libelle"], "corb 0")
+        code, r = self.req("POST", "/api/corbeille", {"action": "retablir", "ids": [ids[0]]})
+        self.assertEqual((code, r["retablies"][0]["id"], r["retablies"][0]["libelle"]), (200, ids[0], "corb 0"))
+        f = self.fichier()
+        self.assertIn(ids[0], [x["id"] for x in f["operations"]])
+        self.assertNotIn(ids[0], [t["id"] for t in f["supprimees"]])
+        self.assertNotIn("supprimee", next(x for x in f["operations"] if x["id"] == ids[0]))
+        self.assertEqual(self.req("POST", "/api/corbeille", {"action": "retablir", "ids": [ids[0]]})[0], 400)   # plus dans la corbeille
+        self.assertEqual(self.req("POST", "/api/corbeille", {"action": "effacer", "ids": [ids[1]]})[1], {"effacees": 1})
+        self.assertNotIn(ids[1], [x["id"] for x in self.fichier()["corbeille"]])
+        self.assertEqual(self.req("POST", "/api/corbeille", {"action": "delai", "jours": 0})[0], 400)
+        self.assertEqual(self.req("POST", "/api/corbeille", {"action": "delai", "jours": "7"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/corbeille", {"action": "delai", "jours": 7})[1], {"jours": 7})
+        self.assertEqual(self.req("GET", "/api/corbeille")[1]["jours"], 7)
+        self.assertEqual(self.req("POST", "/api/corbeille", {"action": "autre"})[0], 400)
+        self.assertEqual(self.req("POST", "/api/corbeille", {"action": "vider"}, origine=False, entetes={"Origin": "http://evil.example"})[0], 403)
+        self.assertEqual(self.req("POST", "/api/corbeille", {"action": "vider"})[0], 200)
+        self.assertEqual(self.req("GET", "/api/corbeille")[1]["operations"], [])
+        self.req("POST", "/api/corbeille", {"action": "delai", "jours": 30})
+        self.assertEqual(self.req("PUT", "/api/parametres", {"budgets": {"foyer": 40000}})[0], 200)
+        h = self.req("GET", "/api/historique")[1]
+        self.assertTrue(all(set(x) == {"date", "resume", "n", "sections"} for x in h))
+        self.assertEqual(h[-1]["sections"], ["budgets"])
+        code, _ = self.req("PUT", "/api/parametres", {"retablir_sections": {"budgets": len(h) - 1}})
+        self.assertEqual(code, 200)
+        self.assertNotIn("foyer", self.donnees()["parametres"]["budgets"])
+        self.assertEqual(self.req("PUT", "/api/parametres", {"retablir_sections": {"budgets": 999}})[0], 400)
+
+    def test_importer(self):
+        # import (ordinateur) : remplace tout, garde une copie de l'état remplacé, révision neuve, traces des lignes retirées
+        o = self.req("POST", "/api/operations", self.op(libelle="avant import"))[1]
+        d = self.donnees()
+        rev0 = d["rev"]
+        d["operations"] = [x for x in d["operations"] if x["id"] != o["id"]]
+        self.assertEqual(self.req("POST", "/api/importer", {"version": 4, "operations": []})[0], 400)
+        code, r = self.req("POST", "/api/importer", d)
+        self.assertEqual(code, 200)
+        f = self.fichier()
+        self.assertNotIn(o["id"], [x["id"] for x in f["operations"]])
+        self.assertIn(o["id"], [t["id"] for t in f["supprimees"]])
+        self.assertGreater(f["rev"], rev0)
+        self.assertTrue(all(x["rev"] == f["rev"] for x in f["operations"]))
+        self.assertTrue(os.path.exists(os.path.join(self.dossier, "donnees", "sauvegardes", r["copie"])))
+        # l'état remplacé apparaît dans les sauvegardes et se relit (« Restaurer »)
+        liste = self.req("GET", "/api/sauvegardes-auto")[1]["sauvegardes"]
+        self.assertIn(r["copie"], [x["nom"] for x in liste if x["sorte"] == "avant-import"])
+        code, ancien = self.req("GET", "/api/sauvegardes-auto/" + r["copie"])
+        self.assertEqual(code, 200)
+        self.assertIn(o["id"], [x["id"] for x in ancien["operations"]])
+
+    def test_vente_et_documents(self):
+        # bien vendu : fiche validée, encaissement « cession » accepté, bien avec encaissement non supprimable ;
+        # documents scannés : ajout (fichier), lecture, suppression
+        d = self.donnees()
+        biens = d["parametres"]["biens"] + [{"id": "terrain-v", "nom": "Terrain V", "type": "actif", "mots": [], "maison": True,
+                                             "gps": "12.1348, 15.0557", "superficie": "600", "longueur": 30, "largeur": 20}]
+        self.assertEqual(self.req("PUT", "/api/parametres", {"biens": biens})[0], 200)
+        self.assertEqual(self.req("PUT", "/api/parametres", {"biens": biens[:-1] + [{**biens[-1], "gps": "nord"}]})[0], 400)
+        b = next(x for x in self.donnees()["parametres"]["biens"] if x["id"] == "terrain-v")
+        self.assertEqual((b["gps"], b["superficie"]), ("12.1348, 15.0557", 600))
+        vendu = [x if x["id"] != "terrain-v" else {**x, "vente": {"date": "2026-11-20", "prix": 900000, "acheteur": "Moussa", "echeance": "2027-01-31"}}
+                 for x in self.donnees()["parametres"]["biens"]]
+        self.assertEqual(self.req("PUT", "/api/parametres", {"biens": vendu})[0], 200)
+        code, o = self.req("POST", "/api/operations", self.op(nature="cession", bien="terrain-v", montant=300000, libelle="vente terrain"))
+        self.assertEqual((code, o.get("bien")), (200, "terrain-v"))
+        self.assertEqual(self.req("PUT", "/api/parametres", {"biens": [x for x in vendu if x["id"] != "terrain-v"]})[0], 400)
+        png = b"\x89PNG\r\n\x1a\n" + b"0" * 100
+        r = urllib.request.Request(self.url + "/api/documents?bien=terrain-v&type=Titre%20foncier&nom=titre.png", method="POST", data=png,
+                                   headers={"Content-Type": "image/png", "Origin": self.url})
+        with urllib.request.urlopen(r, timeout=5) as rep:
+            doc = json.loads(rep.read())
+        self.assertEqual((doc["type"], doc["taille"]), ("Titre foncier", len(png)))
+        with urllib.request.urlopen(self.url + "/api/documents/" + doc["id"], timeout=5) as rep:
+            self.assertEqual((rep.read(), rep.headers["Content-Type"]), (png, "image/png"))
+        mauvais = urllib.request.Request(self.url + "/api/documents?bien=terrain-v", method="POST", data=b"x",
+                                         headers={"Content-Type": "text/html", "Origin": self.url})
+        with self.assertRaises(urllib.error.HTTPError):
+            urllib.request.urlopen(mauvais, timeout=5)
+        self.assertEqual(self.req("DELETE", "/api/documents/" + doc["id"])[0], 200)
+        self.assertEqual(self.req("GET", "/api/documents/" + doc["id"])[0], 404)
+
     def test_lot_tout_ou_rien(self):
         avant = len(self.donnees()["operations"])
         code, rep = self.req("POST", "/api/operations", [self.op(libelle="a"), self.op(libelle="b", montant=0)])

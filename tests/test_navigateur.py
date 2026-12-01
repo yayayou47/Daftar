@@ -44,8 +44,16 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
     for(let k=0;k<20;k++){document.getElementById('bHub').click();await pause();const go=document.querySelector('#hubList [data-hv]');
       if(!go)continue;const id=go.dataset.hv;go.click();await pause();await pause();if(view==='vehicule'&&VEH().id===id){vu.push('hub');break}}
     document.getElementById('aBiens').click();await pause();
-    if(!document.querySelector('#hubList .hubmod')){document.getElementById('hubGerer').click();await pause();
-      if(view==='donnees'&&!document.getElementById('cbBox').hidden)vu.push('hubmod')}
+    // actions d'un bien (01/12) : PAS dans la liste de Mes biens ; dans sa fiche : « Modifier » (vue Maison) ouvre sa fiche
+    // dans Comptes et biens ; « Vendre » (vue Engins) calcule reste et gain
+    {document.getElementById('aBiens').click();await pause();if(!document.querySelector('#hubList [data-hmod],#hubList [data-hvend]'))vu.push('hubSansActions');
+     document.getElementById('aMai').click();await pause();const mb=document.querySelector('#maiActs [data-hmod]');
+     if(mb){const id=mb.dataset.hmod;mb.click();await pause();await pause();
+      const r=document.querySelector('#bienEdit .cbrow[data-id="'+id+'"]');if(view==='donnees'&&!document.getElementById('cbBox').hidden&&r&&r.classList.contains('edit'))vu.push('hubmod')}
+     document.getElementById('aBiens').click();await pause();document.getElementById('aVeh').click();await pause();const vb=document.querySelector('#vehActs [data-hvend]');
+     if(vb){vb.click();await pause();const c=etatBien(BIEN[vb.dataset.hvend]).cout;$('vPrix').value=String(c+100000);$('vPercu').value='60000';majVente();
+       if(document.getElementById('dlgVente').open&&!document.getElementById('wVEch').hidden&&/Gain/.test($('vPV').textContent)&&$('vReste').value)vu.push('vente');
+       document.getElementById('dlgVente').close()}}
     // Foyer : bouton à côté de la période ; il garde le mois (vue Mois) ou l'année (vue Année) ; un second appui revient
     document.getElementById('aFin').click();await pause();document.getElementById('vMois').click();await pause();
     document.getElementById('foyBtn').click();await pause();if(view==='foyer'&&foyMode==='mois')vu.push('foyMois');
@@ -114,6 +122,21 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
       document.getElementById('fLib').value='lavage voiture';document.getElementById('fLib').dispatchEvent(new Event('input'));await pause();
       const bm=document.querySelector('#fPour [data-p="moi"]');if(bm&&!document.querySelector('#fPour [aria-pressed="true"]')){bm.click();await pause();
         if(JSON.stringify(pourEffectif())==='["moi"]')vu.push('pourReplie')}resetForm()}
+    // corbeille : une opération supprimée y va ; « Rétablir » la remet (même identifiant) ; « Annuler » aussi
+    // (E/S réelles, serveur ou IndexedDB : on attend les promesses de la page, pas des pauses, qui filent en temps virtuel)
+    {const e=all.find(x=>x.date<=today),n0=all.length;
+     await api.del(e.id);document.getElementById('aDon').click();await pause();document.getElementById('tSav').click();await renderCorbeille();
+     const bouton=()=>[...document.querySelectorAll('#corbList [data-cr]')].find(x=>(CORBE[+x.dataset.cr]||{}).id===e.id);
+     diag.push('corbeille : '+JSON.stringify({bouton:!!bouton(),n:all.length,n0,c:CORBE.length}));
+     if(bouton()&&all.length===n0-1){await corbAgir(CORBE[+bouton().dataset.cr],'retablir');   // l'action du bouton, attendue (E/S réelles)
+       if(all.some(x=>x.id===e.id)&&!CORBE.some(x=>x.id===e.id))vu.push('corbeille')}
+     // retour en arrière : seul le dernier changement est affiché ; « Rétablir… » propose les types de réglages
+     await api.params({budgets:{...budgets,foyer:12345}});await renderHistorique();
+     if(document.querySelectorAll('#histList .histrow').length===1&&document.getElementById('retBtn')){document.getElementById('retBtn').click();
+       const c=document.querySelector('#retChoix input[value="budgets"]');
+       if(document.getElementById('dlgRet').open&&c){c.click();if(!document.getElementById('retOk').disabled){await retablirSections({budgets:+c.dataset.i});document.getElementById('dlgRet').close();
+         if(!budgets.foyer||budgets.foyer!==12345)vu.push('retablirType')}}}
+     await api.del(e.id);await api.retablir(e);await pause();if(all.filter(x=>x.id===e.id).length===1&&all.length===n0)vu.push('annulerSup')}
     // logo : retour à l'accueil (Mes finances, vue Mois)
     document.getElementById('aVeh').click();await pause();document.getElementById('logoAccueil').click();await pause();
     if(view==='mois'&&vueFin==='mois')vu.push('logoAccueil');
@@ -166,9 +189,11 @@ class Navigateur(unittest.TestCase):
 
     def bilan(self, chemin):
         profil = tempfile.mkdtemp(prefix="daftar-chrome-")
+        # budget de temps VIRTUEL large (01/12) : pendant une écriture IndexedDB de toute la démo (corbeille), les minuteries
+        # de la page le font filer bien plus vite que le temps réel ; la page finit en quelques secondes réelles
         try:
             sortie = subprocess.run([CHROME, "--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check",
-                                     "--user-data-dir=" + profil, "--window-size=1200,900", "--virtual-time-budget=150000", "--dump-dom",
+                                     "--user-data-dir=" + profil, "--window-size=1200,900", "--virtual-time-budget=600000", "--dump-dom",
                                      "http://localhost:%d/%s" % (self.port, chemin)], capture_output=True, text=True, timeout=400).stdout
         finally:
             shutil.rmtree(profil, ignore_errors=True)
@@ -183,7 +208,7 @@ class Navigateur(unittest.TestCase):
         self.assertIn("aSaisir", b["vu"])
         self.assertIn("logoAccueil", b["vu"], "le logo ne ramène pas à l'accueil")
         b_diag = b.get("diag")
-        for etape in ("menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas"):
+        for etape in ("hubSansActions", "vente", "corbeille", "annulerSup", "retablirType", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas"):
             self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b_diag))
 
     def test_ordinateur(self):

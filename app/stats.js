@@ -285,9 +285,9 @@ function analyser(P,M,H,S,L){
   if(statsMode==='mois'){const days=new Date(cur.y,cur.m+1,0).getDate(),isC=cur.y===now.getFullYear()&&cur.m===now.getMonth(),el=isC?now.getDate():days,
       j1=P.d0.slice(0,7)===`${cur.y}-${pad(cur.m+1)}`?+P.d0.slice(8,10):1;E=epargneMois(cur.y,cur.m,P.ops,depP,isC,el,days,Math.max(1,el-j1+1))}
   else if(statsMode==='annee')E=epargneAn(cur.y,P.ops,depP);
-  else{const rv=sumF(P.ops,revCour);E={rev:rv,te:rv>0?(rv-depP)/rv:null,tp:null}}
-  if(E.te!==null)co.push(`Taux d'épargne de ${P.nom} : ${pcE(E.te)} (revenus courants ${fmt(E.rev)} ${U()}, dépenses courantes ${fmt(depP)} ${U()}).`);
-  else if(E.attente)co.push(`Taux d'épargne réel de ${P.nom} : en attente des revenus habituels du mois (${fmt(E.rev)} ${U()} de revenus courants reçus pour l'instant, ${fmt(depP)} ${U()} de dépenses courantes).`);
+  else{const x=entreesEpargne(P.ops);E={rev:x.rev,depTot:x.dep,te:x.rev>0?(x.rev-x.dep)/x.rev:null,tp:null}}
+  if(E.te!==null)co.push(`Taux d'épargne de ${P.nom} : ${pcE(E.te)} (entrées ${fmt(E.rev)} ${U()}, dépenses ${fmt(E.depTot)} ${U()}, courantes et exceptionnelles).`);
+  else if(E.attente)co.push(`Taux d'épargne réel de ${P.nom} : en attente des revenus habituels du mois (${fmt(E.rev)} ${U()} d'entrées reçues pour l'instant, ${fmt(E.depTot)} ${U()} de dépenses).`);
   else if(P.n)co.push(`Aucun revenu courant noté sur ${P.nom} : le taux d'épargne réel ne peut pas encore être calculé.`);
   if(E.tp!==null)pe.push(`Taux d'épargne prévisionnel : ${pcE(E.tp)}. ${E.det}`);
   // évolution des postes par rapport à la période précédente, au même stade
@@ -298,7 +298,7 @@ function analyser(P,M,H,S,L){
     if(up.length||dn.length)co.push(`Par rapport à ${M.C.nom} au même stade : ${up.length?`en hausse, ${up.map(lib).join(', ')}`:'aucun poste en nette hausse'} ; ${dn.length?`en baisse, ${dn.map(lib).join(', ')}`:'aucun poste en nette baisse'}.`)}
   const comp=moisSuivis(P).filter(x=>x.f.ent>0);
   comp.forEach(x=>{const ep=all.filter(e=>e.nature==='virement'&&e.date.startsWith(`${x.y}-${pad(x.m+1)}`)&&(CPT[e.vers]||{}).type==='epargne').reduce((a,e)=>a+e.montant,0);
-    co.push(`${moisNom(x.y,x.m).replace(/^./,c=>c.toUpperCase())} : ${fmt(x.f.ent)} ${U()} d'entrées pour ${fmt(x.f.dep)} ${U()} de dépenses courantes (${fmt1(x.f.dep/x.f.ent*100)} % des entrées)${ep?` ; ${fmt(ep)} ${U()} mis en épargne, soit ${fmt1(ep/x.f.ent*100)} % des entrées`:''} ; solde ${sgn(x.f.net)} ${U()}.`)});
+    co.push(`${moisNom(x.y,x.m).replace(/^./,c=>c.toUpperCase())} : ${fmt(x.f.ent)} ${U()} d'entrées pour ${fmt(x.f.dep)} ${U()} de dépenses courantes (${fmt1(x.f.dep/x.f.ent*100)} % des entrées)${ep?` ; ${fmt(ep)} ${U()} mis en épargne, soit ${fmt1(ep/x.f.ent*100)} % des entrées`:''} ; solde ${sgn(x.f.cour)} ${U()} (entrées − dépenses, courantes et exceptionnelles).`)});
   // perspectives
   if(M.proj)pe.push(`Fin de ${P.nom} : environ ${fmt(M.proj.fin)} ${U()} de dépenses courantes si le rythme actuel se maintient (fourchette à 80 % : ${fmt(M.proj.bas)} à ${fmt(M.proj.haut)} ${U()}, en supposant des jours indépendants).`);
   COMPTES.filter(c=>c.taux).forEach(c=>{const s=etatCompte(c).solde,per=c.periode||12,an=s*(Math.pow(1+c.taux/100,12/per)-1);

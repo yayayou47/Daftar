@@ -55,6 +55,12 @@
     <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5h.01"/></symbol>
     <symbol id="i-demo" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="13" rx="2"/><path d="m10.5 8.5 4 2.5-4 2.5z"/><path d="M8 21h8M12 17.5V21"/></symbol>
     <symbol id="i-sauve" viewBox="0 0 24 24"><path d="M12 3v11M7.5 9.5 12 14l4.5-4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+    <symbol id="i-exporter" viewBox="0 0 24 24"><path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3.5A2.5 2.5 0 0 0 6.5 21h11a2.5 2.5 0 0 0 2.5-2.5V15"/></symbol>
+    <symbol id="i-corbeille" viewBox="0 0 24 24"><path d="M4 7h16M9.5 7V4.5h5V7M6.2 7l.9 12.2A1.9 1.9 0 0 0 9 21h6a1.9 1.9 0 0 0 1.9-1.8L17.8 7M10 11v6M14 11v6"/></symbol>
+    <symbol id="i-horloge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+    <symbol id="i-annuler" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+    <symbol id="i-origine" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></symbol>
+    <symbol id="i-crayon" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
     <symbol id="i-excel" viewBox="0 0 24 24"><rect x="2" y="3" width="14" height="18" rx="2.2" fill="#1d6f42" stroke="none"/><path d="M5.6 8.2l6.8 7.6M12.4 8.2l-6.8 7.6" stroke="#fff" stroke-width="2.2"/><path d="M14 12h7.5M18.5 8.7 21.8 12l-3.3 3.3"/></symbol>
   </defs>
 </svg>
@@ -78,7 +84,7 @@
     <p>Daftar suit vos <b>dépenses et revenus</b> (espèces, banque, mobile money), vos <b>prêts</b>, vos <b>engins</b> (voiture, moto, groupe électrogène : carburant, vidanges) et la <b>construction d'une maison</b>. Vos données restent chez vous.</p>
     <ol class="accetapes">
       <li><b>Vos comptes</b> : banque, épargne, mobile money… (Données et réglages › Comptes et biens). L'argent liquide est déjà là.</li>
-      <li><b>Vos engins et votre maison</b>, si vous en avez : rubrique Engins › « + Ajouter un engin » ; une maison se déclare dans Comptes et biens (rôle « Maison »).</li>
+      <li><b>Vos engins et votre maison</b>, si vous en avez : Mes biens › « Ajouter un bien » (engin, maison, terrain… : le type se choisit dans la fiche).</li>
       <li><b>Votre première opération</b> : « <span data-k="10">10</span> vivres », « <span data-k="400">400</span> salaire banque »… <span class="uS-acc"></span> ; Daftar reconnaît la nature, le poste et le compte.</li>
     </ol>
     <div class="row"><a class="btn" href="?demo" id="accDemo">Voir la démo (3 ans de données simulées)</a><button class="btn ghost" type="button" id="accComptes">Créer mes comptes</button><button class="btn ghost" type="button" id="accSaisir">Saisir une opération</button><button class="btn ghost" type="button" id="accFermer">Fermer</button></div>
@@ -105,7 +111,7 @@
     <div class="seg segic" role="group" aria-label="Vue de Mes finances" id="segFin"><button id="vMois" aria-pressed="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-mois"/></svg><span>Mois</span></button><button id="vAn" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-annee"/></svg><span>Année</span></button><button id="vPat" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-patrimoine"/></svg><span>Patrimoine</span></button><button id="vStats" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-stats"/></svg><span>Statistiques</span></button></div>
     <div class="seg segic" role="group" aria-label="Vue de Mes biens" id="segBiens" hidden><button type="button" id="bHub" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-cle"/></svg><span>Tous</span></button><button type="button" id="aVeh" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-car"/></svg><span>Engins</span></button><button type="button" id="aMai" aria-pressed="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-house"/></svg><span>Maison</span></button></div>
     <div class="seg" role="group" aria-label="Engin affiché" id="segEngins" hidden></div>
-    <button type="button" class="btn ghost" id="addEngin" aria-label="Ajouter un engin" hidden>+ <span class="lgEng">Ajouter un </span>engin</button>
+    <button type="button" class="btn ghost" id="addEngin" aria-label="Ajouter un bien" hidden><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span class="lgEng">Ajouter un bien</span></button>
     <div class="seg" role="group" aria-label="Maison affichée" id="segMaisons" hidden></div>
     <div class="seg" role="group" aria-label="Période du véhicule" id="segVeh" hidden><button id="vehAn" aria-pressed="true">Par année</button><button id="vehTout" aria-pressed="false">Toutes les années</button></div>
     <div class="seg" role="group" aria-label="Période de la maison" id="segMai" hidden><button id="maiAn" aria-pressed="false">Par année</button><button id="maiTout" aria-pressed="true">Depuis le début</button></div>
@@ -172,14 +178,14 @@
   </section>
 
   <section class="panel" aria-label="Prêts accordés" id="pretsPanel" hidden>
-    <div class="phead"><h2>Prêts accordés</h2><span class="hint">Touchez une personne pour voir ses opérations</span></div>
+    <div class="phead"><h2>Prêts et ventes à crédit</h2><span class="hint">Touchez une ligne pour voir ses opérations</span></div>
     <div id="pretsList"></div>
   </section>
 
   <section class="panel" aria-labelledby="hubTitre" id="biensHub" hidden>
-    <div class="phead"><h2 class="sub" id="hubTitre">Mes biens</h2><span class="hint">engins, maisons, terrains… : touchez un bien pour l'ouvrir</span></div>
+    <div class="phead"><h2 class="sub" id="hubTitre">Mes biens</h2><span class="hint">touchez un bien pour l'ouvrir (Modifier, Vendre : dans sa fiche)</span></div>
     <div id="hubList"></div>
-    <div class="row hubact"><button type="button" class="btn ghost" id="hubEngin">+ Ajouter un engin</button><button type="button" class="btn ghost" id="hubBien">+ Ajouter un bien (maison, terrain…)</button><button type="button" class="btn ghost" id="hubGerer">Modifier les biens</button></div>
+    <div class="row hubact"><button type="button" class="btn ghost" id="hubBien"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Ajouter un bien</span></button><span class="hint">engin, maison, terrain… : le type se choisit dans la fiche</span></div>
   </section>
   <section class="dash" aria-label="Vidange" id="vehDash" hidden>
     <div class="odo">
@@ -187,6 +193,7 @@
     </div>
     <div class="gauge" id="gauge" role="meter" aria-label="Avancement vers la prochaine vidange" aria-valuemin="0" aria-valuemax="100"><div class="gfait" style="width:0"><span></span></div><div class="greste"><span></span></div></div>
     <div class="ticks"><span id="tLast"></span><span>compteur <b class="num" id="kmNow">—</b></span><span id="tNext"></span></div>
+    <div class="hubacts bienacts" id="vehActs"></div>
   </section>
 
   <section class="panel" aria-label="Indicateurs du véhicule" id="vehStats" hidden>
@@ -228,11 +235,20 @@
 
   <section class="dash maidash" aria-label="Maison" id="maiDash" hidden>
     <div class="odo">
-      <div><div class="label"><span id="maiNom"></span> · coût de revient</div><div class="big" id="maiCout">—</div><div class="ticks"><span id="maiAchat"></span></div></div>
+      <div><div class="label"><span id="maiNom"></span> · coût de revient</div><div class="big" id="maiCout">—</div><div class="ticks"><span id="maiAchat"></span> <button type="button" class="linkbtn" id="maiNoterAchat" hidden>Noter l'achat au journal</button></div></div>
       <div style="text-align:right"><div class="label">Valeur actuelle</div><div class="num kmnow" id="maiValeur">—</div><div class="ticks" style="justify-content:flex-end"><span id="maiValeurS"></span></div></div>
     </div>
+    <div class="hubacts bienacts" id="maiActs"></div>
   </section>
 
+  <section class="panel" aria-label="Fiche du terrain" id="maiFiche" hidden>
+    <div class="phead"><h2>Fiche du terrain</h2><button type="button" class="btn ghost small" id="maiFicheMod"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-crayon"/></svg><span>Modifier</span></button></div>
+    <div id="maiFicheTxt" class="fichekv"></div>
+    <h3 class="sub" style="margin-top:12px">Documents</h3>
+    <div id="maiDocs" class="evlist"></div>
+    <div class="row docajout"><select id="docType" aria-label="Type de document"></select><input type="text" id="docTypeAutre" placeholder="autre type" aria-label="Autre type de document" maxlength="60" hidden><button type="button" class="btn ghost" id="docAjouter"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Ajouter un document</span></button><input type="file" id="docFichier" accept="image/*,application/pdf" hidden><span id="docMsg" class="muted" role="status"></span></div>
+    <p class="hint">Photo ou scan (image, PDF). Les documents restent dans cet appareil (sur l'ordinateur : donnees/documents, recopiés sur le disque de la copie miroir) ; ils ne sont pas dans le fichier exporté.</p>
+  </section>
   <section class="panel" aria-label="Indicateurs de la maison" id="maiStats" hidden>
     <div class="phead"><h2 id="maiTitre">Maison</h2><span class="muted" id="maiSub" style="font-size:.85rem"></span></div>
     <div class="hero" id="maiHero"></div>
@@ -274,7 +290,7 @@
         <button role="tab" id="tPar" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-change"/></svg><span>Parités</span><span class="tdesc">Devises d'affichage et taux de change</span><span class="chev" aria-hidden="true">›</span></button>
       </div>
       <div class="tgrp" role="presentation"><span class="tgl" aria-hidden="true">Sécurité</span>
-        <button role="tab" id="tSav" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sauve"/></svg><span>Sauvegarde et retour</span><span class="tdesc">Exporter, importer, revenir en arrière</span><span class="chev" aria-hidden="true">›</span></button>
+        <button role="tab" id="tSav" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sauve"/></svg><span>Sauvegarde et retour</span><span class="tdesc">Exporter, corbeille, revenir en arrière</span><span class="chev" aria-hidden="true">›</span></button>
       </div>
     </div>
     <div class="regplus"><div class="tgrp"><span class="tgl">Fichiers</span>
@@ -298,7 +314,6 @@
       <div class="field"><label class="label" for="fNat">Nature</label><select id="fNat"></select></div>
       <div class="field"><label class="label" for="fCpt" id="fCptLab">Payé avec</label><select id="fCpt"></select></div>
       <div class="field" id="wCat"><label class="label" for="fCat">Poste</label><select id="fCat"></select></div>
-      <div class="field" id="wTiers" hidden><label class="label" for="fTiers">Versé au compte de</label><select id="fTiers" aria-describedby="fTiersHint"></select><span class="hint" id="fTiersHint">Votre part : la dépense alimente aussi ce compte.</span></div>
       <div class="field" id="wPour" hidden><span class="label" id="fPourLab">Pour</span><div class="pour" id="fPour" role="group" aria-labelledby="fPourLab"></div><span class="hint" id="fPourHint">Plusieurs membres cochés : la dépense est partagée à parts égales.</span></div>
       <div class="field" id="wRev" hidden><label class="label" for="fCatR">Type de revenu</label><select id="fCatR"></select></div>
       <div class="field" id="wPonct" hidden><label class="label" for="fPonct">Dont ponctuel <span class="uS"></span></label><div class="ponct"><input type="text" inputmode="decimal" id="fPonct" autocomplete="off" aria-describedby="fPonctHint"><select id="fCatP" aria-label="Type de la part ponctuelle"></select></div><span class="hint" id="fPonctHint">Facultatif : part exceptionnelle reçue dans le même virement (rappel, bonus) : comptée à part des revenus courants. Le solde garde le montant entier.</span></div>
@@ -307,7 +322,8 @@
       <div class="field" id="wVers" hidden><label class="label" for="fVers">Vers le compte</label><select id="fVers"></select></div>
       <div class="field" id="wPers" hidden><label class="label" for="fPers">Personne</label><input type="text" id="fPers" list="dlPers" autocomplete="off"><datalist id="dlPers"></datalist></div>
       <div class="field" id="wEch" hidden><label class="label" for="fEch">Échéance (facultatif)</label><input type="date" id="fEch"></div>
-      <div class="field" id="wBien" hidden><label class="label" for="fBien">Bien</label><select id="fBien"></select></div>
+      <div class="field" id="wBien" hidden><label class="label" for="fBien">Bien</label><select id="fBien"></select><span class="hint" id="fBienHint" aria-live="polite"></span></div>
+      <div class="field full" id="wAchat" hidden><label class="check"><input type="checkbox" id="fAchat"> <span>Achat du bien lui-même <span class="hint">(son prix d'achat : compté une seule fois dans le coût de revient)</span></span></label></div>
       <fieldset class="full vehf" id="wVeh" hidden><legend class="label">Véhicule</legend>
         <div class="field" id="wVehSel" hidden><label class="label" for="fVeh">Engin</label><select id="fVeh"></select></div>
         <div class="field vehdet"><label class="label" for="fCatV">Catégorie</label><select id="fCatV"></select></div>
@@ -370,7 +386,7 @@
       <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Actif : prend de la valeur (terrain). Passif : en perd (voiture). Les mots-clés font d'une note un <b>investissement</b> dans ce bien (« arrosage », « pompe »). Le poste lié compte les frais d'usage (carburant, vidange…) sans les ajouter au coût du bien. Montants <span class="uS-court"></span>.</div></details>
       <div class="cbhead" style="grid-template-columns:minmax(0,1fr) 6.5em 9.5em 7em 35.7px"><span>Nom · poste des frais d'usage</span><span>Type</span><span>Date d'achat</span><span>Prix · mots-clés</span><span></span></div>
       <div id="bienEdit"></div>
-      <div class="row"><button class="btn ghost" type="button" id="addBien">+ Ajouter un bien</button><button class="btn" type="button" id="saveBien">Enregistrer les biens</button><span id="bienMsg" class="muted"></span></div>
+      <div class="row"><button class="btn ghost" type="button" id="addBien" style="display:inline-flex;align-items:center;gap:6px"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Ajouter un bien</span></button><button class="btn" type="button" id="saveBien">Enregistrer les biens</button><span id="bienMsg" class="muted"></span></div>
     </div>
     <div id="relBox" hidden style="display:flex;flex-direction:column;gap:12px">
     <div class="phead"><h3 class="sub">Relevé bancaire</h3><span class="hint">PDF ou photo · comparé au carnet, rien n'est modifié sans votre accord</span></div>
@@ -413,19 +429,29 @@
     <div id="savBox" hidden style="display:flex;flex-direction:column;gap:12px">
     <div class="phead"><h3 class="sub">Sauvegarde de vos données</h3></div>
     <div class="hint" id="savTexte"></div>
-    <div class="row"><button class="btn" type="button" id="savExport">Exporter mes données</button><span id="savMsg" class="muted" role="status"></span></div>
-    <div class="phead"><h3 class="sub">Sauvegardes automatiques</h3><span class="hint">3 derniers jours · 3 dernières fins de mois</span></div>
+    <div class="hint" id="savStock" hidden></div>
+    <div class="row savactions"><button class="btn" type="button" id="savExport"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-exporter"/></svg><span>Exporter mes données</span></button><button class="btn ghost" type="button" id="savImporter"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sauve"/></svg><span>Importer des données</span></button><span id="savMsg" class="muted" role="status"></span></div>
+    <input type="file" id="savFichier" accept=".json,application/json" hidden>
+    <details class="savsec" id="secCorb"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-corbeille"/></svg><span class="savtit">Corbeille</span><span class="hint" id="corbResume"></span></summary><div class="savcorps">
+    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Une opération supprimée du journal n'est pas effacée : elle va dans la corbeille, d'où « Rétablir » la remet à sa place (même date, même compte, même poste). Elle n'est effacée pour de bon qu'à la fin du délai choisi ici, ou quand vous l'effacez vous-même ou videz la corbeille. Le même délai vaut pour les comptes supprimés (Comptes et biens).</div></details>
+    <div class="row"><label class="label" for="corbJours" style="margin:0">Effacer pour de bon après</label><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><input type="number" id="corbJours" min="1" max="365" step="1" inputmode="numeric" style="width:5.5em">jours</span><button class="btn ghost" type="button" id="corbJoursOk">Enregistrer le délai</button></div>
+    <div id="corbList" class="evlist"></div>
+    <div class="row"><button class="btn ghost" type="button" id="corbVider"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-corbeille"/></svg><span>Vider la corbeille</span></button><span id="corbMsg" class="muted" role="status"></span></div>
+    </div></details>
+    <details class="savsec" id="secAuto"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-horloge"/></svg><span class="savtit">Sauvegardes automatiques</span><span class="hint">3 derniers jours · 3 fins de mois</span></summary><div class="savcorps">
     <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Chaque jour à l'heure choisie, Daftar enregistre une copie complète de votre base de données : journal, opérations, comptes et relevés, patrimoine, biens, foyers, historique des réglages. Les 3 derniers jours restent. Le 1er de chaque mois à minuit, il garde aussi la situation à la fin du mois écoulé : les 3 derniers mois restent. Chaque sauvegarde se télécharge (même format que l'export) pour vérifier un solde à une date ou repartir de cet état. L'ordinateur et le téléphone ont chacun les leurs.</div></details>
     <div class="row"><label class="label" for="sauvHeure" style="margin:0">Heure de la sauvegarde du jour</label><input type="time" id="sauvHeure" value="20:00" step="60" style="width:auto"><span id="sauvAutoMsg" class="muted" role="status"></span></div>
     <div id="sauvList" class="evlist"></div>
-    <div class="phead"><h3 class="sub">Retour en arrière</h3><span class="hint">Les 20 derniers changements de réglages</span></div>
-    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Avant chaque changement de réglages (postes, comptes, biens, événements, types de revenus, opérations programmées, parités), Daftar garde l'état d'avant. « Rétablir » y revient, y compris le classement des lignes déplacées ; un retour se défait comme un autre changement. Les opérations du journal ne sont pas concernées : une opération supprimée se rétablit avec « Annuler » juste après.</div></details>
+    </div></details>
+    <details class="savsec" id="secRetour"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-annuler"/></svg><span class="savtit">Retour en arrière</span><span class="hint">dernier changement de réglages</span></summary><div class="savcorps">
+    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Avant chaque changement de réglages (postes, comptes, biens, événements, types de revenus, opérations programmées, parités, foyers), Daftar garde l'état d'avant. Seul le dernier changement est affiché ; « Rétablir… » propose chaque type de réglage avec la date de son dernier changement : ceux que vous cochez reviennent à leur état d'avant ce changement (avec le classement des lignes déplacées), les autres ne bougent pas. Un retour se défait comme un autre changement. Les opérations du journal ne sont pas concernées : une opération supprimée se retrouve dans la corbeille, ci-dessus. Sur le téléphone relié, cet historique est lu sur l'ordinateur : il faut la liaison.</div></details>
     <div id="histList" class="evlist"></div>
-    <div class="row"><button class="btn ghost" type="button" id="origineBtn">Revenir aux réglages d'origine</button><span id="histMsg" class="muted" role="status"></span></div>
-    <div id="savImportBox" hidden style="display:flex;flex-direction:column;gap:8px">
-      <label class="label" for="savFichier">Importer une sauvegarde (fichier appya-….json) : elle <b>remplace</b> toutes les données de cet appareil</label>
-      <input type="file" id="savFichier" accept=".json,application/json">
-    </div>
+    <span id="histMsg" class="muted" role="status"></span>
+    </div></details>
+    <details class="savsec" id="secOrigine"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-origine"/></svg><span class="savtit">Réglages d'origine</span><span class="hint">postes, budgets, revenus, parités</span></summary><div class="savcorps">
+    <p class="hint">Remet les postes et leurs mots-clés, les budgets, les types de revenus et les parités comme à l'installation. Les opérations, comptes, biens, engins, maisons, événements et opérations programmées ne bougent pas ; les lignes des postes retirés vont dans « Autre ». Ce retour s'annule comme un autre changement (Retour en arrière).</p>
+    <div class="row"><button class="btn ghost" type="button" id="origineBtn"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-origine"/></svg><span>Revenir aux réglages d'origine</span></button><span id="origMsg" class="muted" role="status"></span></div>
+    </div></details>
     </div>
     <div id="saisieBox" hidden style="display:flex;flex-direction:column;gap:12px">
     <div class="phead"><h3 class="sub">Saisie des montants</h3><span class="hint">Réglages propres à cet appareil</span></div>
@@ -501,18 +527,28 @@ SOFTWARE.</pre></details>
   <div class="row"><button class="btn" id="dlgProgOk" type="button">Enregistrer les cochées</button><button class="btn ghost" id="dlgProgIgn" type="button">Ignorer les cochées</button><button class="btn ghost" id="dlgProgNon" type="button">Plus tard</button><span id="dlgProgMsg" class="muted" role="status"></span></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastTxt"></span><button type="button" class="btn ghost" id="toastBtn">Annuler</button><button type="button" class="mini" id="toastX" aria-label="Fermer">✕</button></div>
-<dialog id="dlgEngin" class="confirm" aria-labelledby="dlgEnginTitre">
-  <h3 id="dlgEnginTitre">Ajouter un engin</h3>
-  <form id="enginForm" class="vidform" style="grid-template-columns:1fr 1fr">
-    <div class="field full"><label class="label" for="eNom">Nom</label><input id="eNom" maxlength="60" placeholder="Toyota Corolla, Yamaha, Groupe 5 kVA…" required autocomplete="off"></div>
-    <div class="field"><label class="label" for="eType">Type</label><select id="eType"></select></div>
-    <div class="field"><label class="label" for="ePoste">Poste des frais d'usage</label><select id="ePoste"></select></div>
-    <div class="field"><label class="label" for="eInt" id="eIntLab">Intervalle de vidange (km)</label><input id="eInt" inputmode="numeric"></div>
-    <div class="field"><label class="label" for="eDer" id="eDerLab">Dernière vidange (km, facultatif)</label><input id="eDer" inputmode="numeric"></div>
-    <div class="field"><label class="label" for="eDate">Date d'achat (facultatif)</label><input type="date" id="eDate"></div>
-    <div class="field"><label class="label" for="ePrix">Prix d'achat (<span class="uS-court"></span>, facultatif)</label><input id="ePrix" inputmode="decimal"></div>
-    <div class="row full"><button class="btn" type="submit">Ajouter</button><button class="btn ghost" type="button" id="eAnnuler">Annuler</button><span id="eMsg" class="muted" role="status"></span></div>
+<dialog id="dlgVente" class="confirm" aria-labelledby="venteTitre">
+  <h3 id="venteTitre">Vendre un bien</h3>
+  <form id="venteForm" class="vidform" style="grid-template-columns:1fr 1fr">
+    <p class="hint full" id="vCout"></p>
+    <div class="field"><label class="label" for="vPrix">Prix de vente (<span class="uS-court"></span>)</label><input id="vPrix" inputmode="decimal" required autocomplete="off"></div>
+    <div class="field"><label class="label" for="vDate">Date de la vente</label><input type="date" id="vDate" required></div>
+    <div class="field full"><label class="label" for="vAcheteur">Acheteur</label><input id="vAcheteur" maxlength="60" placeholder="nom de l'acheteur" autocomplete="off"></div>
+    <div class="field"><label class="label" for="vPercu">Montant perçu</label><input id="vPercu" inputmode="decimal" placeholder="= prix (comptant)" autocomplete="off"></div>
+    <div class="field"><label class="label" for="vCpt">Reçu sur le compte</label><select id="vCpt"></select></div>
+    <div class="field"><label class="label" for="vReste">Montant restant</label><input id="vReste" readonly tabindex="-1"></div>
+    <div class="field" id="wVEch"><label class="label" for="vEch">Date d'échéance du reste</label><input type="date" id="vEch"></div>
+    <div class="field full"><span class="label">Gain ou perte</span><output id="vPV" class="vpv"></output></div>
+    <p class="hint full">Le montant perçu est noté au journal (« Vente d'un bien ») et entre sur le compte. Le reste dû devient une créance sur l'acheteur (Patrimoine › On vous doit) ; chaque paiement suivant se note « Encaisser » sur la carte du bien.</p>
+    <div class="row full"><button class="btn" type="submit"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-tag"/></svg><span>Vendre</span></button><button class="btn ghost" type="button" id="vAnnuler">Annuler</button><span id="vMsg" class="muted" role="status"></span></div>
   </form>
+</dialog>
+<dialog id="dlgRet" class="confirm" aria-labelledby="retTitre">
+  <h3 id="retTitre">Rétablir un réglage</h3>
+  <p class="hint">Cochez ce qui doit revenir à son état d'avant son dernier changement. Le reste ne bouge pas ; ce retour s'annule comme un autre changement.</p>
+  <div id="retChoix" class="retchoix" role="group" aria-labelledby="retTitre"></div>
+  <p class="hint" id="retErr" role="alert"></p>
+  <div class="row"><button class="btn" id="retOk" type="button" disabled>Rétablir</button><button class="btn ghost" id="retNon" type="button">Fermer</button></div>
 </dialog>
 <dialog id="dlgOp" class="confirm" aria-labelledby="dlgTitre">
   <h3 id="dlgTitre">Vérifier avant d'enregistrer</h3>

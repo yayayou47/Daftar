@@ -142,5 +142,56 @@ class Horloge(unittest.TestCase):
         self.assertEqual(serveur.recaler_maj("2026-11-20T10:00:00.000Z", dt.timedelta(hours=2)), "2026-11-20T12:00:00.000Z")
 
 
+
+class Corbeille(unittest.TestCase):
+    """Corbeille des opérations : suppression par le téléphone, remise (« Annuler ») et délai d'effacement définitif."""
+    def test_suppression_puis_remise_par_le_telephone(self):
+        d = carnet()
+        o = serveur.marquer(d, {"id": "op1", **serveur.nettoyer({"date": "2026-11-20", "montant": 500, "libelle": "pain",
+                                                                   "nature": "depense", "compte": "especes", "categorie": "foyer"}, d)})
+        d["operations"].append(o)
+        serveur.synchroniser(d, {"depuis": 0, "horloge": heure(), "changements": [{"type": "del", "id": "op1", "maj": heure()}]})
+        self.assertEqual(ids(d["operations"]), [])
+        self.assertEqual(ids(d["corbeille"]), ["op1"])
+        self.assertEqual(d["corbeille"][0]["libelle"], "pain")
+        doc = {k: v for k, v in o.items() if k not in ("rev", "maj")}
+        serveur.synchroniser(d, {"depuis": 0, "horloge": heure(), "changements": [{"type": "set", "id": "op1", "maj": heure(1), "doc": doc}]})
+        self.assertEqual(ids(d["operations"]), ["op1"])
+        self.assertEqual(d["corbeille"], [])
+
+    def test_delai_et_purge(self):
+        d = carnet()
+        d["corbeille"] = [{"id": "a", "supprimee": "2026-11-01T10:00:00.000Z"}, {"id": "b", "supprimee": "2026-11-20T10:00:00.000Z"},
+                          {"id": "c", "supprimee": "illisible"}]
+        jour = dt.date(2026, 12, 1)
+        self.assertFalse(serveur.purger_corbeille(d, jour))            # 30 jours : rien n'est encore effacé (a : 30 jours pile)
+        self.assertTrue(serveur.purger_corbeille(d, dt.date(2026, 12, 2)))
+        self.assertEqual(ids(d["corbeille"]), ["b", "c"])               # date illisible : gardé (jamais effacé par erreur)
+        serveur.corbeille(d, {"action": "delai", "jours": 5}, jour)     # délai raccourci : effet immédiat
+        self.assertEqual(ids(d["corbeille"]), ["c"])
+        self.assertEqual(serveur.delai_corbeille(d), 5)
+        d["parametres"]["corbeille_jours"] = True                      # valeur abîmée : délai par défaut
+        self.assertEqual(serveur.delai_corbeille(d), 30)
+
+
+
+class VersementsTiers(unittest.TestCase):
+    """« Versé au compte de » retiré (2026-12-01) : une ancienne dépense liée devient dépense + revenu du compte du tiers."""
+    def test_conversion(self):
+        d = carnet()
+        d["parametres"]["comptes"].append({"id": "maison-familiale", "nom": "Maison familiale", "type": "tiers", "mots": [], "releves": []})
+        d["operations"] = [{"id": "a", "date": "2026-10-03", "montant": 50000, "libelle": "contribution maison", "nature": "depense",
+                            "compte": "especes", "categorie": "loyer", "tiers": "maison-familiale", "cree": "2026-10-03T08:00:00Z"},
+                           {"id": "b", "date": "2026-10-04", "montant": 900, "libelle": "pain", "nature": "depense", "compte": "especes",
+                            "categorie": "foyer", "tiers": "inconnu"}]
+        self.assertEqual(serveur.convertir_versements_tiers(d), 2)
+        self.assertFalse(any("tiers" in o for o in d["operations"]))
+        rev = [o for o in d["operations"] if o["nature"] == "revenu"]
+        self.assertEqual([(o["compte"], o["montant"], o["date"], o["libelle"]) for o in rev],
+                         [("maison-familiale", 50000, "2026-10-03", "contribution maison")])
+        self.assertEqual(serveur.convertir_versements_tiers(d), 0)   # idempotent
+        self.assertNotIn("tiers", serveur.nettoyer({"date": "2026-10-03", "montant": 5, "libelle": "x", "tiers": "maison-familiale"}, d))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -234,8 +234,6 @@ class Calculs(unittest.TestCase):
     SENS = {"depense": -1, "revenu": 1, "pret": -1, "remboursement": 1, "investissement": -1}
 
     def effet(self, o, cid):
-        if o["nature"] == "depense" and o.get("tiers") == cid and o["compte"] != cid:
-            return o["montant"]
         if o["nature"] == "virement":
             return (o["montant"] if o.get("vers") == cid else 0) - (o["montant"] if o["compte"] == cid else 0)
         return self.SENS[o["nature"]] * o["montant"] if o["compte"] == cid else 0
@@ -269,6 +267,7 @@ class Calculs(unittest.TestCase):
         self.assertEqual(js_flux["ent"] + js_flux["entX"],
                          sum(o["montant"] for o in ops if o["nature"] in ("revenu", "remboursement")))
         self.assertEqual(js_flux["net"], js_flux["ent"] + js_flux["entX"] - js_flux["dep"] - js_flux["exc"] - js_flux["inv"] - js_flux["pre"])
+        self.assertEqual(js_flux["cour"], js_flux["ent"] + js_flux["entX"] - js_flux["dep"] - js_flux["exc"])
 
     def test_part_ponctuelle_d_un_revenu(self):
         # « dont ponctuel » : le premier salaire de septembre 2026 reçoit une part ponctuelle (rappel) de 100 000
@@ -281,7 +280,8 @@ class Calculs(unittest.TestCase):
         self.assertEqual(apres["ent"], avant["ent"] - 100000)
         self.assertEqual(apres["entX"], avant["entX"] + 100000)
         self.assertEqual(apres["net"], avant["net"])   # le solde compte le virement entier
-        self.assertEqual(ep, sum(page("monthItems(2026,8).filter(e=>e.nature==='revenu'&&!estExc(e)).reduce((s,e)=>s+e.montant,0)")) - 100000)
+        self.assertEqual(ep, apres["ent"] + apres["entX"])   # taux d'épargne : entrées courantes + exceptionnelles (01/12)
+        self.assertEqual(apres["cour"], apres["ent"] + apres["entX"] - apres["dep"] - apres["exc"])   # solde du mois : sans investi ni prêté
         self.assertEqual(filtres, [True, True, True])
         self.assertNotIn("dont", tag0)
         self.assertIn("dont 100 000", tag.replace("\u202f", " ").replace("\xa0", " "))
@@ -309,6 +309,68 @@ class Calculs(unittest.TestCase):
                               "docOp({nature:'revenu',date:'2026-01-04',mois:'2026-01',montant:1,libelle:'x',compte:'especes'}).mois",
                               "docOp({nature:'revenu',date:'2026-01-04',mois:'2025-12',montant:1,libelle:'x',compte:'especes'}).mois"),
                          ["", None, "2025-12"])
+
+    def test_achat_du_bien_compte_une_fois(self):
+        # achat noté au journal (investissement « achat ») : coût de revient = prix d'achat + travaux, sans double compte ;
+        # sans prix d'achat renseigné, l'achat noté en tient lieu ; il n'entre pas dans les travaux de la maison
+        r = page("(()=>{const b=MAISON(),s0=etatBien(b),n0=maiOps().length;"
+                 "all.push(norm({id:'achat-t',date:'2020-01-01',montant:b.prix_achat||1000000,libelle:'achat',nature:'investissement',bien:b.id,compte:'especes',achat:true}));"
+                 "const s1=etatBien(b),n1=maiOps().length,p=b.prix_achat;b.prix_achat=0;const s2=etatBien(b);b.prix_achat=p;all.pop();"
+                 "return [s1.cout===s0.cout,s1.I===s0.I,n1===n0,s1.achatNote>0,s2.cout===s0.I+s1.achatNote,docOp(norm({date:'2020-01-01',montant:5,libelle:'a',nature:'investissement',bien:b.id,achat:true})).achat]})()")[0]
+        self.assertEqual(r, [True, True, True, True, True, True])
+
+    def test_taux_d_epargne(self):
+        # réel : entrées et dépenses courantes ET exceptionnelles ; prévisionnel (mois en cours) : courant seulement, dépenses
+        # restantes estimées à la moyenne par jour des 12 derniers mois (le 01/12/2026, le rythme d'un seul jour donnait −326,7 %)
+        r = page("(()=>{const it=monthItemsC(2026,9),f=flux(it),E=epargneMois(2026,9,it,f.dep,false,31,31);"
+                 "const H=depJourHist(2026,10),M=moisPrecedents(2026,10,12);"
+                 "const cur=monthItemsC(2026,10).filter(e=>e.date<='2026-11-01'),fc=flux(cur),P=epargneMois(2026,10,cur,fc.dep,true,1,30,1),RH=revMoisHist(2026,10),"
+                 "R=Math.max(sumF(cur.filter(perso),revCour),RH.mensuel);"
+                 "return [E.te,(f.ent+f.entX-f.dep-f.exc)/(f.ent+f.entX),H.n,M.length,P.tp,(R-(fc.dep+H.parJour*29))/R,RH.n]})()")[0]
+        self.assertEqual(r[6], r[3])   # version symétrique : revenus et dépenses sur les mêmes mois
+        self.assertAlmostEqual(r[0], r[1])
+        self.assertEqual(r[2], r[3])
+        self.assertAlmostEqual(r[4], r[5])
+
+    def test_mediane_des_depenses_par_jour(self):
+        # prévisionnel : dépense courante par jour = médiane des 12 mois précédents (01/12), recalculée ici en Python
+        import calendar
+        d = demo()
+        taux = []
+        for k in range(1, 13):
+            y, m = (2026, 10 - k) if 10 - k >= 0 else (2025, 22 - k)
+            pre = "%d-%02d" % (y, m + 1)
+            t = sum(o["montant"] for o in d["operations"] if o["date"].startswith(pre) and o["nature"] == "depense" and not o.get("evenement")
+                    and o["compte"] not in {c["id"] for c in d["parametres"]["comptes"] if c.get("type") == "tiers"})
+            taux.append(t / calendar.monthrange(y, m + 1)[1])
+        taux.sort()
+        H, debut = page("depJourHist(2026,10)", "DEBUT_SUIVI")
+        self.assertLess(debut, "2025-11-01")   # les 12 mois sont entièrement suivis
+        self.assertEqual(H["n"], 12)
+        self.assertAlmostEqual(H["parJour"], (taux[5] + taux[6]) / 2)
+
+    def test_vente_d_un_bien(self):
+        # vente (01/12) : bien hors patrimoine, reste dû = créance sur l'acheteur, encaissements « cession » hors revenus
+        r = page("(()=>{const b=BIENS.find(x=>!x.vehicule&&!x.maison)||BIENS[0],c=etatBien(b).cout,f0=flux(all);"
+                 "b.vente={date:'2026-11-01',prix:c+500000,acheteur:'Moussa',echeance:'2027-03-01'};"
+                 "all.push(norm({id:'v1',date:'2026-11-01',montant:200000,libelle:'vente',nature:'cession',bien:b.id,compte:'especes'}));"
+                 "const s=etatBien(b),cr=creances().find(x=>x.key==='vente:'+b.id),f1=flux(all);all.pop();delete b.vente;"
+                 "return [s.valeur,s.vente.pv,s.vente.reste,cr&&cr.reste,cr&&cr.filtre===('b:'+b.id),f1.ces-f0.ces,f1.ent===f0.ent,f1.net-f0.net,effet(norm({nature:'cession',montant:5,compte:'especes'}),'especes')]})()")[0]
+        valeur, gain, reste, reste_cr, filtre, ces, ent_inchangee, net, effet = r
+        self.assertEqual((valeur, gain), (0, 500000))            # vendu : hors patrimoine ; gain = prix − coût de revient
+        self.assertGreater(reste, 0)
+        self.assertEqual(reste, reste_cr)                         # reste dû = créance sur l'acheteur (On vous doit)
+        self.assertEqual((filtre, ces, ent_inchangee, net, effet), (True, 200000, True, 200000, 5))
+
+    def test_formulaire_sans_champ_en_commentaire(self):
+        # 28/11 → 01/12 : un commentaire « // … » suivi, sur la même ligne, de cat_revenu, ponctuel, mois, evenement, tiers
+        # les retirait de toute opération enregistrée par le formulaire. Chaque champ lu doit être hors commentaire.
+        with open(os.path.join(RACINE, "app", "saisie.js"), encoding="utf-8") as f:
+            lignes = f.read().splitlines()
+        for champ in ("cat_revenu:$('fCatR')", "ponctuel:ponct", "mois:$('wMoisR')", "evenement:$('wEvt')", "achat:!$('wAchat')"):
+            ligne = next((l for l in lignes if champ in l), None)
+            self.assertIsNotNone(ligne, champ)
+            self.assertNotIn("//", ligne.split(champ)[0], "champ en commentaire : " + champ)
 
     def test_foyer_pour_qui(self):
         # reconnaissance du prénom, règle par défaut (poste Foyer = commun), partage à parts égales

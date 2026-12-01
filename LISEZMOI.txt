@@ -109,10 +109,28 @@ page et revient dès qu'on s'arrête :
   - Mes biens (à droite) : la liste des biens (engins, maisons, autres
     biens). Toucher un bien l'ouvre : Engins (vidanges, carburant,
     consommation, coûts de chaque engin), Maison (terrain, construction,
-    travaux, projet), ou Patrimoine pour un autre bien. « Modifier les
-    biens » ouvre Comptes et biens ; « + Ajouter un engin » et « + Ajouter
-    un bien » en créent. La barre Tous | Engins | Maison passe de l'un à
-    l'autre.
+    travaux, projet), ou Patrimoine pour un autre bien. La fiche ouverte a
+    « Modifier » et « Vendre » ; un bien vendu avec un reste dû a
+    « Encaisser » et « Annuler la vente ». « Ajouter un bien » en crée un
+    (engin, maison, terrain… : le type se choisit dans la fiche). La barre
+    Tous | Engins | Maison passe de l'un à l'autre.
+  - Vendre un bien : prix de vente, date, acheteur, montant perçu et compte
+    qui le reçoit ; le montant restant et le gain ou la perte (prix − coût
+    de revient) se calculent seuls. Le montant perçu est noté au journal
+    (« Vente d'un bien ») ; le reste dû devient une créance sur l'acheteur
+    (Patrimoine › Prêts et ventes à crédit, avec son échéance), pas un prêt :
+    aucun argent n'est sorti de vos comptes. Chaque paiement suivant :
+    « Encaisser » dans la fiche du bien, ou Une opération › Nature « Vente d'un
+    bien » (le reste dû avant et après s'affiche). L'argent d'une vente
+    n'est ni un revenu ni une entrée courante ; un bien vendu ne compte plus
+    dans le patrimoine.
+  - Maison : « Fiche du terrain » (position GPS avec lien vers la carte,
+    « Ma position » pour la relever sur place, superficie, longueur ×
+    largeur) et documents scannés (croquis, attestation de vente, titre
+    foncier, arrêté de gré à gré, quittance de paiement…, image ou PDF).
+    Sur l'ordinateur, ils sont rangés dans donnees/documents et recopiés
+    dans la copie miroir (repris par installer.sh sur un nouvel
+    ordinateur) ; ils ne sont pas dans le fichier exporté.
   - Données et réglages (menu ≡ en haut à droite) : une liste, chaque
     réglage avec une courte description, en quatre groupes :
       Saisir : Une opération · Coller une liste · Relevé bancaire ;
@@ -200,10 +218,10 @@ ligne permet d'en écarter une), puis importez.
 
 6. ENGINS
 ---------
-Dans Comptes et biens, chaque bien a un « Rôle » : bien simple, Engin
-(voiture, moto, bus, camion, groupe électrogène, autre) ou Maison. Le bouton
-« + engin » de Mes biens › Engins (ou « + Ajouter un engin » de Mes biens)
-en ajoute un. Un groupe électrogène se suit
+Dans Comptes et biens, chaque bien a un « Type » : bien simple, Engin
+(voiture, moto, bus, camion, groupe électrogène, autre), Maison, ou un type à
+vous. « Ajouter un bien » (Mes biens, ou le bouton de Mes biens › Engins, qui
+propose d'office « Engin : voiture ») en ajoute un. Un groupe électrogène se suit
 en HEURES de marche (vidange tous les 250 h par défaut, consommation en
 L/h) ; les autres engins en kilomètres. Avec plusieurs engins, une barre
 passe de l'un à l'autre.
@@ -263,11 +281,21 @@ la répartition par poste et le journal.
   - La médiane dit ce qu'est un jour ordinaire : un jour sur deux, on
     dépense moins qu'elle ; contrairement à la moyenne, quelques grosses
     journées ne la tirent pas vers le haut.
-  - Taux d'épargne = (revenus courants − dépenses courantes) / revenus
-    courants ; les remboursements et les revenus ponctuels ne comptent pas.
-    Pour le mois en cours s'ajoute le taux PRÉVISIONNEL de fin de mois (en
-    jaune) : revenus courants attendus moins dépenses prévues (à ce jour +
-    moyenne par jour × jours restants). Revenu attendu : chaque revenu
+  - Solde du mois (ou de l'année) = entrées − dépenses, courantes ET
+    exceptionnelles (revenus ponctuels, dépenses d'événements). L'investi,
+    le prêté et les ventes de biens n'y entrent pas. La variation réelle
+    de vos comptes (toutes entrées − toutes sorties) est dans Statistiques
+    (« Solde des opérations »).
+  - Taux d'épargne réel = (entrées − dépenses) / entrées, courantes et
+    exceptionnelles, sans l'investi ni le prêté. Pour le mois en cours
+    s'ajoute le taux PRÉVISIONNEL de fin de mois (en jaune), sur le COURANT
+    seulement, estimé de la même façon des deux côtés sur les 12 derniers
+    mois suivis : revenus courants prévus = médiane des revenus courants
+    mensuels (ou ce qui est déjà reçu, si c'est plus) ; dépenses courantes
+    prévues = dépenses à ce jour + dépense par jour médiane × jours restants.
+    Un mois exceptionnel (une prime, de grosses dépenses) pèse ainsi des
+    deux côtés à la fois (le rythme du mois s'il n'y a pas d'historique).
+    Revenu attendu : chaque revenu
     courant reçu chacun des 3 mois précédents, au montant du mois dernier ;
     sans revenu fixe, la moyenne des 12 derniers mois. Le taux réel reste
     « — » tant que les revenus habituels ne sont pas arrivés.
@@ -286,10 +314,21 @@ les mois d'autonomie (combien de mois vos comptes tiendraient sans revenu)
 et le « non saisi » (écarts de vos soldes notés).
   - Compte : solde = dernier solde noté (« Noter le solde ») + opérations
     postérieures. Chaque solde noté est comparé au précédent : un écart
-    signale une opération oubliée.
+    signale une opération oubliée. Un solde mal noté se corrige dans
+    « Relevés » : « Modifier » sur sa ligne, nouveau montant, Enregistrer
+    (même date : il remplace l'ancien).
   - Bien : prix d'achat + investissements = coût de revient ; notez sa
     valeur actuelle (« Mettre à jour la valeur ») pour voir la plus- ou
     moins-value et le taux annuel moyen.
+  - Achat d'un bien : le prix d'achat saisi dans Comptes et biens n'est
+    pas une opération ; il ne sort d'aucun compte. « Noter l'achat au
+    journal » (carte du bien, ou vue Maison) ouvre Une opération
+    pré-remplie : investissement « Achat du bien lui-même », du prix
+    d'achat, à la date d'achat ; choisissez le compte qui a payé. L'achat
+    apparaît alors dans « Investi » de Mes finances et sort du compte ; le
+    coût de revient ne le compte qu'une fois, et il n'entre pas dans les
+    travaux. Ce n'est pas une dépense courante : acheter un terrain
+    transforme de l'argent en bien, votre patrimoine ne baisse pas.
   - Prêts : prêté, remboursé, reste dû, échéance (en rouge si dépassée).
   - Montants masqués : dans cette vue seulement, les montants s'affichent
     « ••••• » à chaque ouverture et quand l'application passe en
@@ -363,8 +402,7 @@ Le choix affiché est enregistré tel quel, sans avoir à le toucher. Toucher
 le choix actif (Moi ou le foyer) le décoche : rien de coché = dépense faite
 ailleurs (ni pour vous ni pour un foyer), même si le poste est réglé
 « pour moi » ; le menu des membres s'ouvre par son propre bouton. Le champ
-« Pour » n'apparaît que si un foyer a des membres, et « Versé au compte de »
-que s'il existe un compte de tiers. Chaque foyer a ses propres membres, épouse comprise.
+« Pour » n'apparaît que si un foyer a des membres. Chaque foyer a ses propres membres, épouse comprise.
 
 
 8. MAISON ET PROJETS
@@ -388,16 +426,32 @@ projet. « Maison » donne au bien le carnet des travaux.
 ------------------------------
 Toucher une ligne d'un journal l'ouvre dans « Une opération » ; après
 « Enregistrer » ou « Annuler », on revient là où l'on était. ✕ puis
-« Supprimer ? » efface une ligne.
+« Supprimer ? » met une ligne à la corbeille.
+
+Corbeille (Données et réglages › Sauvegarde et retour › Corbeille) : une
+opération supprimée n'est pas effacée. Elle y reste, entière, et
+« Rétablir » la remet à sa place (même date, même compte, même poste).
+Elle n'est effacée pour de bon qu'à la fin du délai (30 jours par défaut,
+réglable de 1 à 365 jours : « Effacer pour de bon après … jours »), ou
+quand vous la retirez vous-même (« Effacer », à toucher deux fois) ou
+videz la corbeille (avec confirmation). Le même délai vaut pour les
+comptes supprimés. Raccourcir le délai annonce d'abord ce qui serait
+effacé tout de suite. Sur le téléphone relié à l'ordinateur, la corbeille
+est celle de l'ordinateur : il faut la liaison pour la voir.
 
 Supprimer une opération, retirer un compte, un bien, un événement, un type
 de revenu, une opération programmée ou une devise, ou enregistrer un
 réglage, affiche « Annuler » pendant 10 secondes en bas de l'écran.
-Données et réglages › Sauvegarde et retour › Retour en arrière garde les 20
-derniers changements de réglages ; « Rétablir l'état d'avant » y revient (les
-lignes déplacées retrouvent leur poste). « Revenir aux réglages d'origine »
+Données et réglages › Sauvegarde et retour › Retour en arrière montre le
+dernier changement de réglages. « Rétablir… » propose chaque type de
+réglage (postes, budgets, comptes, biens, foyers, événements…) avec la date
+de son dernier changement : ceux que vous cochez reviennent à leur état
+d'avant ce changement (les lignes déplacées retrouvent leur poste), les
+autres ne bougent pas. « Revenir aux réglages d'origine »
 remet postes, budgets, types de revenus et parités comme à l'installation,
-sans toucher aux opérations ni aux comptes ; ce retour s'annule aussi.
+sans toucher aux opérations ni aux comptes ; ce retour s'annule aussi. Sur
+le téléphone relié, cet historique est lu sur l'ordinateur (liaison
+nécessaire) : sans liaison, les boutons restent grisés.
 
 Exporter (menu ≡ › Fichiers › Exporter vers Excel) : Tout, Mes finances,
 Engins ou Maison.
@@ -411,10 +465,38 @@ restent en francs CFA.
 
 10. SAUVEGARDER (TÉLÉPHONE)
 ---------------------------
-Données et réglages › Sauvegarde : « Exporter mes données » crée un fichier
+Données et réglages › Sauvegarde et retour : chaque fonction (Corbeille,
+Sauvegardes automatiques, Retour en arrière, Réglages d'origine) se déplie
+en touchant sa ligne. En haut, « Exporter mes données » et « Importer des
+données » (ordinateur, téléphone relié et version autonome ; l'état
+remplacé est d'abord gardé : donnees/sauvegardes/avant-import-….json sur
+l'ordinateur). Chaque sauvegarde automatique a « Télécharger » et
+« Restaurer » ; « Avant le dernier import » permet de revenir sur un
+import ou une restauration.
+
+« Exporter mes données » crée un fichier
 appya-AAAA-MM-JJ.json, à garder en lieu sûr (Drive, ordinateur, envoi à
 vous-même) ; « Importer » le recharge, sur le même appareil ou un autre. Ce
-fichier a le format de donnees/carnet.json de l'ordinateur.
+fichier a le format de donnees/carnet.json de l'ordinateur. Les données
+remplacées par un import restent téléchargeables (Sauvegardes
+automatiques › « Avant le dernier import »).
+
+Lien web (Chrome) : les données vivent dans le navigateur. Elles
+disparaissent si les « données des sites » sont effacées (réglages de
+Chrome, application de nettoyage), si vous ouvrez le lien dans un autre
+navigateur, dans une application (WhatsApp, Facebook…) ou en navigation
+privée, et Chrome peut les effacer s'il manque de place tant que le
+stockage n'est pas « protégé ». L'écran Sauvegarde dit s'il l'est.
+Un navigateur ne peut rien garder hors de son propre stockage : pour des
+données gardées hors de Chrome, prenez l'application Android. Sinon,
+installez Daftar (⋮ › « Installer l'application ») et exportez
+régulièrement.
+
+Application Android : après chaque saisie, une copie complète des données
+va dans le dossier Documents/Daftar du téléphone (daftar-donnees.json). Elle
+reste si l'application est effacée ou désinstallée. À la réinstallation,
+Daftar propose de la reprendre ; sinon « Importer » et choisissez ce
+fichier. L'écran Sauvegarde dit quand elle a été mise à jour.
 
 Rappel : si vous avez saisi quelque chose depuis votre dernier export et que
 celui-ci date d'au moins 7 jours (ou si vous n'avez jamais exporté), un
@@ -446,12 +528,18 @@ Données et réglages › Comptes et biens présente « Mes comptes » et
 « Comptes de tiers ». Un compte a un type (espèces, courant, épargne, carte,
 mobile money, tiers), une couleur, des mots-clés et, pour une épargne, un
 taux d'intérêt. Un bien a une date et un prix d'achat, des mots-clés
-d'investissement et le poste de ses frais d'usage.
+d'investissement et le poste de ses frais d'usage. Son « Type » : bien
+simple, engin (voiture, moto…), maison, ou un type à vous (« + Nouveau
+type » : Terrain, Bétail…). Un nouveau bien prend la date du jour. Pour le
+prix, choisissez « Bien déjà possédé » (le prix entre seulement dans le
+patrimoine) ou « Payé depuis <compte> » : l'achat est alors noté au
+journal comme investissement, et sort de ce compte.
 
 Supprimer un compte : ✕ (à toucher deux fois), même s'il a des opérations
 (sauf Espèces). Il passe dans « Comptes supprimés », masqué partout avec ses
-opérations, et « Rétablir » le ramène tel quel pendant 30 jours. Passé ce
-délai, le compte et ses opérations sont effacés pour de bon.
+opérations, et « Rétablir » le ramène tel quel pendant le délai de la
+corbeille (30 jours par défaut). Passé ce délai, le compte et ses
+opérations sont effacés pour de bon.
 
 Postes (onglet « Postes et libellés ») : ajouter, renommer, recolorer,
 supprimer un poste (ses lignes vont dans le poste de votre choix) ; budget
@@ -515,21 +603,19 @@ téléchargés la première fois) : vérifiez alors les montants.
 
 Comptes gérés pour des tiers (type « Compte d'un tiers ») : l'argent que vous
 gardez ou gérez pour quelqu'un (un frère qui vous a confié une somme, la
-caisse d'une maison familiale…). Renseignez le titulaire, votre nom tel
-qu'il apparaît dans ses notes (« ali ») et le libellé de vos versements
-(« contribution maison »).
+caisse d'une maison familiale…). Renseignez le titulaire.
   - Leurs dépenses et entrées ne comptent ni dans vos dépenses, ni dans vos
     revenus, ni dans vos statistiques.
   - Un solde positif appartient au tiers. Un solde négatif est de l'argent
     que vous avez avancé : au choix, « compté comme dette » (il entre dans
     « On vous doit ») ou « en sourdine » (affiché, mais hors de votre
     patrimoine).
-  - Votre part (« contribution maison ») reste votre dépense ; le champ
-    « Versé au compte de » la fait aussi entrer sur le compte du tiers.
+  - Votre part versée à la caisse (« contribution maison ») se note en
+    deux lignes : un revenu sur le compte du tiers (l'argent qui y entre)
+    et votre dépense, payée avec votre compte (Espèces…).
   - Historique d'un tiers : Coller une liste › « Lignes d'un seul compte ».
-    « −40 000 savon » = dépense du compte ; « 20 000 prt Halima » = dépôt de
-    Halima ; « 50 000 prt Ali » = votre part, rattachée à la dépense déjà
-    notée (même montant, à 5 jours près) ou ajoutée en espèces ;
+    « −40 000 savon » = dépense du compte ; « 20 000 prt Halima » ou
+    « 50 000 prt Ali » = entrée sur le compte (revenu du tiers) ;
     « ( −244 000 ) » en fin de ligne = solde du compte ce jour-là.
 
 
@@ -548,7 +634,8 @@ tailscale serve --https=443 off
 
   - Saisies, réglages, soldes notés et reclassements se font hors ligne :
     ils sont gardés dans le téléphone et envoyés dès que l'ordinateur est
-    joignable. Seul le retour en arrière (« Sauvegarde et retour ») demande
+    joignable. Le retour en arrière, les réglages d'origine et la corbeille
+    (« Sauvegarde et retour ») sont gardés sur l'ordinateur et demandent
     la liaison.
   - La synchronisation est automatique (ouverture, retour du réseau, toutes
     les 2 minutes) ; le bouton en haut (« ✓ À jour », « 3 en attente »,

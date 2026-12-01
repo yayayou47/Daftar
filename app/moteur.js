@@ -39,7 +39,8 @@
   ];
   const TYPES_EVENEMENT = ['mariage', 'bapteme', 'circoncision', 'funerailles', 'fete', 'voyage-tourisme', 'voyage-mission',
                            'voyage-vacances', 'sante', 'projet', 'autre'];
-  const NATURES = ['depense', 'revenu', 'virement', 'pret', 'remboursement', 'investissement'];
+  const NATURES = ['depense', 'revenu', 'virement', 'pret', 'remboursement', 'investissement', 'cession'];   // cession : vente d'un bien (01/12)
+  const RE_DOC_ID = /^[0-9a-f]{16}$/, RE_GPS = /^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/;
   const TYPES_COMPTE = ['especes', 'courant', 'epargne', 'carte', 'mobile', 'tiers'];   // tiers : compte géré pour quelqu'un d'autre
   const TYPES_BIEN = ['actif', 'passif'];
   const CAT_VEHICULE = ['carburant', 'entretien', 'reparation', 'service', 'achat', 'investissement', 'autre'];
@@ -74,23 +75,80 @@
     if (!Number.isFinite(m) || m < 0 || (m === 0 && !zero)) erreur(`${quoi} invalide : il doit être positif.`);
     return Number.isInteger(m) ? m : Math.round(m * 100) / 100;
   }
-  // comptes supprimés depuis plus de DELAI_CORBEILLE jours : effacés pour de bon avec leurs opérations (même règle que serveur.py)
-  const DELAI_CORBEILLE = 30;
+  // corbeille (même règle que serveur.py) : délai réglable, parametres.corbeille_jours (1 à 365), 30 par défaut
+  const DELAI_CORBEILLE = 30, JOURS_CORBEILLE_MAX = 365;
+  function delaiCorbeille(d) {
+    const j = (d.parametres || {}).corbeille_jours;
+    return Number.isInteger(j) && j >= 1 && j <= JOURS_CORBEILLE_MAX ? j : DELAI_CORBEILLE;
+  }
+  // opération supprimée : gardée entière dans d.corbeille (supprimee = horodatage), effacée à la fin du délai ou à la demande
+  function mettreALaCorbeille(d, op, quand) {
+    d.corbeille = (d.corbeille || []).filter(x => x.id !== op.id).concat([Object.assign(copie(op), {supprimee: quand || horodatage()})]);
+  }
+  function horsCorbeille(d, id) { if ((d.corbeille || []).some(x => x.id === id)) d.corbeille = d.corbeille.filter(x => x.id !== id); }
   function purgerCorbeille(d, aujourdhui) {
-    const jour = aujourdhui || new Date().toISOString().slice(0, 10), prm = d.parametres || {};
-    const jours = a => Math.round((Date.parse(jour) - Date.parse(a)) / 864e5);
-    const perimes = new Set((prm.comptes || []).filter(c => c.supprime && jours(c.supprime) > DELAI_CORBEILLE).map(c => c.id));
-    if (!perimes.size) return false;
+    const jour = aujourdhui || new Date().toISOString().slice(0, 10), prm = d.parametres || {}, delai = delaiCorbeille(d);
+    const perime = q => { const t = Date.parse(String(q || '').slice(0, 10)); return RE_DATE.test(String(q || '').slice(0, 10)) && Number.isFinite(t) && Math.round((Date.parse(jour) - t) / 864e5) > delai; };
+    const corb = d.corbeille || [], gardeC = corb.filter(x => !perime(x.supprimee)), modifie = gardeC.length !== corb.length;
+    if (modifie) d.corbeille = gardeC;
+    const perimes = new Set((prm.comptes || []).filter(c => c.supprime && perime(c.supprime)).map(c => c.id));
+    if (!perimes.size) return modifie;
     d.supprimees = d.supprimees || [];
     d.operations = (d.operations || []).filter(o => {
       if (perimes.has(o.compte) || perimes.has(o.vers)) { d.supprimees = d.supprimees.filter(t => t.id !== o.id).concat([marquer(d, {id: o.id})]); return false; }
-      if (perimes.has(o.tiers)) { delete o.tiers; marquer(d, o); }
       return true;
     });
     prm.comptes = (prm.comptes || []).filter(c => !perimes.has(c.id));
     prm.programmees = (prm.programmees || []).filter(p => !perimes.has(p.compte));
     marquerParametres(d);
     return true;
+  }
+  const etatCorbeille = d => ({jours: delaiCorbeille(d), operations: copie(d.corbeille || []).sort((a, b) => String(b.supprimee || '') < String(a.supprimee || '') ? -1 : String(b.supprimee || '') > String(a.supprimee || '') ? 1 : 0)});
+  const resumeHistorique = d => (d.historique || []).map((e, i, h) => {
+    const avant = e.parametres || {}, apres = i + 1 < h.length ? h[i + 1].parametres || {} : d.parametres || {};
+    return {date: e.date, resume: e.resume, n: Object.keys(e.ops || {}).length,
+            sections: SECTIONS_REGLAGES.filter(k => !egal(k in avant ? avant[k] : null, k in apres ? apres[k] : null))};
+  });
+  // « Versé au compte de » retiré (même règle que convertir_versements_tiers dans serveur.py) : une ancienne dépense liée
+  // garde sa dépense, et un revenu du même montant entre sur le compte du tiers. nouvelId : identifiant des revenus créés.
+  function convertirVersementsTiers(d, nouvelId) {
+    const tiers = idsTiers(d); let n = 0;
+    for (const o of (d.operations || []).slice()) {
+      if (!('tiers' in o)) continue;
+      const t = o.tiers; delete o.tiers;
+      if (o.nature === 'depense' && tiers.has(t) && t !== o.compte)
+        d.operations.push(marquer(d, {id: nouvelId ? nouvelId() : 't' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7),
+          date: o.date, montant: o.montant, libelle: o.libelle, nature: 'revenu', compte: t, cat_revenu: 'autre', cree: o.cree || horodatage()}));
+      marquer(d, o); n++;
+    }
+    return n;
+  }
+  function corbeille(d, corps, aujourdhui) {
+    if (!corps || typeof corps !== 'object' || Array.isArray(corps)) erreur('Corps de requête invalide.');
+    const action = corps.action, corb = d.corbeille || [];
+    if (action === 'delai') {
+      const j = corps.jours;
+      if (typeof j !== 'number' || !Number.isInteger(j) || j < 1 || j > JOURS_CORBEILLE_MAX) erreur(`Le délai de la corbeille va de 1 à ${JOURS_CORBEILLE_MAX} jours.`);
+      (d.parametres = d.parametres || {}).corbeille_jours = j;
+      marquerParametres(d);
+      purgerCorbeille(d, aujourdhui);
+      return {jours: j};
+    }
+    if (action === 'vider') { d.corbeille = []; return {effacees: corb.length}; }
+    if (action !== 'retablir' && action !== 'effacer') erreur('Action de corbeille inconnue.');
+    if (!Array.isArray(corps.ids) || !corps.ids.length) erreur('Aucune opération désignée.');
+    const ids = new Set(corps.ids.map(String)), choisies = corb.filter(x => ids.has(x.id));
+    if (choisies.length !== ids.size) erreur('Opération introuvable dans la corbeille (déjà effacée ?).');
+    d.corbeille = corb.filter(x => !ids.has(x.id));
+    if (action === 'effacer') return {effacees: choisies.length};
+    const presents = new Set((d.operations || []).map(o => o.id)), retablies = [];
+    for (const x of choisies) {
+      if (presents.has(x.id)) continue;
+      const o = copie(x); delete o.supprimee; marquer(d, o);
+      (d.operations = d.operations || []).push(o); retablies.push(o);
+    }
+    d.supprimees = (d.supprimees || []).filter(t => !ids.has(t.id));
+    return {retablies};
   }
   function montantSigne(v, quoi = 'Solde') {   // solde noté : peut être négatif
     const m = typeof v === 'number' ? v : (v === '' || v == null ? NaN : Number(v));
@@ -135,9 +193,10 @@
       out.personne = personne;
       const ech = String(doc.echeance || '');
       if (nature === 'pret' && ech) { if (!RE_DATE.test(ech)) erreur('Échéance invalide (format attendu AAAA-MM-JJ).'); out.echeance = ech; }
-    } else if (nature === 'investissement') {
-      if (!ids(d, 'biens').has(doc.bien)) erreur("Choisissez le bien concerné par l'investissement.");
+    } else if (nature === 'investissement' || nature === 'cession') {
+      if (!ids(d, 'biens').has(doc.bien)) erreur(nature === 'investissement' ? "Choisissez le bien concerné par l'investissement." : 'Choisissez le bien vendu.');
       out.bien = doc.bien;
+      if (doc.achat === true && nature === 'investissement') out.achat = true;   // achat du bien lui-même (même règle que serveur.py)
     }
     if (nature === 'revenu') {
       out.cat_revenu = idsRevenus(d).has(doc.cat_revenu) ? doc.cat_revenu : 'autre';
@@ -155,10 +214,6 @@
         if (Math.abs(ecart) > 12) erreur('Mois concerné trop éloigné de la date (12 mois au plus).');
         if (ecart) out.mois = mois;
       }
-    }
-    if (nature === 'depense' && doc.tiers) {   // votre dépense versée au compte d'un tiers
-      if (!idsTiers(d).has(doc.tiers) || doc.tiers === compte) erreur('Compte du tiers inconnu : ' + doc.tiers);
-      out.tiers = doc.tiers;
     }
     if (nature === 'depense' && doc.pour && (!Array.isArray(doc.pour) || doc.pour.length)) {
       // pour qui : un foyer (dépense commune) OU un ou plusieurs membres (part égale de chacun)
@@ -305,19 +360,46 @@
         c.taux = montantPositif(x.taux, "Taux d'intérêt de " + nom, true);
         c.periode = Math.trunc(montantPositif(x.periode || 12, 'Période des intérêts'));
       }
-      if (cid !== 'especes' && RE_DATE.test(String(x.supprime || ''))) c.supprime = x.supprime;   // rétablissable 30 jours
+      if (cid !== 'especes' && RE_DATE.test(String(x.supprime || ''))) c.supprime = x.supprime;   // rétablissable pendant le délai de la corbeille
       if (c.type === 'tiers') {
         c.titulaire = texte(x.titulaire, 60) || nom; c.morale = !!x.morale;
-        c.moi = nettoyerMots(x.moi); c.contrib = nettoyerMots(x.contrib);
         if (x.sourdine) c.sourdine = true;   // avance non comptée dans le patrimoine
       }
       comptes.push(c);
     }
     if (!vus.has('especes')) comptes.unshift(copie(COMPTES_DEFAUT[0]));
     const garde = new Set(comptes.map(c => c.id));
-    const manquants = [...new Set(d.operations.flatMap(o => [o.compte, o.vers, o.tiers]).filter(Boolean))].filter(c => !garde.has(c));
+    const manquants = [...new Set(d.operations.flatMap(o => [o.compte, o.vers]).filter(Boolean))].filter(c => !garde.has(c));
     if (manquants.length) erreur('Impossible de supprimer un compte qui a des opérations : ' + manquants.sort().join(', '));
     return comptes;
+  }
+  // vente, localisation, dimensions et documents d'un bien (même règle que nettoyer_fiche_bien dans serveur.py)
+  function nettoyerFicheBien(x, nom) {
+    const out = {}, vt = x.vente;
+    if (vt) {
+      if (typeof vt !== 'object' || !RE_DATE.test(String(vt.date || ''))) erreur('Date de vente invalide pour ' + nom + '.');
+      const ech = String(vt.echeance || '');
+      if (ech && !RE_DATE.test(ech)) erreur('Échéance de la vente invalide pour ' + nom + '.');
+      out.vente = {date: vt.date, prix: montantPositif(vt.prix, 'Prix de vente de ' + nom), acheteur: texte(vt.acheteur, 60), echeance: ech};
+    }
+    const gps = texte(x.gps, 60);
+    if (gps) {
+      const m = gps.match(RE_GPS);
+      if (!m || Math.abs(parseFloat(m[1])) > 90 || Math.abs(parseFloat(m[2])) > 180) erreur('Position GPS invalide pour ' + nom + ' (ex. 12.1348, 15.0557).');
+      out.gps = m[1] + ', ' + m[2];
+    }
+    for (const [k, quoi] of [['superficie', 'Superficie'], ['longueur', 'Longueur'], ['largeur', 'Largeur']])
+      if (![undefined, null, '', 0].includes(x[k])) out[k] = montantPositif(x[k], quoi + ' de ' + nom);
+    const docs = [];
+    for (const doc of x.documents || []) {
+      const did = String((doc || {}).id || '');
+      if (!RE_DOC_ID.test(did)) erreur('Document invalide pour ' + nom + '.');
+      const t = Math.trunc(Number(doc.taille || 0)), dd = String(doc.date || '');
+      docs.push({id: did, type: texte(doc.type, 60) || 'Autre', nom: texte(doc.nom, 120) || 'document', date: RE_DATE.test(dd) ? dd : '',
+                 mime: texte(doc.mime, 80), taille: Number.isFinite(t) ? Math.max(0, t) : 0});
+    }
+    if (docs.length) out.documents = docs;
+    return out;
   }
   function nettoyerBiens(liste, d) {
     const out = [], vus = new Set(), postes = idsPostes(d);
@@ -337,6 +419,9 @@
                  prix_achat: montantPositif(x.prix_achat || 0, "Prix d'achat de " + nom, true),
                  poste: postes.has(x.poste) ? x.poste : '', mots: nettoyerMots(x.mots),
                  estimations: Object.keys(est).sort().map(k => ({date: k, valeur: est[k]}))};
+      const sorte = texte(x.sorte, 40);
+      if (sorte && !x.vehicule && !x.maison) b.sorte = sorte;   // type choisi pour un bien simple (même règle que serveur.py)
+      Object.assign(b, nettoyerFicheBien(x, nom));
       if (x.vehicule) {
         const vg = x.vidange || {};
         const km = (k, defaut = 0) => { const v = Number(vg[k] || defaut); if (!Number.isFinite(v)) erreur('Repère de vidange invalide pour ' + nom + '.'); return Math.max(0, Math.trunc(v)); };
@@ -353,7 +438,7 @@
       }
       out.push(b);
     }
-    const manquants = [...new Set(d.operations.filter(o => o.nature === 'investissement').map(o => o.bien)
+    const manquants = [...new Set(d.operations.filter(o => o.nature === 'investissement' || o.nature === 'cession').map(o => o.bien)
       .concat(d.operations.filter(o => o.vehicule).map(o => o.vehicule)))].filter(b => b && !vus.has(b));
     if (manquants.length) erreur('Impossible de supprimer un bien qui a des investissements : ' + manquants.sort().join(', '));
     return out;
@@ -388,18 +473,37 @@
   const NOMS_SECTIONS = {foyers: 'foyers', postes: 'postes', budgets: 'budgets', revenus: 'types de revenus', evenements: 'événements',
                          programmees: 'opérations programmées', comptes: 'comptes', biens: 'biens', devises: 'parités'};
   const GARDER_HISTORIQUE = 20;
+  const defautsSections = d => ({postes: POSTES_DEFAUT, budgets: {}, revenus: REVENUS_DEFAUT, evenements: [], programmees: [],
+                                  comptes: COMPTES_DEFAUT, biens: [], devises: null,
+                                  foyers: (d.parametres || {}).foyers || []});   // point d'avant les foyers : on les garde
   function regler(d, corps, resume) {
     if (corps.origine)
       return regler(d, {postes: copie(POSTES_DEFAUT), budgets: {}, revenus: copie(REVENUS_DEFAUT), devises: null}, "retour aux réglages d'origine");
     if (corps.restaurer !== undefined && corps.restaurer !== null) {
       const e = (d.historique || [])[parseInt(corps.restaurer, 10)];
       if (!e) erreur('Point de restauration introuvable.');
-      const snap = e.parametres || {}, defauts = {postes: POSTES_DEFAUT, budgets: {}, revenus: REVENUS_DEFAUT, evenements: [], programmees: [],
-                                                  comptes: COMPTES_DEFAUT, biens: [], devises: null,
-                                                  foyers: (d.parametres || {}).foyers || []};   // point d'avant les foyers : on les garde
+      const snap = e.parametres || {}, defauts = defautsSections(d);
       const c2 = {}; for (const k of SECTIONS_REGLAGES) c2[k] = copie(k in snap ? snap[k] : defauts[k]);
       c2.retablir = e.ops || {};
       return regler(d, c2, 'retour en arrière');
+    }
+    if (corps.retablir_sections !== undefined && corps.retablir_sections !== null) {   // par type de réglage (même règle que serveur.py)
+      const rs = corps.retablir_sections;
+      if (typeof rs !== 'object' || Array.isArray(rs) || !Object.keys(rs).length) erreur('Aucun réglage choisi.');
+      const h = d.historique || [], defauts = defautsSections(d), c2 = {}, ops = {};
+      for (const k of SECTIONS_REGLAGES) {
+        if (!(k in rs)) continue;
+        const i = rs[k];
+        if (typeof i !== 'number' || !Number.isInteger(i) || i < 0 || i >= h.length) erreur('Point de restauration introuvable.');
+        const snap = h[i].parametres || {};
+        c2[k] = copie(k in snap ? snap[k] : defauts[k]);
+        const champ = {postes: 'categorie', revenus: 'cat_revenu'}[k];
+        if (champ) for (const [oid, vals] of Object.entries(h[i].ops || {})) if (champ in vals) (ops[oid] = ops[oid] || {})[champ] = vals[champ];
+      }
+      const inconnus = Object.keys(rs).filter(k => !SECTIONS_REGLAGES.includes(k));
+      if (inconnus.length) erreur('Réglage inconnu : ' + inconnus.sort().join(', '));
+      c2.retablir = ops;
+      return regler(d, c2, 'retour en arrière (' + SECTIONS_REGLAGES.filter(k => k in c2).map(k => NOMS_SECTIONS[k]).join(', ') + ')');
     }
     const prm = d.parametres = d.parametres || {};
     const avant = copie(Object.fromEntries(Object.entries(prm).filter(([k]) => k !== 'rev')));
@@ -549,10 +653,10 @@
       erreur("Ce fichier n'est pas une sauvegarde Daftar (format 5).");
     const prm = d.parametres;
     if (!Array.isArray(prm.postes) || !Array.isArray(prm.comptes)) erreur('Sauvegarde incomplète : postes ou comptes absents.');
-    prm.biens = prm.biens || []; prm.budgets = prm.budgets || {}; d.supprimees = d.supprimees || [];
+    prm.biens = prm.biens || []; prm.budgets = prm.budgets || {}; d.supprimees = d.supprimees || []; d.corbeille = Array.isArray(d.corbeille) ? d.corbeille : [];
     for (const o of d.operations) if (!o.id) erreur('Sauvegarde abîmée : une ligne sans identifiant.');
     return d;
   }
 
-  window.AppYaMoteur = {fusionnerReglages, vide, purgerCorbeille, DELAI_CORBEILLE, nettoyer, vidangeAuto, regler, reclasser, marquer, verifierImport, POSTES_DEFAUT, COMPTES_DEFAUT, REVENUS_DEFAUT, TYPES_EVENEMENT};
+  window.AppYaMoteur = {fusionnerReglages, vide, purgerCorbeille, convertirVersementsTiers, DELAI_CORBEILLE, delaiCorbeille, mettreALaCorbeille, horsCorbeille, corbeille, etatCorbeille, resumeHistorique, nettoyer, vidangeAuto, regler, reclasser, marquer, verifierImport, POSTES_DEFAUT, COMPTES_DEFAUT, REVENUS_DEFAUT, TYPES_EVENEMENT};
 })();
