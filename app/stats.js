@@ -249,6 +249,7 @@ function moisSuivis(P){const out=[],prem=debutSuivi().slice(0,7);let d=new Date(
 function analyser(P,M,H,S,L){
   const al=[],co=[],pe=[],j0=P.jours,moy=moyenne(j0),sd=ecartType(j0),cv=moy?sd/moy:0;
   // alertes : niveau 2 = important, 1 = à surveiller, 0 = information ; les alertes de situation (prêts, comptes, biens) valent quelle que soit la période
+  dettes().filter(x=>x.retard).forEach(x=>al.push({n:2,t:'Dette en retard',m:`Vous devez encore ${fmt(x.reste)} ${U()} à ${x.nom} (${x.libelle}) ; échéance du ${dmy(x.echeance)} dépassée de ${nbJ(x.echeance,today)-1} jours.`}));
   creances().filter(c=>c.retard).forEach(c=>al.push({n:2,t:'Prêt en retard',m:`${c.nom} doit encore ${fmt(c.reste)} ${U()} ; échéance du ${dmy(c.echeance)} dépassée de ${nbJ(c.echeance,today)-1} jours.`}));
   if(M.proj&&M.prevTot>0&&M.proj.fin>M.prevTot*1.1)al.push({n:1,t:'Rythme de dépense',m:`À ce rythme, ${P.nom} finirait vers ${fmt(M.proj.fin)} ${U()} de dépenses, soit ${pct(M.proj.fin/M.prevTot-1)} par rapport à ${M.C.nom} (${fmt(M.prevTot)} ${U()}).`});
   if(statsMode==='mois'){
@@ -306,6 +307,7 @@ function analyser(P,M,H,S,L){
   BIENS.forEach(b=>{const e=etatBien(b);if(e.taux!==null)pe.push(`${b.nom} : au taux observé de ${pct(e.taux)} par an, sa valeur serait d'environ ${fmt(e.V*(1+e.taux))} ${U()} dans un an. Taux calculé sur ${fmt1(e.ans)} ans entre le coût de revient et votre estimation.`)});
   const cr=creances().filter(c=>c.reste>0),tcr=cr.reduce((a,c)=>a+c.reste,0),PT=patrimoine(),dt=PT.cre-tcr;
   if(cr.length||dt>0)pe.push(`On vous doit ${fmt(PT.cre)} ${U()} : ${fmt(tcr)} ${U()} de prêts à ${cr.length} personne${cr.length>1?'s':''}${cr.filter(c=>c.retard).length?` (dont ${cr.filter(c=>c.retard).map(c=>c.nom).join(', ')} en retard)`:''}${dt>0?` et ${fmt(dt)} ${U()} avancés sur des comptes de tiers`:''}. Recouvrés, ils ajouteraient ${fmt1(PT.cre/Math.max(1,PT.liq)*100)} % à vos comptes.`);
+  {const dd=dettes().filter(x=>x.reste>0);if(dd.length)pe.push(`Vous devez ${fmt(PT.det)} ${U()} : ${dd.length} dette${dd.length>1?'s':''} (${dd.map(x=>x.nom).join(', ')}), déjà retirée${dd.length>1?'s':''} du patrimoine net.`)}
   if(comp.length){const nm=moyenne(comp.map(x=>x.f.net));pe.push(`Au solde mensuel moyen de la période (${sgn(nm)} ${U()} sur ${comp.length} mois complet${comp.length>1?'s':''}), vos comptes ${nm>=0?'gagneraient':'perdraient'} environ ${fmt(Math.abs(nm)*12)} ${U()} sur douze mois. C'est une estimation fragile tant que l'historique est court.`)}
   const nbm=Math.round(nbJ(debutSuivi(),today)/30.44);if(nbm<6)pe.push(`Le suivi quotidien couvre environ ${Math.max(1,nbm)} mois : les tendances deviendront fiables avec 6 à 12 mois de données.`);
   return {al:al.sort((a,b)=>b.n-a.n),co,pe};

@@ -4,6 +4,34 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.27 — 2026-12-02
+
+- Prêts et ventes à crédit : toucher une ligne en cours ouvre, juste dessous, « Remboursement » (« Encaisser » pour une
+  vente) avec le montant (le reste dû, modifiable), la date du jour et le compte du dernier prêt ; l'opération est notée
+  au nom exact de la personne, sans le retaper. « Voir les opérations » mène au journal. La liste montre les prêts en
+  cours du plus récent au plus ancien, 5 lignes visibles puis défilement ; les prêts soldés passent dans « Historique des
+  prêts remboursés », replié, sous la liste.
+- Dettes : ce que vous devez à une personne ou à une entité. Dans Saisir, nature « Dette (je dois) » (reconnue avec
+  « dette » ou « emprunt ») : à qui, échéance, poste. Achat à crédit : une ligne inscrite, aucun compte ne bouge ; le
+  paiement, depuis Patrimoine › Dettes (« Payer » sur la ligne), est une dépense du poste à sa date. Emprunt (« Argent
+  reçu ») : l'argent entre sur le compte sans être un revenu, et son remboursement en sort sans être une dépense. Le
+  reste dû compte en moins dans le patrimoine net (carte « Vous devez ») ; même liste que les prêts (5 lignes,
+  historique des dettes payées) ; alerte « Dette en retard » dans Statistiques.
+- Prêts et dettes au téléphone : la colonne du nom ne dépasse pas le tiers de l'écran, la date passe sous le nom.
+  « Remboursement » / « Payer » ouvre d'abord un récapitulatif à confirmer (montant, date, compte, reste dû avant et
+  après).
+- Journal : un prêt, une dette ou une vente encore dus portent un bouton « Rembourser » / « Payer » / « Encaisser » sur
+  leur ligne (et sur celles de leurs versements) ; il ouvre le formulaire dans une fenêtre. Formulaire revu (Patrimoine et
+  journal) : barre d'avancement (versé sur total, reste, échéance), boutons « Tout le reste » et « Moitié », « Reste
+  après » mis à jour en tapant (avertit d'un trop-perçu), versements déjà notés, date refusée si elle précède le prêt,
+  la dette ou la vente.
+- Versements partiels vérifiés : un remboursement s'impute désormais aux prêts les plus anciens d'une personne. Avant,
+  l'échéance d'un prêt ancien déjà remboursé restait celle de la personne et pouvait signaler à tort un nouveau prêt
+  « en retard » ; « depuis le » et l'échéance sont maintenant ceux des prêts encore dus.
+- Message d'annulation : en haut de l'écran, plus visible (fond bleu, contour or), il disparaît après 5 secondes (barre
+  de temps ; le temps s'arrête tant que le doigt ou la souris est dessus). Il suit désormais toute saisie (Une opération,
+  Coller une liste), toute modification d'une opération et toute suppression.
+
 ## 1.4.26 — 2026-12-01
 
 - Corbeille : une opération supprimée n'est plus effacée, elle va dans la corbeille (Sauvegarde et retour), d'où

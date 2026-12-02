@@ -19,10 +19,20 @@
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 dialog.confirm{border:1px solid var(--line);border-radius:14px;padding:18px 20px;width:min(440px,calc(100vw - 32px));background:var(--surface);color:var(--ink);box-shadow:0 12px 40px rgba(0,0,0,.25)}
-.toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;gap:10px;max-width:calc(100vw - 32px);
-  padding:10px 12px 10px 16px;border-radius:12px;background:var(--ink);color:var(--surface);box-shadow:0 8px 28px rgba(0,0,0,.3)}
-.toast .btn{background:transparent;color:inherit;border-color:currentColor;padding:6px 12px}
-.toast .mini{background:transparent;color:inherit;border:0}
+/* message d'annulation (02/12) : EN HAUT, sous l'en-tête figé, mis en valeur (fond bleu de la barre, contour or du logo),
+   barre de temps de 5 s qui se vide (arrêtée tant que le doigt, la souris ou le focus est dessus) */
+.toast{position:fixed;left:50%;top:calc(var(--hh,58px) + 10.5px);transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10.5px;
+  width:max-content;max-width:min(546px,calc(100vw - 21px));padding:12.6px 10.5px 14.7px 16.8px;border-radius:14.7px;background:#1f4e79;color:#fff;
+  border:2px solid #f2b93f;box-shadow:0 10.5px 33.6px rgba(0,0,0,.35);font-weight:600;overflow:hidden}
+.toast #toastTxt{flex:1 1 auto;min-width:0}
+.toast .btn{background:#f2b93f;color:#1a1a1a;border:0;padding:8.4px 16.8px;font-weight:700;flex:none}
+.toast .mini{background:transparent;color:inherit;border:0;flex:none;font-size:1.1em}
+.toast::after{content:"";position:absolute;left:0;bottom:0;height:4.2px;width:100%;background:#f2b93f;transform-origin:left}
+.toast.court::after{animation:toastTemps var(--duree,5s) linear forwards}
+.toast.pause::after{animation-play-state:paused}
+@keyframes toastTemps{from{transform:scaleX(1)}to{transform:scaleX(0)}}
+@media (prefers-reduced-motion:no-preference){.toast:not([hidden]){animation:toastArrive .2s ease-out}}
+@keyframes toastArrive{from{opacity:0;transform:translate(-50%,-10.5px)}to{opacity:1;transform:translate(-50%,0)}}
 .histrow.ligne{flex-wrap:nowrap;align-items:flex-start}.histrow.ligne>span:first-child{flex:1 1 auto;min-width:0}.histrow.ligne>span:first-child>b{display:block}.histrow.ligne>button{flex:none}
 .retchoix{display:flex;flex-direction:column;gap:8px;margin:6px 0 10px}.retchoix .check{align-items:flex-start}
 /* Sauvegarde et retour (2026-12-01) : chaque fonction est une carte qui se déplie (icône, titre, résumé, chevron) */
@@ -504,7 +514,7 @@ tr.solde td{color:var(--muted)}
 .bNType{display:flex;gap:6.3px;flex:1 1 100%}.bNType[hidden]{display:none}.bNType input{flex:1;min-width:0}.cbrow.bien .bPaie{grid-row:3;grid-column:3/5}
 .cbrow.bien .bPoste{grid-row:2;grid-column:1/3}.cbrow.bien .bMots{grid-row:2;grid-column:3/5}.cbrow.bien [data-x]{grid-row:1;grid-column:5}
 .cbhead{display:grid;gap:6.3px;font-size:.68rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
-#pretsList td:first-child{text-transform:none}
+#pretsList td:first-child,#dettesList td:first-child{text-transform:none}
 .cbrow input,.cbrow select{padding:7.35px 8.4px;font-size:.85rem}
 /* rapidité : le navigateur ne met en page une section qu'à l'approche de l'écran (≈ −60 % au changement de vue, mesuré) ;
    « auto » retient la hauteur réelle une fois la section vue, pour un défilement stable */
@@ -561,7 +571,6 @@ header #aDon[aria-pressed="true"]{background:var(--accent);color:#fff;border-col
   body:has(.clavier:not([hidden])) nav.apptabs{display:none}
   body{padding-bottom:calc(62px + env(safe-area-inset-bottom))}
   html{scroll-padding-top:calc(var(--hh,58px) + 8px);scroll-padding-bottom:70px}
-  .toast{bottom:calc(70px + env(safe-area-inset-bottom))}
 }
 /* la ligne du haut (logo, synchronisation, devise, jour / nuit, ≡) est FIGÉE en haut, toujours visible (demande de
    l'utilisateur, 2026-11-25 : la version qui s'effaçait en descendant ne revenait pas assez vite en remontant) ; sur
@@ -658,5 +667,38 @@ main.wrap>header{position:sticky;top:0;z-index:41;background:var(--bg);margin:-8
   body:has(.clavier:not([hidden])) nav.apptabs{display:none}
   body{padding-bottom:78px}
   html{scroll-padding-top:calc(var(--hh,74px) + 8px);scroll-padding-bottom:84px}
-  .toast{bottom:84px}
 }
+/* Prêts et ventes à crédit (2026-12-02) : 5 lignes visibles (hauteur posée par cinqLignes), formulaire de remboursement sous la ligne */
+.pretstbl{max-height:calc(6 * 2.9em)}
+.pretstbl tr.pretrem td{position:static;background:var(--surface);white-space:normal}
+.pretform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;padding:4px 0}
+.pretform .field{flex:1 1 140px;min-width:0;margin:0}
+.pretform .pretact{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}
+.pretform .pretmsg{flex:1 1 100%;margin:0}
+.pretform .pretmsg:empty{display:none}
+.pretshist{margin-top:10px}.pretshist>summary{cursor:pointer;color:var(--muted);padding:4px 0}
+.pretshist .tbl{margin-top:6px}
+.tbl.fige.pretstbl tr.sel td{background:var(--accent-soft)}
+.pretstbl tr.pretrem td{padding-top:0}
+.pretstbl{container-type:inline-size}
+.pretform{position:sticky;left:10px;box-sizing:border-box;width:calc(100cqw - 22px)}
+/* tableau des prêts et des dettes (02/12) : la colonne du nom ne dépasse pas le tiers de l'écran ; la date (et l'objet d'une
+   dette) passent sous le nom */
+.pretstbl td.pqui{white-space:normal;text-align:left;min-width:6.3em;max-width:33vw;width:33%;overflow-wrap:anywhere;line-height:1.25}
+.pretstbl td.pqui .pnom{display:block;font-family:var(--f-body)}
+.pretstbl td.pqui .pdet{display:block;font-size:.76rem;font-family:var(--f-body)}
+.pretstbl td.pqui .pdate{white-space:nowrap;font-family:var(--f-num)}
+.pretstbl th:first-child{text-align:left}
+@media (max-width:567px){.pretstbl th,.pretstbl td{padding:6.3px 6.3px}.pretstbl table{font-size:.8rem}}
+/* formulaire de remboursement / paiement (02/12) : avancement, montants rapides, versements déjà notés ; bouton du journal */
+.pavance{flex:1 1 100%;display:flex;flex-direction:column;gap:4.2px}
+.pbar{height:8.4px;border-radius:99px;background:var(--line);overflow:hidden}.pbar span{display:block;height:100%;background:var(--ok);border-radius:99px}
+.prapide{display:flex;flex-wrap:wrap;gap:6.3px;margin-top:6.3px}
+.chip{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:99px;padding:4.2px 10.5px;font:inherit;font-size:.8rem;cursor:pointer}
+.chip:hover{background:var(--accent-soft)}
+.pops{flex:1 1 100%}.pops summary{cursor:pointer;color:var(--muted);font-size:.84rem}
+.pops ul{margin:4.2px 0 0;padding:0;list-style:none;font-size:.84rem}.pops li{display:flex;gap:8.4px;padding:2px 0;border-bottom:1px dashed var(--line)}
+.pops li b{font-family:var(--f-num);margin-left:auto}
+#dlgCredit .pretform{width:auto;position:static}
+.item .jcredit{grid-column:1;grid-row:2;justify-self:start;padding:3.15px 10.5px;font-size:.8rem;margin-top:-4.2px}
+.pretform .field:has(#prM){flex:1 1 100%}

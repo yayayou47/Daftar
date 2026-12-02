@@ -178,6 +178,9 @@ type de revenu, événement, engin) puis un résumé à confirmer.
     4000 abonnement carte            dépense payée avec le compte « carte »
     prêt 100000 Ali                  prêt accordé : ouvre sa créance
     remb 75000 Ali                   remboursement reçu : réduit sa créance
+    dette 150000 boutique Halima     dette (je dois) : achat à crédit, rien ne
+                                     bouge tant qu'il n'est pas payé
+    emprunt 200000 Adam              dette : argent reçu sur un compte
     50000 ciment maison              investissement dans le bien « maison »
     25000 carburant 35,7L 110882km   dépense du véhicule : 35,7 litres, compteur
     17000 vidange huile 110818km     entretien ; met à jour le repère de vidange
@@ -330,6 +333,23 @@ et le « non saisi » (écarts de vos soldes notés).
     travaux. Ce n'est pas une dépense courante : acheter un terrain
     transforme de l'argent en bien, votre patrimoine ne baisse pas.
   - Prêts : prêté, remboursé, reste dû, échéance (en rouge si dépassée).
+    Les prêts en cours, du plus récent au plus ancien (5 lignes, le reste
+    défile). Touchez une ligne : « Remboursement » s'ouvre dessous, avec le
+    reste dû, la date du jour et le compte ; il est noté au nom de la
+    personne, après un récapitulatif à confirmer (reste dû avant et après).
+    Les prêts soldés vont dans « Historique des prêts remboursés ».
+    Dans le journal, la ligne d'un prêt (ou d'une dette) encore dû porte
+    aussi « Rembourser » (« Payer ») : même formulaire, avec l'avancement,
+    « Tout le reste » / « Moitié » et le reste après le versement. Un
+    remboursement partiel s'impute aux prêts les plus anciens.
+  - Dettes (ce que vous devez) : même liste. Une dette se note dans Saisir,
+    nature « Dette (je dois) » : à qui (personne ou entité), échéance,
+    poste. Achat à crédit (case « Argent reçu » décochée) : rien ne bouge
+    tant que ce n'est pas payé ; touchez la ligne, « Payer » note une
+    DÉPENSE du poste à la date du paiement. Emprunt (case cochée) :
+    l'argent entre sur le compte ; son remboursement sort du compte sans
+    être une dépense. Le reste dû compte en moins dans le patrimoine net
+    (« Vous devez ») ; une échéance dépassée est signalée dans Statistiques.
   - Montants masqués : dans cette vue seulement, les montants s'affichent
     « ••••• » à chaque ouverture et quand l'application passe en
     arrière-plan. « 👁 Afficher » dans la carte du patrimoine net les montre.
@@ -439,9 +459,11 @@ comptes supprimés. Raccourcir le délai annonce d'abord ce qui serait
 effacé tout de suite. Sur le téléphone relié à l'ordinateur, la corbeille
 est celle de l'ordinateur : il faut la liaison pour la voir.
 
-Supprimer une opération, retirer un compte, un bien, un événement, un type
-de revenu, une opération programmée ou une devise, ou enregistrer un
-réglage, affiche « Annuler » pendant 10 secondes en bas de l'écran.
+Ajouter, modifier ou supprimer une opération (aussi un lot collé, un
+remboursement, un paiement), retirer un compte, un bien, un événement, un
+type de revenu, une opération programmée ou une devise, ou enregistrer un
+réglage, affiche « Annuler » en haut de l'écran pendant 5 secondes (le
+temps s'arrête tant que le doigt ou la souris est dessus).
 Données et réglages › Sauvegarde et retour › Retour en arrière montre le
 dernier changement de réglages. « Rétablir… » propose chaque type de
 réglage (postes, budgets, comptes, biens, foyers, événements…) avec la date

@@ -178,8 +178,12 @@
   </section>
 
   <section class="panel" aria-label="Prêts accordés" id="pretsPanel" hidden>
-    <div class="phead"><h2>Prêts et ventes à crédit</h2><span class="hint">Touchez une ligne pour voir ses opérations</span></div>
+    <div class="phead"><h2>Prêts et ventes à crédit</h2><span class="hint">Touchez une ligne pour noter un remboursement</span></div>
     <div id="pretsList"></div>
+  </section>
+  <section class="panel" aria-label="Dettes" id="dettesPanel" hidden>
+    <div class="phead"><h2>Dettes</h2><span class="hint">Ce que vous devez · touchez une ligne pour payer</span></div>
+    <div id="dettesList"></div>
   </section>
 
   <section class="panel" aria-labelledby="hubTitre" id="biensHub" hidden>
@@ -313,14 +317,15 @@
       <div class="field full"><label class="label" for="fLib">Libellé</label><input type="text" id="fLib" placeholder="vivres, salaire, carburant, vidange huile, prêt Ali, ciment maison…" required autocomplete="off" aria-describedby="fLibHint"><span class="hint" id="fLibHint" aria-live="polite"></span></div>
       <div class="field"><label class="label" for="fNat">Nature</label><select id="fNat"></select></div>
       <div class="field"><label class="label" for="fCpt" id="fCptLab">Payé avec</label><select id="fCpt"></select></div>
-      <div class="field" id="wCat"><label class="label" for="fCat">Poste</label><select id="fCat"></select></div>
+      <div class="field" id="wCat"><label class="label" for="fCat" id="fCatLab">Poste</label><select id="fCat"></select></div>
       <div class="field" id="wPour" hidden><span class="label" id="fPourLab">Pour</span><div class="pour" id="fPour" role="group" aria-labelledby="fPourLab"></div><span class="hint" id="fPourHint">Plusieurs membres cochés : la dépense est partagée à parts égales.</span></div>
       <div class="field" id="wRev" hidden><label class="label" for="fCatR">Type de revenu</label><select id="fCatR"></select></div>
       <div class="field" id="wPonct" hidden><label class="label" for="fPonct">Dont ponctuel <span class="uS"></span></label><div class="ponct"><input type="text" inputmode="decimal" id="fPonct" autocomplete="off" aria-describedby="fPonctHint"><select id="fCatP" aria-label="Type de la part ponctuelle"></select></div><span class="hint" id="fPonctHint">Facultatif : part exceptionnelle reçue dans le même virement (rappel, bonus) : comptée à part des revenus courants. Le solde garde le montant entier.</span></div>
       <div class="field" id="wMoisR" hidden><label class="label" for="fMoisR">Revenu du mois de</label><select id="fMoisR" aria-describedby="fMoisRHint"></select><span class="hint" id="fMoisRHint">Une prime de novembre versée en décembre : choisissez novembre. Elle comptera dans les entrées et le taux d'épargne de novembre ; le journal et le solde du compte gardent la date du versement.</span></div>
       <div class="field" id="wEvt" hidden><label class="label" for="fEvt">Événement (facultatif)</label><select id="fEvt" aria-describedby="fEvtHint"></select><span class="hint" id="fEvtHint">Rattachée à un événement, l'opération compte comme exceptionnelle.</span></div>
       <div class="field" id="wVers" hidden><label class="label" for="fVers">Vers le compte</label><select id="fVers"></select></div>
-      <div class="field" id="wPers" hidden><label class="label" for="fPers">Personne</label><input type="text" id="fPers" list="dlPers" autocomplete="off"><datalist id="dlPers"></datalist></div>
+      <div class="field" id="wPers" hidden><label class="label" for="fPers" id="fPersLab">Personne</label><input type="text" id="fPers" list="dlPers" autocomplete="off"><datalist id="dlPers"></datalist></div>
+      <div class="field full" id="wRecu" hidden><label class="check"><input type="checkbox" id="fRecu"> <span>Argent reçu (emprunt) <span class="hint">(coché : la somme est entrée sur un compte et se rembourse sans être une dépense ; décoché : achat à crédit, rien ne bouge tant que vous n'avez pas payé, et le paiement sera une dépense)</span></span></label></div>
       <div class="field" id="wEch" hidden><label class="label" for="fEch">Échéance (facultatif)</label><input type="date" id="fEch"></div>
       <div class="field" id="wBien" hidden><label class="label" for="fBien">Bien</label><select id="fBien"></select><span class="hint" id="fBienHint" aria-live="polite"></span></div>
       <div class="field full" id="wAchat" hidden><label class="check"><input type="checkbox" id="fAchat"> <span>Achat du bien lui-même <span class="hint">(son prix d'achat : compté une seule fois dans le coût de revient)</span></span></label></div>
@@ -549,6 +554,10 @@ SOFTWARE.</pre></details>
   <div id="retChoix" class="retchoix" role="group" aria-labelledby="retTitre"></div>
   <p class="hint" id="retErr" role="alert"></p>
   <div class="row"><button class="btn" id="retOk" type="button" disabled>Rétablir</button><button class="btn ghost" id="retNon" type="button">Fermer</button></div>
+</dialog>
+<dialog id="dlgCredit" class="confirm" aria-labelledby="dlgCreditTitre">
+  <h2 id="dlgCreditTitre" style="font-size:1.15rem;margin:0 0 10px"></h2>
+  <div id="dlgCreditCorps"></div>
 </dialog>
 <dialog id="dlgOp" class="confirm" aria-labelledby="dlgTitre">
   <h3 id="dlgTitre">Vérifier avant d'enregistrer</h3>

@@ -39,7 +39,9 @@
   ];
   const TYPES_EVENEMENT = ['mariage', 'bapteme', 'circoncision', 'funerailles', 'fete', 'voyage-tourisme', 'voyage-mission',
                            'voyage-vacances', 'sante', 'projet', 'autre'];
-  const NATURES = ['depense', 'revenu', 'virement', 'pret', 'remboursement', 'investissement', 'cession'];   // cession : vente d'un bien (01/12)
+  // cession : vente d'un bien (01/12) ; dette / paiement : ce que vous devez et le remboursement d'un emprunt (02/12)
+  const NATURES = ['depense', 'revenu', 'virement', 'pret', 'remboursement', 'investissement', 'cession', 'dette', 'paiement'];
+  const RE_ID_DETTE = /^[A-Za-z0-9_-]{1,40}$/;
   const RE_DOC_ID = /^[0-9a-f]{16}$/, RE_GPS = /^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/;
   const TYPES_COMPTE = ['especes', 'courant', 'epargne', 'carte', 'mobile', 'tiers'];   // tiers : compte géré pour quelqu'un d'autre
   const TYPES_BIEN = ['actif', 'passif'];
@@ -193,11 +195,23 @@
       out.personne = personne;
       const ech = String(doc.echeance || '');
       if (nature === 'pret' && ech) { if (!RE_DATE.test(ech)) erreur('Échéance invalide (format attendu AAAA-MM-JJ).'); out.echeance = ech; }
+    } else if (nature === 'dette') {   // même règle que serveur.py
+      const personne = texte(doc.personne, 60);
+      if (!personne) erreur('Indiquez à qui vous devez (personne ou entité).');
+      out.personne = personne;
+      const ech = String(doc.echeance || '');
+      if (ech) { if (!RE_DATE.test(ech)) erreur('Échéance invalide (format attendu AAAA-MM-JJ).'); out.echeance = ech; }
+      if (doc.recu === true) out.recu = true;
+      else if (idsPostes(d).has(doc.categorie)) out.categorie = doc.categorie;
     } else if (nature === 'investissement' || nature === 'cession') {
       if (!ids(d, 'biens').has(doc.bien)) erreur(nature === 'investissement' ? "Choisissez le bien concerné par l'investissement." : 'Choisissez le bien vendu.');
       out.bien = doc.bien;
       if (doc.achat === true && nature === 'investissement') out.achat = true;   // achat du bien lui-même (même règle que serveur.py)
     }
+    if ((nature === 'depense' || nature === 'paiement') && ![undefined, null, ''].includes(doc.dette)) {
+      if (!RE_ID_DETTE.test(String(doc.dette))) erreur('Dette inconnue : ' + doc.dette);
+      out.dette = String(doc.dette);
+    } else if (nature === 'paiement') erreur('Choisissez la dette remboursée.');
     if (nature === 'revenu') {
       out.cat_revenu = idsRevenus(d).has(doc.cat_revenu) ? doc.cat_revenu : 'autre';
       if (![undefined, null, '', 0].includes(doc.ponctuel)) {

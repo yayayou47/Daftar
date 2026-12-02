@@ -104,7 +104,12 @@ def ids_postes(d):
 #   pret            sort de « compte », ouvre une créance sur « personne »
 #   remboursement   entre sur « compte », réduit la créance de « personne »
 #   investissement  sort de « compte », s'ajoute au coût du « bien » (construction, entretien)
-NATURES = ("depense", "revenu", "virement", "pret", "remboursement", "investissement", "cession")
+#   dette           ce que VOUS devez à « personne » (personne ou entité) : achat à crédit (rien ne bouge, « categorie » = poste
+#                   de la dépense au paiement) ou emprunt (« recu » : l'argent entre sur « compte ») ; échéance facultative
+#   paiement        sort de « compte », rembourse un emprunt (« dette » = id de la dette) : ni dépense ni revenu
+# Le paiement d'un achat à crédit est une DÉPENSE (« depense » avec « dette » = id) : demande de l'utilisateur, 2026-12-02.
+NATURES = ("depense", "revenu", "virement", "pret", "remboursement", "investissement", "cession", "dette", "paiement")
+RE_ID_DETTE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 # « cession » (2026-12-01) : argent reçu de la vente d'un bien (vente comptant, ou encaissement d'une échéance du reste dû) ;
 # entrée sur le compte, ni revenu ni dépense ; le reste dû est une créance sur l'acheteur (vente du bien, dans biens).
 DOCUMENTS = os.path.join(DONNEES, "documents")   # documents scannés des biens (croquis, titre foncier…), un fichier par document
@@ -992,6 +997,20 @@ def nettoyer(doc, d):
             if not RE_DATE.match(ech):
                 raise ValueError("Échéance invalide (format attendu AAAA-MM-JJ).")
             out["echeance"] = ech
+    elif nature == "dette":
+        personne = texte(doc.get("personne"), 60)
+        if not personne:
+            raise ValueError("Indiquez à qui vous devez (personne ou entité).")
+        out["personne"] = personne
+        ech = str(doc.get("echeance") or "")
+        if ech:
+            if not RE_DATE.match(ech):
+                raise ValueError("Échéance invalide (format attendu AAAA-MM-JJ).")
+            out["echeance"] = ech
+        if doc.get("recu") is True:
+            out["recu"] = True          # emprunt : l'argent est entré sur « compte »
+        elif doc.get("categorie") in ids_postes(d):
+            out["categorie"] = doc["categorie"]   # achat à crédit : poste de la dépense au moment du paiement
     elif nature in ("investissement", "cession"):
         if doc.get("bien") not in ids_de(d, "biens"):
             raise ValueError("Choisissez le bien concerné par l'investissement." if nature == "investissement" else "Choisissez le bien vendu.")
@@ -1000,6 +1019,13 @@ def nettoyer(doc, d):
             # achat du bien lui-même (2026-12-01, demande de l'utilisateur) : la sortie d'argent du prix d'achat, notée au
             # journal ; le coût de revient ne le compte qu'une fois (prix d'achat du bien, sinon ces opérations)
             out["achat"] = True
+    if nature in ("depense", "paiement") and doc.get("dette") not in (None, ""):
+        # paiement d'une dette (2026-12-02) : lien vers l'opération « dette » qu'il réduit
+        if not RE_ID_DETTE.match(str(doc["dette"])):
+            raise ValueError("Dette inconnue : %s" % doc["dette"])
+        out["dette"] = str(doc["dette"])
+    elif nature == "paiement":
+        raise ValueError("Choisissez la dette remboursée.")
     if nature == "revenu":
         out["cat_revenu"] = doc.get("cat_revenu") if doc.get("cat_revenu") in ids_revenus(d) else "autre"
         if doc.get("ponctuel") not in (None, "", 0):

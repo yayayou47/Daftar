@@ -57,11 +57,15 @@ $('fPour').addEventListener('change',ev=>{const c=ev.target;if(c.type!=='checkbo
   else if(c.dataset.enfants!==undefined){const E=FOYER[fo].membres.filter(m=>m.role==='enfant').map(m=>m.id);pourSel=c.checked?E:[fo]}
   else{let mb=pourEffectif().filter(x=>MEMBRE[x]);mb=c.checked?mb.concat([c.dataset.m]):mb.filter(x=>x!==c.dataset.m);pourSel=mb.length?mb:[fo]}
   touched.pour=true;renderPour()});
+let detteLien='';   // dépense ou paiement modifié qui paie une dette (02/12) : le lien est gardé
 function majChamps(){
   const n=$('fNat').value;
   $('wPour').hidden=!(n==='depense'&&foyerActif()&&!estTiers($('fCpt').value));renderPour();
-  $('wCat').hidden=n!=='depense';$('wVers').hidden=n!=='virement';$('wPers').hidden=!(n==='pret'||n==='remboursement');
-  $('wEch').hidden=n!=='pret';$('wBien').hidden=!(n==='investissement'||n==='cession');$('wAchat').hidden=n!=='investissement';
+  // dette (02/12) : à qui, échéance, poste au paiement (achat à crédit) ; « Argent reçu » = emprunt, seul cas où un compte bouge
+  const recu=n==='dette'&&$('fRecu').checked;
+  $('wCat').hidden=!(n==='depense'||(n==='dette'&&!recu));$('wVers').hidden=n!=='virement';$('wPers').hidden=!(n==='pret'||n==='remboursement'||n==='dette');
+  $('wEch').hidden=!(n==='pret'||n==='dette');$('wRecu').hidden=n!=='dette';$('fCpt').closest('.field').hidden=n==='dette'&&!recu;
+  $('fPersLab').textContent=n==='dette'?'À qui (personne ou entité)':'Personne';$('fCatLab').textContent=n==='dette'?'Poste de la dépense au paiement':'Poste';$('wBien').hidden=!(n==='investissement'||n==='cession');$('wAchat').hidden=n!=='investissement';
   {// vente d'un bien : encaissement (comptant ou échéance d'un reste dû), avec le reste dû avant et après (01/12)
    const b=BIEN[$('fBien').value],vs=n==='cession'&&b&&b.vente?etatVente(b):null,m=cfa($('fAmt').value);
    $('fBienHint').textContent=n!=='cession'?'':!b?'':!b.vente?"Ce bien n'a pas de vente enregistrée : « Vendre » sur sa carte (Mes biens) fixe le prix et le reste dû.":
@@ -90,7 +94,9 @@ function majChamps(){
   if(ctx&&!sansEngin){const k=kmNow(v),km=num($('fKm').value),vd=vidangeDe(v);$('fKmLab').textContent=`Compteur (${UK(v)})`;$('fKmHint').textContent=k?`Dernier relevé (${v.nom}) : ${nb(k)} ${UK(v)}`:'';
     const vid=$('fCatV').value==='entretien'&&isVidange({libelle:$('fLib').value})&&km>0;$('vidBox').hidden=!vid;
     if(vid){if(!touched.vidnext)$('fVidNext').value=Math.round(km+vd.intervalle);$('fVidU').textContent=UK(v);$('fVidInt').textContent=`(compteur + intervalle de ${nb(vd.intervalle)}, modifiable)`}}
-  $('fCptLab').textContent={revenu:'Reçu sur',remboursement:'Reçu sur',virement:'Depuis le compte'}[n]||'Payé avec';
+  $('fCptLab').textContent={revenu:'Reçu sur',remboursement:'Reçu sur',virement:'Depuis le compte',dette:'Reçu sur'}[n]||'Payé avec';
+  // « Emprunt remboursé » : seulement en modifiant un paiement existant (il se note depuis Patrimoine › Dettes)
+  const op=$('fNat').querySelector('option[value="paiement"]');if(op)op.hidden=op.disabled=n!=='paiement';
 }
 function deviner(){
   const lib=$('fLib').value;if(!lib.trim()){$('fLibHint').textContent='';return}const g=guessOp(lib);
@@ -98,8 +104,9 @@ function deviner(){
   if(!touched.cpt)$('fCpt').value=g.compte;
   if(!touched.vers&&g.vers)$('fVers').value=g.vers;
   if(!touched.pers&&g.personne)$('fPers').value=g.personne;
+  if(!touched.recu&&g.nature==='dette')$('fRecu').checked=!!g.recu;
   if(!touched.bien&&g.bien)$('fBien').value=g.bien;
-  if(!touched.cat)$('fCat').value=g.nature==='depense'?g.categorie:guessCat(lib);
+  if(!touched.cat)$('fCat').value=g.nature==='depense'||g.nature==='dette'?g.categorie||guessCat(lib):guessCat(lib);
   if(!touched.catv&&g.cat_vehicule)$('fCatV').value=g.cat_vehicule;
   if(!touched.catm&&g.cat_maison)$('fCatM').value=g.cat_maison;
   if(!touched.rev&&g.cat_revenu)$('fCatR').value=g.cat_revenu;
@@ -111,11 +118,12 @@ function deviner(){
   if(!touched.nat)bits.push(NAT[n].l.toLowerCase());
   if(n==='depense'&&!touched.cat)bits.push('poste '+((CAT[$('fCat').value]||{}).label||''));
   if(n==='virement'&&!touched.vers)bits.push(`${nomCpt($('fCpt').value)} → ${nomCpt($('fVers').value)}`);
-  else if(!touched.cpt)bits.push(($('fCptLab').textContent||'').toLowerCase()+' '+nomCpt($('fCpt').value));
+  else if(!touched.cpt&&!(n==='dette'&&!$('fRecu').checked))bits.push(($('fCptLab').textContent||'').toLowerCase()+' '+nomCpt($('fCpt').value));
   if(n==='investissement'&&!touched.bien&&BIEN[$('fBien').value])bits.push('bien '+BIEN[$('fBien').value].nom);
   if(n==='revenu'&&!touched.rev&&REV[$('fCatR').value]){const r=REV[$('fCatR').value];bits.push(`${r.label} (${r.courant?'courant':'ponctuel'})`)}
   if(!$('wEvt').hidden&&!touched.evt&&EVT[$('fEvt').value])bits.push('★ '+EVT[$('fEvt').value].nom+' (exceptionnel)');
-  if((n==='pret'||n==='remboursement')&&!touched.pers&&$('fPers').value)bits.push($('fPers').value);
+  if((n==='pret'||n==='remboursement'||n==='dette')&&!touched.pers&&$('fPers').value)bits.push($('fPers').value);
+  if(n==='dette'&&!touched.recu)bits.push($('fRecu').checked?'emprunt (argent reçu)':'achat à crédit');
   if(!$('wPour').hidden&&!touched.pour&&pourAuto)bits.push('pour '+pourAuto.map(nomPour).join(', '));
   $('fLibHint').textContent=bits.length?'Reconnu : '+bits.join(' · ')+' (modifiable ci-dessous)':'';
 }
@@ -143,7 +151,7 @@ const amtNeg=()=>/^\s*[-−]/.test($('fAmt').value),amtVal=()=>cfa($('fAmt').val
 function amtHint(){const v=amtVal();$('fAmtHint').textContent=v>0?`= ${fmtC(v)} FCFA${amtNeg()?' · sortie':''}`:($('fAmt').value.trim()?'Montant non reconnu':AMT_HINT())}
 $('fAmt').addEventListener('input',()=>{amtHint();if($('fNat').value==='cession')majChamps();if(amtNeg()&&!touched.nat&&['revenu','remboursement'].includes($('fNat').value)){$('fNat').value='depense';majChamps()}});
 ['input','change','compositionend'].forEach(t=>$('fLib').addEventListener(t,deviner));   // claviers de téléphone : la saisie prédictive n'émet pas toujours « input »
-[['fNat','nat'],['fCpt','cpt'],['fCat','cat'],['fVers','vers'],['fBien','bien'],['fPers','pers'],['fCatV','catv'],['fCatM','catm'],['fCatR','rev'],['fEvt','evt'],['fVeh','veh']].forEach(([i,k])=>$(i).addEventListener(i==='fPers'?'input':'change',()=>{touched[k]=true;majChamps()}));
+[['fNat','nat'],['fCpt','cpt'],['fCat','cat'],['fVers','vers'],['fBien','bien'],['fPers','pers'],['fRecu','recu'],['fCatV','catv'],['fCatM','catm'],['fCatR','rev'],['fEvt','evt'],['fVeh','veh']].forEach(([i,k])=>$(i).addEventListener(i==='fPers'?'input':'change',()=>{touched[k]=true;majChamps()}));
 $('fKm').addEventListener('input',majChamps);
 $('fVidNext').addEventListener('input',()=>{touched.vidnext=true});
 const tabs=[['tOne','oneForm'],['tPaste','pasteBox'],['tRel','relBox'],['tPostes','posteBox'],['tCB','cbBox'],['tEvt','evtBox'],['tRev','revBox'],['tFoy','foyBox'],['tProg','progBox'],['tSai','saisieBox'],['tPar','paritesBox'],['tSav','savBox']];
@@ -216,16 +224,23 @@ majClavier();
 function majAbrege(){$('abregeK').checked=ABREGE;$('abregeKInfo').textContent=ABREGE?'Activé : les grands montants des cartes sont abrégés (K = milliers, M = millions) ; le montant exact apparaît en survolant le chiffre. Le journal et les tableaux restent en entier.':'Désactivé : les cartes affichent les montants en entier.'}
 $('abregeK').addEventListener('change',()=>{ABREGE=$('abregeK').checked;lsSet('daftar-abrege',ABREGE?'1':'0');majAbrege();render();status(ABREGE?'Montants abrégés dans les cartes.':'Montants en entier dans les cartes.')});
 majAbrege();
-function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fAchat').checked=false;$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
+function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fAchat').checked=false;$('fRecu').checked=false;detteLien='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
 /* fenêtre de confirmation : résumé lisible de l'opération avant l'enregistrement (Échap ou « Modifier » = annuler) */
 /* ================= annuler : message en bas de l'écran, 10 secondes ================= */
 let toastT=null,HIST=null;
+/* demande du 02/12 : en haut de l'écran, mis en valeur, 5 secondes (barre qui se vide) ; le temps s'arrête tant que le doigt
+   ou la souris est dessus, ou que le bouton a le focus ; pour toute saisie, modification et suppression */
+const DUREE_TOAST=5000;
 function annulable(msg,annuler){
-  clearTimeout(toastT);$('toastTxt').textContent=msg;$('toastBtn').hidden=!annuler;$('toast').hidden=false;
-  $('toastBtn').onclick=async()=>{$('toast').hidden=true;try{await annuler();status('Annulé.')}catch(e){status(e.message||"L'annulation a échoué.",true)}};
-  toastT=setTimeout(()=>{$('toast').hidden=true},10000);
+  clearTimeout(toastT);const T=$('toast');$('toastTxt').textContent=msg;$('toastBtn').hidden=!annuler;T.hidden=false;
+  T.classList.remove('court');void T.offsetWidth;T.classList.add('court');T.style.setProperty('--duree',DUREE_TOAST+'ms');
+  $('toastBtn').onclick=async()=>{fermerToast();try{await annuler();status('Annulé.')}catch(e){status(e.message||"L'annulation a échoué.",true)}};
+  toastT=setTimeout(fermerToast,DUREE_TOAST);
 }
-$('toastX').onclick=()=>{$('toast').hidden=true};
+function fermerToast(){clearTimeout(toastT);$('toast').hidden=true;$('toast').classList.remove('court','pause')}
+['pointerenter','focusin'].forEach(t=>$('toast').addEventListener(t,()=>{if($('toast').hidden)return;clearTimeout(toastT);$('toast').classList.add('pause')}));
+['pointerleave','focusout'].forEach(t=>$('toast').addEventListener(t,()=>{if($('toast').hidden)return;$('toast').classList.remove('pause');clearTimeout(toastT);toastT=setTimeout(fermerToast,2500)}));
+$('toastX').onclick=fermerToast;
 /* une ligne d'une liste de réglages retirée (pas encore enregistrée) peut revenir à sa place */
 function retirerLigne(row,quoi,salir,fem){const parent=row.parentNode,next=row.nextSibling;row.remove();salir();
   annulable(`${quoi} retiré${fem?'e':''} (pas encore enregistré${fem?'e':''})`,()=>{parent.insertBefore(row,next);salir()})}
@@ -271,14 +286,16 @@ function confirmerOp(doc,opt={}){
   const lignes=[['Date',new Date(doc.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})],
     ['Montant',`${fmtC(doc.montant)} FCFA`,'montant'],['Libellé',doc.libelle],['Nature',NAT[doc.nature].l]];
   if(doc.nature==='virement')lignes.push(['Virement',`${nomCpt(doc.compte)} → ${nomCpt(doc.vers)}`]);
+  else if(doc.nature==='dette')lignes.push(doc.recu?['Emprunt',`reçu sur ${nomCpt(doc.compte)} ; remboursé plus tard sans compter comme une dépense`]:['Achat à crédit',"rien n'est payé maintenant : la dette est inscrite et compte en moins dans le patrimoine ; payée plus tard depuis Patrimoine › Dettes, elle deviendra une dépense"+(CAT[doc.categorie]?` (${CAT[doc.categorie].label})`:'')]);
   else lignes.push([{revenu:'Reçu sur',remboursement:'Reçu sur'}[doc.nature]||'Payé avec',nomCpt(doc.compte)]);
   if(doc.nature==='depense')lignes.push(['Poste',(CAT[doc.categorie]||{}).label||doc.categorie]);
+  if(doc.dette){const x=all.find(y=>y.id===doc.dette);if(x)lignes.push(['Paie la dette',`${x.personne} · ${x.libelle}`])}
   if(doc.cat_revenu){const r=REV[doc.cat_revenu]||{label:doc.cat_revenu};lignes.push(['Type de revenu',`${r.label} (${r.courant?'courant':'ponctuel'})`])}
   if(doc.ponctuel){const p=REV[doc.cat_ponctuel]||{label:'Autre revenu'};lignes.push(['Dont ponctuel',`${fmtC(doc.ponctuel)} FCFA ${p.label.toLowerCase()} · courant : ${fmtC(doc.montant-doc.ponctuel)} FCFA`])}
   if(doc.nature==='depense'&&FOYERS.length&&!estTiers(doc.compte)){const p=pourDe(doc);if(p.length)lignes.push(['Pour',libellePour(p)+(p.length>1?` : ${fmtC(Math.round(doc.montant/p.length))} FCFA chacun`:'')])}
   if(estTiers(doc.compte))lignes.push(['Compte d\'un tiers','gardé à part : ne compte pas dans vos dépenses ni vos revenus']);
   if(doc.evenement)lignes.push(['Événement',`★ ${(EVT[doc.evenement]||{}).nom||doc.evenement} : opération exceptionnelle`]);
-  if(doc.personne)lignes.push(['Personne',doc.personne]);
+  if(doc.personne)lignes.push([doc.nature==='dette'?'À qui':'Personne',doc.personne]);
   if(doc.echeance)lignes.push(['Échéance',dmy(doc.echeance)]);
   if(doc.bien)lignes.push(['Bien',(BIEN[doc.bien]||{}).nom||doc.bien]);
   if(doc.cat_maison)lignes.push(['Travaux',(CATS_M.find(c=>c.id===doc.cat_maison)||{}).l||doc.cat_maison]);
@@ -309,14 +326,14 @@ function startEdit(id){
   const e=all.find(x=>x.id===id);if(!e)return;
   navEtape(()=>{editId=id;saisieSeule=false;if(view!=='donnees'){retourVue=view;retourY=window.scrollY;view='donnees'}showTab('tOne')});
   $('fDate').value=e.date;$('fAmt').value=versSaisie(e.montant);$('fLib').value=e.libelle;$('fNat').value=e.nature;$('fCpt').value=e.compte;
-  $('fCat').value=e.categorie||'autre';$('fVers').value=e.vers;$('fPers').value=e.personne;$('fEch').value=e.echeance;$('fBien').value=e.bien;$('fAchat').checked=!!e.achat;$('fRem').value=e.remarque;
+  $('fCat').value=e.categorie||'autre';$('fVers').value=e.vers;$('fPers').value=e.personne;$('fEch').value=e.echeance;$('fBien').value=e.bien;$('fAchat').checked=!!e.achat;$('fRecu').checked=!!e.recu;detteLien=e.dette||'';$('fRem').value=e.remarque;
   $('fCatM').value=e.cat_maison||guessCatM(e.libelle);$('fCatV').value=e.cat_vehicule||guessCatV(e.libelle);$('fKm').value=e.km||'';$('fQty').value=e.quantite?String(e.quantite).replace('.',','):'';$('fUnit').value=e.unite==='u'?'u':'L';$('fVid').checked=false;
   $('fCatR').value=e.nature==='revenu'?catRev(e):'autre';$('fEvt').value=e.evenement||'';
   pourSel=e.pour&&e.pour.length?e.pour.slice():null;pourAuto=null;
   $('fMoisR').innerHTML=e.mois?`<option value="${e.mois}"></option>`:'';$('fMoisR').value=e.nature==='revenu'&&e.mois?e.mois:'';   // gardé par majChamps
   $('fPonct').value=e.nature==='revenu'&&e.ponctuel?versSaisie(e.ponctuel):'';if(e.cat_ponctuel&&REV[e.cat_ponctuel])$('fCatP').value=e.cat_ponctuel;
   $('fVeh').value=e.vehicule&&BIEN[e.vehicule]?e.vehicule:'';
-  touched={nat:1,cpt:1,cat:1,vers:1,pers:1,bien:1,catv:1,catm:1,rev:1,evt:1,veh:1,pour:1};majChamps();
+  touched={nat:1,cpt:1,cat:1,vers:1,pers:1,recu:1,bien:1,catv:1,catm:1,rev:1,evt:1,veh:1,pour:1};majChamps();
   $('editBar').hidden=false;$('editWhat').textContent=`${e.libelle}, ${fmtC(e.montant)} FCFA`;
   $('addBtn').textContent='Enregistrer les modifications';$('addMsg').textContent='';amtHint();render();
   window.scrollTo({top:0,behavior:doux()});
@@ -326,6 +343,8 @@ function docOp(o){
   if(o.nature==='depense')d.categorie=o.categorie;
   if(o.nature==='virement')d.vers=o.vers;
   if(o.nature==='pret'||o.nature==='remboursement'){d.personne=o.personne;if(o.nature==='pret'&&o.echeance)d.echeance=o.echeance}
+  if(o.nature==='dette'){d.personne=o.personne;if(o.echeance)d.echeance=o.echeance;if(o.recu)d.recu=true;else if(o.categorie)d.categorie=o.categorie}
+  if((o.nature==='depense'||o.nature==='paiement')&&o.dette)d.dette=o.dette;   // paiement d'une dette (02/12)
   if(o.nature==='investissement'){d.bien=o.bien;if(o.achat)d.achat=true}
   if(o.nature==='cession')d.bien=o.bien;
   if(o.vehicule&&(o.nature==='depense'||o.nature==='investissement')){d.vehicule=o.vehicule;d.cat_vehicule=o.cat_vehicule||'autre';
@@ -346,6 +365,8 @@ $('oneForm').addEventListener('submit',async ev=>{
   const nature=$('fNat').value;
   if(amtNeg()&&['revenu','remboursement'].includes(nature)){$('addMsg').textContent='Montant précédé de « − » : c\'est une sortie. Choisissez une dépense, ou retirez le signe.';return}
   if((nature==='pret'||nature==='remboursement')&&!$('fPers').value.trim()){$('addMsg').textContent='Indiquez la personne.';return}
+  if(nature==='dette'&&!$('fPers').value.trim()){$('addMsg').textContent='Indiquez à qui vous devez (personne ou entité).';return}
+  if(nature==='paiement'&&!detteLien){$('addMsg').textContent="Un emprunt se rembourse depuis Patrimoine › Dettes (touchez la ligne de la dette).";return}
   if((nature==='investissement'||nature==='cession')&&!$('fBien').value){$('addMsg').textContent="Choisissez le bien (ajoutez-le d'abord dans « Comptes et biens »).";return}
   // engin : celui choisi dans la liste (vide = aucun) ; liste cachée (un seul engin, poste dédié) = l'engin affiché
   const vehChoisi=$('wVeh').hidden?'':nature==='investissement'?$('fBien').value:$('wVehSel').hidden?VEH().id:$('fVeh').value;
@@ -358,7 +379,8 @@ $('oneForm').addEventListener('submit',async ev=>{
   try{
     const old=editId?all.find(x=>x.id===editId):null;
     const doc=docOp({date:$('fDate').value,montant,libelle,nature,compte:$('fCpt').value,categorie:$('fCat').value,vers:$('fVers').value,
-      personne:nature==='pret'||nature==='remboursement'?personneConnue($('fPers').value.trim()):'',echeance:$('fEch').value,bien:$('fBien').value,
+      personne:nature==='pret'||nature==='remboursement'?personneConnue($('fPers').value.trim()):nature==='dette'?$('fPers').value.trim():'',
+      recu:nature==='dette'&&$('fRecu').checked,dette:detteLien,echeance:$('fEch').value,bien:$('fBien').value,
       vehicule:vehChoisi,cat_maison:$('wMai').hidden?'':$('fCatM').value,cat_vehicule:$('fCatV').value,km,quantite:qte,unite:$('fUnit').value,
       pour:$('wPour').hidden?[]:pourEffectif(),   // le choix affiché, même par défaut, est enregistré (demande du 28/11)
       achat:!$('wAchat').hidden&&$('fAchat').checked,
@@ -368,8 +390,10 @@ $('oneForm').addEventListener('submit',async ev=>{
     const prochVid=nouvVid?Math.round(num($('fVidNext').value))||km+vidangeDe(vehOp).intervalle:0;
     if(nouvVid&&prochVid<=km){$('addMsg').textContent='La prochaine vidange doit être au-delà du compteur actuel.';$('addBtn').disabled=false;return}
     if(!await confirmerOp(doc,{edition:!!editId,vidange:prochVid})){$('addMsg').textContent='Rien n\'a été enregistré : corrigez puis validez à nouveau.';$('addBtn').disabled=false;return}
-    if(editId){await api.put(editId,doc);$('addMsg').textContent='Modifications enregistrées.'}
-    else{await api.add(doc);$('addMsg').textContent=`Ajouté : ${NAT[nature].l.toLowerCase()}, ${fmtC(montant)} FCFA, ${libelle}`}
+    if(editId){const id=editId,avant=docOp(old);await api.put(id,doc);$('addMsg').textContent='Modifications enregistrées.';
+      annulable(`« ${libelle} » modifiée.`,async()=>{await api.put(id,avant);render()})}
+    else{const x=await api.add(doc);$('addMsg').textContent=`Ajouté : ${NAT[nature].l.toLowerCase()}, ${fmtC(montant)} FCFA, ${libelle}`;
+      annulable(`Ajouté : ${libelle}, ${fmtC(montant)} FCFA.`,async()=>{await api.del(x.id);$('addMsg').textContent='';render()})}
     const [y,m]=doc.date.split('-').map(Number);const vr=retourVue||view;if(vr==='mois')cur={y,m:m-1};else if(vr==='annee'||vr==='vehicule'||vr==='maison')cur.y=y;
     if(nouvVid&&MODE_SYNC)$('addMsg').textContent+=' Le repère de vidange sera mis à jour à la synchronisation.';
     else if(nouvVid){const vd=vidangeDe(vehOp);await enregistrerVidange({...vd,dernier:km,prochain:prochVid},vehOp);await charger(true);$('addMsg').textContent+=` Vidange (${vehOp.nom}) : prochaine à ${nb(prochVid)} ${UK(vehOp)}.`}
@@ -378,6 +402,8 @@ $('oneForm').addEventListener('submit',async ev=>{
   $('addBtn').disabled=false;
 });
 async function clicJournal(ev){
+  const cr=ev.target.closest('[data-credit]');   // « Rembourser » / « Payer » sur la ligne (02/12)
+  if(cr){ev.stopPropagation();const i=cr.dataset.credit.indexOf('|');ouvrirCredit(cr.dataset.credit.slice(0,i),cr.dataset.credit.slice(i+1));return}
   const b=ev.target.closest('.del');
   if(b){ev.stopPropagation();
     if(!b.classList.contains('armed')){desarmer();b.classList.add('armed');b.textContent='Supprimer ?';b.dataset.lab=b.getAttribute('aria-label');b.setAttribute('aria-label','Confirmer : '+b.dataset.lab.toLowerCase());return}
@@ -501,7 +527,7 @@ $('importBtn').onclick=async()=>{
   if(manque>=0){$('pvMsg').textContent=`Ligne ${manque+1} : indiquez la personne ou le bien.`;return}
   $('importBtn').disabled=true;
   const base=Date.now();const docs=ops.map((e,i)=>docOp({...e,personne:e.personne?personneConnue(e.personne):'',cree:new Date(base+i).toISOString()}));
-  try{if(docs.length)await api.addMany(docs);let msg=`${docs.length} opération${docs.length>1?'s':''} importée${docs.length>1?'s':''}.`;
+  try{const ajout=docs.length?await api.addMany(docs):[];let msg=`${docs.length} opération${docs.length>1?'s':''} importée${docs.length>1?'s':''}.`;
     for(const e of soldes)await api.releve(e.compte,e.date,e.solde);
     if(soldes.length){msg+=` ${soldes.length} solde${soldes.length>1?'s':''} noté${soldes.length>1?'s':''}.`;await charger(true)}
     // une vidange d'huile avec kilométrage plus récent que le repère le met à jour
@@ -509,7 +535,8 @@ $('importBtn').onclick=async()=>{
       if(MODE_SYNC)msg+=` Vidange ${v.nom} à ${nb(vid.km)} km : le repère sera mis à jour à la synchronisation.`;
       else{await enregistrerVidange({...vd,dernier:vid.km,prochain:vid.km+vd.intervalle},v);await charger(true);msg+=` Vidange ${v.nom} à ${nb(vid.km)} km : prochaine à ${nb(vid.km+vd.intervalle)} km.`}}
     $('pvMsg').textContent=msg;$('pasteText').value='';$('pastePreview').hidden=true;
-    if(docs.length){const [y,m]=docs[0].date.split('-').map(Number);cur={y,m:m-1}}parsed=[];fillSelects();render()}
+    if(docs.length){const [y,m]=docs[0].date.split('-').map(Number);cur={y,m:m-1}}parsed=[];fillSelects();render();
+    if(ajout.length)annulable(`${ajout.length} opération${ajout.length>1?'s':''} importée${ajout.length>1?'s':''}.`,async()=>{for(const x of ajout)await api.del(x.id);render()})}
   catch(e){$('pvMsg').textContent=`Import refusé : ${e.message}. Aucune ligne n'a été ajoutée.`}
   $('importBtn').disabled=false;
 };

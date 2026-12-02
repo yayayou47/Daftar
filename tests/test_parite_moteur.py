@@ -114,6 +114,13 @@ class Parite(unittest.TestCase):
             {"nature": "investissement", "bien": ""}, {"nature": "investissement", "bien": "inconnu"},
             {"nature": "investissement", "bien": "villa", "achat": True}, {"nature": "investissement", "bien": "villa", "achat": "oui"},
             {"achat": True},
+            # dettes (2026-12-02)
+            {"nature": "dette", "personne": "Boutique Halima", "categorie": "foyer", "echeance": "2027-01-31"},
+            {"nature": "dette", "personne": "Ali", "recu": True, "categorie": "foyer"}, {"nature": "dette", "personne": ""},
+            {"nature": "dette", "personne": "Ali", "echeance": "31/01/2027"}, {"nature": "dette", "personne": "Ali", "recu": "oui"},
+            {"nature": "dette", "personne": "Ali", "categorie": "inconnu"}, {"dette": "a1b2c3d4e5f6"}, {"dette": "a b"},
+            {"dette": 12}, {"nature": "paiement", "dette": "a1b2c3d4e5f6"}, {"nature": "paiement"}, {"nature": "paiement", "dette": ""},
+            {"nature": "revenu", "dette": "a1b2c3d4e5f6"},
             {"nature": "revenu", "compte": "banque", "cat_revenu": "salaire"}, {"nature": "revenu", "cat_revenu": "inconnu"},
             {"categorie": "voiture", "vehicule": "corolla", "cat_vehicule": "carburant", "km": 120000, "quantite": 30.5},
             {"categorie": "voiture", "vehicule": "corolla", "km": -3}, {"vehicule": "inconnu"},

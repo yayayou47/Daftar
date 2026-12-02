@@ -89,7 +89,10 @@ const PERIODES={1:'chaque mois',2:'tous les 2 mois',3:'chaque trimestre',6:'chaq
 const TYPES_EVT={mariage:'Mariage',bapteme:'Baptême',circoncision:'Circoncision',funerailles:'Funérailles',fete:'Fête','voyage-tourisme':'Voyage (tourisme)','voyage-mission':'Voyage (mission)','voyage-vacances':'Voyage (vacances)',sante:'Santé',projet:'Projet',autre:'Autre'};
 /* Nature d'une opération : s = sens sur le compte (+1 entrée, −1 sortie, 0 virement) */
 const VERSION_APP=DAFTAR_VERSION.nom+' '+DAFTAR_VERSION.numero;   // nom et numéro : app/version.js (seul endroit)
-const NAT={depense:{l:'Dépense',s:-1},revenu:{l:'Revenu',s:1},virement:{l:'Virement',s:0},pret:{l:'Prêt accordé',s:-1},remboursement:{l:'Remboursement reçu',s:1},investissement:{l:'Investissement',s:-1},cession:{l:"Vente d'un bien",s:1}};
+const NAT={depense:{l:'Dépense',s:-1},revenu:{l:'Revenu',s:1},virement:{l:'Virement',s:0},pret:{l:'Prêt accordé',s:-1},remboursement:{l:'Remboursement reçu',s:1},investissement:{l:'Investissement',s:-1},cession:{l:"Vente d'un bien",s:1},
+  dette:{l:'Dette (je dois)',s:0},paiement:{l:'Emprunt remboursé',s:-1}};
+/* sens d'une opération pour le journal et les soldes : une dette n'entre sur un compte que si c'est un emprunt reçu (02/12) */
+const sens=e=>e.nature==='dette'?(e.recu?1:0):NAT[e.nature].s;
 const TYPES_CPT={especes:'Espèces',courant:'Compte courant',epargne:'Épargne',carte:'Carte prépayée',mobile:'Mobile money',tiers:"Compte d'un tiers"};
 const MOTS_REVENU=['salaire','salary','prime','revenu','interet','honoraire','indemnite','bourse','vacation','perdiem','per diem','prodes','frais de mission','consultance','jury','soutenance','seminaire','atelier'];
 
@@ -418,7 +421,8 @@ $('syncBtn').onclick=async()=>{
 
 const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:String(x.date||''),montant:+x.montant||0,libelle:String(x.libelle||''),nature:n,
   compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',achat:n==='investissement'&&x.achat===true,
-  categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):'',remarque:String(x.remarque||''),cree:String(x.cree||''),
+  recu:n==='dette'&&x.recu===true,dette:(n==='depense'||n==='paiement')?String(x.dette||''):'',
+  categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):n==='dette'&&CAT[x.categorie]?x.categorie:'',remarque:String(x.remarque||''),cree:String(x.cree||''),
   vehicule:x.vehicule||'',cat_vehicule:x.cat_vehicule||'',cat_maison:x.cat_maison||'',km:+x.km||0,quantite:+x.quantite||0,unite:x.unite||'',
   cat_revenu:n==='revenu'?String(x.cat_revenu||''):'',pour:n==='depense'&&Array.isArray(x.pour)?x.pour.slice():[],ponctuel:n==='revenu'?+x.ponctuel||0:0,cat_ponctuel:n==='revenu'&&x.ponctuel?String(x.cat_ponctuel||'autre'):'',mois:n==='revenu'&&/^\d{4}-\d{2}$/.test(x.mois||'')?x.mois:'',evenement:(n==='depense'||n==='revenu')?String(x.evenement||''):'',prog:x.prog||'',prog_date:x.prog_date||''}};
 const api={
@@ -505,15 +509,17 @@ function byCat(items){const r={};deps(items).forEach(e=>r[e.categorie]=(r[e.cate
 /* ent = entrées courantes (revenus courants + remboursements), entX = revenus exceptionnels ; dep = dépenses courantes,
    exc = dépenses exceptionnelles ; net compte TOUT (aucune opération n'échappe au solde) */
 function flux(items){items=items.filter(perso);const ent=sumF(items,revCour)+ofNat(items,'remboursement'),entX=sumF(items,revExc),
-  dep=sum(deps(items)),exc=sum(depsExc(items)),inv=ofNat(items,'investissement'),pre=ofNat(items,'pret'),ces=ofNat(items,'cession');
+  dep=sum(deps(items)),exc=sum(depsExc(items)),inv=ofNat(items,'investissement'),pre=ofNat(items,'pret'),ces=ofNat(items,'cession'),
+  emp=sum(items.filter(e=>e.nature==='dette'&&e.recu)),rde=ofNat(items,'paiement');
   // cour = « Solde du mois / de l'année » (règle de l'utilisateur, 01/12, 2e version) : entrées courantes et exceptionnelles
   // − dépenses courantes et exceptionnelles ; ni l'investi, ni le prêté, ni les ventes de biens. net = toutes entrées −
   // toutes sorties (variation des comptes, vue Statistiques)
   // ces = argent reçu de la vente de biens (01/12) : ni revenu ni entrée courante, mais il entre sur les comptes (net)
-  return {ent,entX,dep,exc,inv,pre,ces,cour:ent+entX-dep-exc,net:ent+entX+ces-dep-exc-inv-pre}}
+  // emp / rde (02/12) : argent emprunté reçu, emprunts remboursés : ni revenu ni dépense, mais ils passent par les comptes (net)
+  return {ent,entX,dep,exc,inv,pre,ces,emp,rde,cour:ent+entX-dep-exc,net:ent+entX+ces+emp-dep-exc-inv-pre-rde}}
 /* Effet d'une opération sur le solde d'un compte */
 function effet(e,cid){
-  if(e.nature==='virement')return (e.vers===cid?e.montant:0)-(e.compte===cid?e.montant:0);return e.compte===cid?NAT[e.nature].s*e.montant:0}
+  if(e.nature==='virement')return (e.vers===cid?e.montant:0)-(e.compte===cid?e.montant:0);return e.compte===cid?sens(e)*e.montant:0}
 /* Solde d'un compte = dernier relevé noté + opérations datées APRÈS ce relevé (un relevé inclut les opérations de son jour).
    Chaque relevé est comparé au précédent + opérations intermédiaires : l'écart révèle une opération oubliée. */
 /* une opération compte après un solde noté si elle est datée d'un jour suivant, ou du même jour mais saisie après
@@ -531,16 +537,30 @@ function creances(){
   const g=new Map();
   for(const e of sorted(all)){
     if(e.nature!=='pret'&&e.nature!=='remboursement')continue;const k=normTxt(e.personne);if(!k)continue;
-    let x=g.get(k);if(!x){x={key:k,nom:e.personne,prete:0,rembourse:0,premier:e.date,dernier:e.date,echeance:''};g.set(k,x)}
-    if(e.nature==='pret'){x.prete+=e.montant;if(e.echeance&&(!x.echeance||e.echeance<x.echeance))x.echeance=e.echeance}else x.rembourse+=e.montant;
+    let x=g.get(k);if(!x){x={key:k,nom:e.personne,prete:0,rembourse:0,debut:e.date,premier:e.date,dernier:e.date,echeance:'',prets:[]};g.set(k,x)}
+    if(e.nature==='pret'){x.prete+=e.montant;if(e.compte)x.compte=e.compte;x.prets.push(e)}else x.rembourse+=e.montant;
     x.dernier=e.date;
   }
+  /* remboursements partiels (vérifié le 02/12) : imputés aux prêts les plus anciens d'abord. « Depuis le » et l'échéance sont
+     ceux des prêts PAS encore remboursés : un ancien prêt soldé ne met plus en retard un nouveau prêt à la même personne */
+  for(const x of g.values()){let r=x.rembourse;const ouverts=[];
+    for(const p of x.prets){const imp=Math.min(r,p.montant);r-=imp;if(p.montant-imp>0)ouverts.push(p)}
+    if(ouverts.length){x.premier=ouverts[0].date;x.echeance=ouverts.filter(p=>p.echeance).map(p=>p.echeance).sort()[0]||''}
+    delete x.prets}
   // vente d'un bien avec un reste dû (01/12) : une créance sur l'acheteur, réduite par les encaissements (opérations « cession »)
   for(const b of BIENS){if(!b.vente)continue;const s=etatVente(b);
     g.set('vente:'+b.id,{key:'vente:'+b.id,filtre:'b:'+b.id,nom:`${b.vente.acheteur||'Acheteur'} · vente de ${b.nom}`,prete:b.vente.prix,rembourse:s.encaisse,
       premier:b.vente.date,dernier:s.dernier||b.vente.date,echeance:b.vente.echeance||''})}
   return [...g.values()].map(x=>({...x,reste:x.prete-x.rembourse,retard:x.prete>x.rembourse&&x.echeance&&x.echeance<today})).sort((a,b)=>(b.reste>0)-(a.reste>0)||b.reste-a.reste);
 }
+/* Dettes (demande de l'utilisateur, 2026-12-02) : ce que vous devez, une ligne par dette (opération « dette »), réduite par
+   ses paiements (dépense liée pour un achat à crédit, « paiement » pour un emprunt : champ « dette » = id). Tant que rien
+   n'est payé, la dette n'est qu'une ligne inscrite (sauf emprunt reçu) ; elle compte en moins dans le patrimoine. */
+function dettes(){
+  const paye={},der={};for(const e of all)if(e.dette){paye[e.dette]=(paye[e.dette]||0)+e.montant;if(!der[e.dette]||e.date>der[e.dette])der[e.dette]=e.date}
+  return all.filter(e=>e.nature==='dette').map(e=>{const p=paye[e.id]||0,reste=e.montant-p;
+    return {id:e.id,key:e.id,filtre:'d:'+e.id,nom:e.personne,libelle:e.libelle,du:e.montant,paye:p,reste,recu:e.recu,categorie:e.categorie,compte:e.compte,
+      premier:e.date,dernier:der[e.id]&&der[e.id]>e.date?der[e.id]:e.date,echeance:e.echeance,retard:reste>0&&!!e.echeance&&e.echeance<today}})}
 function personneConnue(nom){const k=normTxt(nom);if(!k)return nom;const cs=creances();const ex=cs.find(c=>c.key===k);if(ex)return ex.nom;
   const m=cs.filter(c=>c.key.startsWith(k+' ')||k.startsWith(c.key+' '));return m.length===1?m[0].nom:nom}
 /* Bien : coût de revient = prix d'achat + investissements ; la valeur actuelle (estimée à la main) donne la plus- ou moins-value
@@ -568,7 +588,8 @@ function patrimoine(){
   // le compte, pas comptée) ; un solde positif lui appartient (non compté)
   const av=TIERS().filter(c=>!c.sourdine).map(c=>Math.max(0,-etatCompte(c).solde)).filter(v=>v>0);
   const cre=creances().reduce((s,c)=>s+Math.max(0,c.reste),0)+av.reduce((a,v)=>a+v,0);
-  return {liq,biens,cre,nTiers:av.length,net:liq+biens+cre};
+  const det=dettes().reduce((s,x)=>s+Math.max(0,x.reste),0);   // dettes (02/12) : en moins
+  return {liq,biens,cre,det,nTiers:av.length,net:liq+biens+cre-det};
 }
 
 /* ================= reconnaissance d'une note ================= */
@@ -582,7 +603,7 @@ const defEpargne=()=>(COMPTES.find(c=>c.type==='epargne')||{}).id||'';
    plusieurs, celui dont le solde est le plus élevé : il produit le plus d'intérêts) ; à défaut, le premier compte épargne */
 function compteInterets(){const l=MES().filter(c=>c.type==='epargne'&&+c.taux>0);
   if(l.length>1)return l.map(c=>[c.id,etatCompte(c).solde]).sort((a,b)=>b[1]-a[1])[0][0];return l.length?l[0].id:defEpargne()}
-const MOTS_VIDES=new Set(['a','au','aux','de','du','des','la','le','par','pour','en','et','pret','prete','prets','avance','remb','rembourse','remboursement','remboursements','dette']);
+const MOTS_VIDES=new Set(['a','au','aux','de','du','des','la','le','par','pour','en','et','pret','prete','prets','avance','remb','rembourse','remboursement','remboursements','dette','dettes','emprunt','credit','achat','je','dois','doit','chez']);
 function extrairePersonne(lib){
   const cpt=new Set(COMPTES.flatMap(c=>[...c.mots,c.nom]).map(normTxt));
   const t=String(lib).split(/\s+/).filter(w=>{const n=normTxt(w);return n&&!MOTS_VIDES.has(n)&&!n.startsWith('remb')&&!cpt.has(n)&&!/^[\d.,]+$/.test(n)});
@@ -598,13 +619,16 @@ function guessOp(lib){
   else if(hasWord(L,'interet')){r.nature='revenu';r.compte=cites[0]||compteInterets()||dc}
   else if(hasWord(L,'epargne')&&de){r.nature='virement';r.compte=cites[0]||dc;r.vers=cites[1]||(cites[0]===de?'':de);if(!r.vers||r.vers===r.compte){r.vers=de;r.compte=r.compte===de?dc:r.compte}}
   else if((fleche||hasWord(L,'transfert')||hasWord(L,'virement'))&&cites.length>=2){r.nature='virement';r.compte=cites[0];r.vers=cites[1]}
+  // dette (02/12) : « dette 50000 boutique Halima », « emprunt 200000 Ali » (l'argent reçu) ; avant « remb » et « prêt »
+  // (pas « crédit » : « crédit Airtel » est une recharge ; « remboursement emprunt » se note depuis Patrimoine › Dettes)
+  else if((hasWord(L,'dette')||hasWord(L,'emprunt'))&&!hasWord(L,'remb')){r.nature='dette';r.personne=extrairePersonne(lib);r.recu=hasWord(L,'emprunt')}
   else if(hasWord(L,'remb')){r.nature='remboursement';r.personne=extrairePersonne(lib)}
   else if(hasWord(L,'pret')||hasWord(L,'avance')){r.nature='pret';r.personne=extrairePersonne(lib)}
   else if(MOTS_REVENU.some(k=>hasWord(L,k))||(hasWord(L,'virement')&&hasWord(L,'recu'))){r.nature='revenu';r.compte=cites[0]||dc}
   // mot-clé d'un bien → investissement, sauf un bien qui n'est pas un engin quand la note parle d'un engin (« réparation pompe
   // boîte » : la pompe du terrain ne l'emporte pas sur la boîte de la voiture)
   else{const b=BIENS.find(b=>b.mots.some(m=>{const k=normTxt(m);return k&&hasWord(L,k)}));if(b&&(b.vehicule||!(VEHS().length&&motVehFort(L)))){r.nature='investissement';r.bien=b.id}}
-  if(r.nature==='depense')r.categorie=guessCat(lib);
+  if(r.nature==='depense'||(r.nature==='dette'&&!r.recu))r.categorie=guessCat(lib);
   // véhicule : dépense du poste du véhicule, ou investissement dans un bien véhicule.
   // Quelques mots désignent sans ambiguïté la voiture et passent avant l'ordre des postes (« vidange huile » ≠ huile du Foyer)
   let v=enginDe(lib,r.nature==='depense'?r.categorie:'',r.nature==='investissement'?r.bien:'');

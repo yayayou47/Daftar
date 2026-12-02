@@ -362,6 +362,46 @@ class Calculs(unittest.TestCase):
         self.assertEqual(reste, reste_cr)                         # reste dû = créance sur l'acheteur (On vous doit)
         self.assertEqual((filtre, ces, ent_inchangee, net, effet), (True, 200000, True, 200000, 5))
 
+    def test_dettes(self):
+        # dettes (02/12) : emprunt reçu = entrée sur le compte, ni revenu ; patrimoine net inchangé (compte + / dette −) ;
+        # remboursement (« paiement ») : sortie, ni dépense ; achat à crédit : rien ne bouge, patrimoine net en moins ;
+        # son paiement est une dépense du poste ; reconnaissance des notes
+        r = page("(()=>{const P0=patrimoine(),s0=etatCompte(CPT.especes).solde,f0=flux(all);"
+                 "all.push(norm({id:'emp1',date:'2026-11-20',montant:200000,libelle:'emprunt Ali',nature:'dette',personne:'Ali',recu:true,compte:'especes'}));"
+                 "const P1=patrimoine(),s1=etatCompte(CPT.especes).solde,f1=flux(all);"
+                 "all.push(norm({id:'pa1',date:'2026-11-21',montant:50000,libelle:'remb',nature:'paiement',dette:'emp1',compte:'especes'}));"
+                 "const P2=patrimoine(),f2=flux(all),D=dettes().find(x=>x.id==='emp1');"
+                 "all.push(norm({id:'cr1',date:'2026-11-21',montant:90000,libelle:'frigo',nature:'dette',personne:'Boutique',categorie:'foyer',compte:'especes'}));"
+                 "const P3=patrimoine(),s3=etatCompte(CPT.especes).solde,f3=flux(all);"
+                 "all.push(norm({id:'dp1',date:'2026-11-22',montant:90000,libelle:'paiement frigo',nature:'depense',categorie:'foyer',dette:'cr1',compte:'especes'}));"
+                 "const P4=patrimoine(),f4=flux(all),D2=dettes().find(x=>x.id==='cr1');all.splice(-4);"
+                 "return [s1-s0,P1.net-P0.net,P1.det,f1.ent+f1.entX-f0.ent-f0.entX,f1.net-f0.net,D.reste,P2.det,f2.dep-f0.dep,f2.net-f1.net,"
+                 "s3-s0,P3.net-P2.net,f3.net-f2.net,f4.dep-f3.dep,D2.reste,P4.net-P3.net,"
+                 "guessOp('dette 150000 boutique Halima frigo').nature,guessOp('emprunt 200000 Ali').recu,guessOp('crédit Airtel 1000').nature,guessOp('remboursement emprunt Ali').nature]})()")[0]
+        self.assertEqual(r[:9], [200000, 0, 200000, 0, 200000, 150000, 150000, 0, -50000])
+        self.assertEqual(r[9:15], [150000, -90000, 0, 90000, 0, 0])
+        self.assertEqual(r[15:], ["dette", True, "depense", "remboursement"])
+
+    def test_paiements_partiels(self):
+        # cohérence des versements partiels (02/12) : un remboursement s'impute aux prêts les plus anciens ; un ancien prêt soldé
+        # ne met pas en retard un nouveau prêt (échéance et « depuis » = prêts encore dus) ; patrimoine net inchangé par un
+        # versement ; dette payée en plusieurs fois
+        r = page("(()=>{const P=x=>all.push(norm({cree:'2026-01-01T00:00:00Z',compte:'especes',...x})),n0=all.length,net0=patrimoine().net;"
+                 "P({id:'pA',date:'2025-01-01',montant:100000,libelle:'prêt Moussa',nature:'pret',personne:'Moussa',echeance:'2025-01-31'});"
+                 "P({id:'rA',date:'2025-02-01',montant:100000,libelle:'remb Moussa',nature:'remboursement',personne:'Moussa'});"
+                 "P({id:'pB',date:'2026-06-01',montant:50000,libelle:'prêt Moussa',nature:'pret',personne:'Moussa',echeance:'2027-06-30'});"
+                 "const c1=creances().find(x=>x.key==='moussa');"
+                 "P({id:'rB',date:'2026-07-01',montant:30000,libelle:'remb Moussa',nature:'remboursement',personne:'Moussa'});"
+                 "const c2=creances().find(x=>x.key==='moussa'),net2=patrimoine().net;"
+                 "P({id:'d1',date:'2026-05-01',montant:90000,libelle:'frigo',nature:'dette',personne:'Boutique',categorie:'foyer'});"
+                 "P({id:'q1',date:'2026-06-01',montant:40000,libelle:'paiement frigo',nature:'depense',categorie:'foyer',dette:'d1'});"
+                 "const d1=dettes().find(x=>x.id==='d1');"
+                 "P({id:'q2',date:'2026-07-01',montant:50000,libelle:'paiement frigo',nature:'depense',categorie:'foyer',dette:'d1'});"
+                 "const d2=dettes().find(x=>x.id==='d1'),net3=patrimoine().net;all.splice(n0);"
+                 "return [c1.reste,c1.retard,c1.echeance,c1.premier,c2.reste,c2.premier,net2-net0,d1.reste,d1.paye,d2.reste,net3-net2,"
+                 "creditDe(norm({nature:'pret',personne:'moussa'}))===null]})()")[0]
+        self.assertEqual(r, [50000, False, "2027-06-30", "2026-06-01", 20000, "2026-06-01", 0, 50000, 40000, 0, -90000, True])
+
     def test_formulaire_sans_champ_en_commentaire(self):
         # 28/11 → 01/12 : un commentaire « // … » suivi, sur la même ligne, de cat_revenu, ponctuel, mois, evenement, tiers
         # les retirait de toute opération enregistrée par le formulaire. Chaque champ lu doit être hors commentaire.

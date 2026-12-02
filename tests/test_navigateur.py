@@ -139,6 +139,40 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
        if(document.getElementById('dlgRet').open&&c){c.click();if(!document.getElementById('retOk').disabled){await retablirSections({budgets:+c.dataset.i});document.getElementById('dlgRet').close();
          if(!budgets.foyer||budgets.foyer!==12345)vu.push('retablirType')}}}
      await api.del(e.id);await api.retablir(e);await pause();if(all.filter(x=>x.id===e.id).length===1&&all.length===n0)vu.push('annulerSup')}
+    // prêts (02/12) : toucher une ligne en cours ouvre « Remboursement » (reste dû, date du jour) ; noté au nom de la personne
+    if(!MODE_AUTONOME){document.getElementById('aFin').click();await pause();document.getElementById('vPat').click();await pause();
+     const tr=document.querySelector('#pretsList tr[data-ouvre]');
+     if(tr){const k=tr.dataset.ouvre,c=creances().find(x=>x.key===k);tr.click();await pause();const f=document.querySelector('#pretsList .pretform');
+      diag.push('prêt : '+JSON.stringify({k,form:!!f,m:f&&f.querySelector('#prM').value,d:f&&f.querySelector('#prD').value}));
+      if(f&&f.querySelector('#prD').value===today&&cfa(f.querySelector('#prM').value)===c.reste){f.querySelector('#prM').value=String(Math.min(1000,c.reste));const n=all.length;
+        {const p=noterRemboursement(f),dl=document.getElementById('dlgOp');const recap=dl.open&&/Reste dû après/.test(document.getElementById('dlgResume').textContent);document.getElementById('dlgOk').click();await p;if(recap)vu.push('recap')}const x=all[all.length-1],c2=creances().find(y=>y.key===k);
+        if(all.length===n+1&&x.date===today&&normTxt(x.personne||'')===k&&c2.reste===c.reste-Math.min(1000,c.reste))vu.push('remboursement');
+        await api.del(x.id);render()}}
+     // en cours d'abord, du plus récent au plus ancien ; les soldés dans l'historique replié
+     const rows=[...document.querySelectorAll('#pretsList .pretstbl:not(.pretshist *) tr[data-ouvre]')].map(r=>creances().find(x=>x.key===r.dataset.ouvre));
+     if(rows.length&&rows.every((c,i)=>c.reste>0&&(!i||rows[i-1].dernier>=c.dernier))&&!document.querySelector('#pretsList > .pretstbl tr.solde'))vu.push('pretsOrdre')}
+    // dettes (02/12) : achat à crédit inscrit (aucun compte ne bouge, patrimoine net en moins) ; « Payer » note une DÉPENSE
+    // liée à la dette ; payée, elle passe dans l'historique
+    if(!MODE_AUTONOME){const P0=patrimoine(),s0=etatCompte(CPT.especes).solde;
+     const d=await api.add({date:today,montant:150000,libelle:'frigo à crédit',nature:'dette',personne:'Boutique Essai',categorie:'foyer',compte:'especes',cree:new Date().toISOString()});
+     render();await pause();const P1=patrimoine(),s1=etatCompte(CPT.especes).solde;
+     const tr=document.querySelector('#dettesList tr[data-ouvre="'+d.id+'"]');
+     diag.push('dette : '+JSON.stringify({net:P0.net-P1.net,det:P1.det,solde:s1-s0,ligne:!!tr}));
+     if(tr&&P0.net-P1.net===150000&&s1===s0){tr.click();await pause();const f=document.querySelector('#dettesList .pretform');
+       if(f&&f.querySelector('#prP')&&f.querySelector('#prP').value==='foyer'&&cfa(f.querySelector('#prM').value)===150000){{const p=noterRemboursement(f),dl=document.getElementById('dlgOp');const recap=dl.open&&/Reste dû après/.test(document.getElementById('dlgResume').textContent);document.getElementById('dlgOk').click();await p;if(recap)vu.push('recap')}
+         const x=all[all.length-1],P2=patrimoine();
+         if(x.nature==='depense'&&x.dette===d.id&&x.categorie==='foyer'&&P2.det===P0.det&&document.querySelector('#dettesList .pretshist tr.solde'))vu.push('dette');
+         await api.del(x.id)}}
+     await api.del(d.id);render()}
+    // journal (02/12) : « Rembourser » sur la ligne d'un prêt encore dû ouvre le formulaire dans une fenêtre
+    if(!MODE_AUTONOME){const p=all.find(e=>e.nature==='pret'&&(creances().find(c=>c.key===normTxt(e.personne))||{}).reste>0);
+     if(p){filtre='p:'+normTxt(p.personne);view='annee';cur.y=+p.date.slice(0,4);render();await pause();const b=document.querySelector('#list [data-credit]');
+      diag.push('journal : '+JSON.stringify({bouton:!!b}));
+      if(b){b.click();await pause();const d=document.getElementById('dlgCredit'),f=d.querySelector('.pretform');
+        if(d.open&&f){f.querySelector('#prM').value='1000';f.querySelector('#prM').dispatchEvent(new Event('input',{bubbles:true}));const apres=/Reste après/.test(f.querySelector('#prApres').textContent);
+          const n=all.length,q=noterRemboursement(f);document.getElementById('dlgOk').click();await q;const x=all[all.length-1];
+          if(apres&&all.length===n+1&&x.nature==='remboursement'&&!d.open)vu.push('journalCredit');if(all.length===n+1)await api.del(x.id)}}
+      filtre='';render()}}
     // logo : retour à l'accueil (Mes finances, vue Mois)
     document.getElementById('aVeh').click();await pause();document.getElementById('logoAccueil').click();await pause();
     if(view==='mois'&&vueFin==='mois')vu.push('logoAccueil');
@@ -211,7 +245,7 @@ class Navigateur(unittest.TestCase):
         self.assertIn("logoAccueil", b["vu"], "le logo ne ramène pas à l'accueil")
         b_diag = b.get("diag")
         if not autonome:   # corbeille et retour par type : mode ordinateur seulement (voir le parcours)
-            for etape in ("corbeille", "annulerSup", "retablirType"):
+            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit"):
                 self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b.get("diag")))
         for etape in ("hubSansActions", "vente", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas"):
             self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b_diag))
