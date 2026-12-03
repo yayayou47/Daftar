@@ -228,6 +228,17 @@ class Navigateur(unittest.TestCase):
         shutil.rmtree(cls.dossier, ignore_errors=True)
 
     def bilan(self, chemin):
+        # machine lente de GitHub (1.4.27 et 1.4.28, mode démo) : le temps virtuel de Chrome filait parfois jusqu'au bout du
+        # budget avant la fin du parcours (attente d'E/S réelles), alors qu'il passait au lancement suivant. On réessaie
+        # deux fois une page qui n'a pas terminé ; une vraie erreur (erreur JS, étape manquante) échoue toujours.
+        for essai in range(3):
+            m, sortie = self._parcours(chemin)
+            if m:
+                break
+        self.assertIsNotNone(m, "la page n'a pas terminé le parcours (titre : %r)" % re.findall(r"<title>(.*?)</title>", sortie)[:1])
+        return json.loads(m.group(1).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"'))
+
+    def _parcours(self, chemin):
         profil = tempfile.mkdtemp(prefix="daftar-chrome-")
         # budget de temps VIRTUEL large (01/12) : pendant une écriture IndexedDB de toute la démo (corbeille), les minuteries
         # de la page le font filer bien plus vite que le temps réel ; la page finit en quelques secondes réelles
@@ -237,9 +248,7 @@ class Navigateur(unittest.TestCase):
                                      "http://localhost:%d/%s" % (self.port, chemin)], capture_output=True, text=True, timeout=400).stdout
         finally:
             shutil.rmtree(profil, ignore_errors=True)
-        m = re.search(r"<title>BILAN (.*?)</title>", sortie, re.S)
-        self.assertIsNotNone(m, "la page n'a pas terminé le parcours (titre : %r)" % re.findall(r"<title>(.*?)</title>", sortie)[:1])
-        return json.loads(m.group(1).replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", '"'))
+        return re.search(r"<title>BILAN (.*?)</title>", sortie, re.S), sortie
 
     def verifier(self, b, autonome=False):
         self.assertEqual(b.get("err"), [], "erreurs JavaScript : %r" % b.get("err"))
