@@ -402,6 +402,12 @@ class Calculs(unittest.TestCase):
                  "creditDe(norm({nature:'pret',personne:'moussa'}))===null]})()")[0]
         self.assertEqual(r, [50000, False, "2027-06-30", "2026-06-01", 20000, "2026-06-01", 0, 50000, 40000, 0, -90000, True])
 
+    def test_mot_cle_le_plus_long(self):
+        # règle du 03/12 : le mot-clé trouvé le plus long l'emporte ; à égalité, l'ordre des postes ; libellé exact d'abord
+        L = "[{id:'aides',mots:['don','aide']},{id:'tel',mots:['données','forfait']},{id:'foyer',mots:['sucre','halima']},{id:'bureau',mots:['bureau']},{id:'autre',mots:[]}]"
+        r = page(f"(()=>{{const L={L};return ['Données mobile','sucre bureau','forfait net halima','don mosquée','aide forfait','rien','halima'].map(x=>guessCat(x,L))}})()")[0]
+        self.assertEqual(r, ["tel", "bureau", "tel", "aides", "tel", "autre", "foyer"])
+
     def test_formulaire_sans_champ_en_commentaire(self):
         # 28/11 → 01/12 : un commentaire « // … » suivi, sur la même ligne, de cat_revenu, ponctuel, mois, evenement, tiers
         # les retirait de toute opération enregistrée par le formulaire. Chaque champ lu doit être hors commentaire.

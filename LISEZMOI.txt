@@ -251,6 +251,11 @@ pour une moto) garde ses dépenses ordinaires hors de l'engin : « riz » ou
 (« réparation vitre ») ne désigne aucun engin : choisissez le poste dans le
 formulaire, ou ajoutez le mot aux mots-clés du poste.
 
+Quand plusieurs postes reconnaissent un mot de la note, le mot-clé le plus
+long l'emporte (le plus précis) : « données mobile » va en Téléphone
+(« données ») plutôt qu'en Aides (« don »), « sucre bureau » en Bureau. À
+longueur égale, l'ordre des postes décide.
+
 Litres et compteur : « 35,7L » et « 110882km » se lisent sur les lignes d'un
 engin. L'ancienne forme « 25 essence (35,71) (106183) » reste comprise
 (nombre décimal = litres, nombre de 10 000 ou plus = compteur) sur une ligne
@@ -337,6 +342,10 @@ et le « non saisi » (écarts de vos soldes notés).
     défile). Touchez une ligne : « Remboursement » s'ouvre dessous, avec le
     reste dû, la date du jour et le compte ; il est noté au nom de la
     personne, après un récapitulatif à confirmer (reste dû avant et après).
+    Toucher une ligne ouvre sa carte (Retour ramène au tableau) : montant,
+    date et « Rembourser » ; compte et montants rapides dans « Autres
+    réglages ». Un prêt remboursé porte l'étiquette « Remboursé », une
+    dette payée « Réglée ».
     Les prêts soldés vont dans « Historique des prêts remboursés ».
     Dans le journal, la ligne d'un prêt (ou d'une dette) encore dû porte
     aussi « Rembourser » (« Payer ») : même formulaire, avec l'avancement,

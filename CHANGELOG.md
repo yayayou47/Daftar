@@ -4,6 +4,18 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.28 — 2026-12-03
+
+- Prêts et dettes : toucher une ligne du tableau (Patrimoine) ouvre sa carte, seule à l'écran : état (« En cours », « En
+  retard », « Remboursé », « Réglée », « Encaissée »), avancement, montants, versements notés. « ‹ Retour » ou le bouton
+  retour du téléphone ramène au tableau (ou au journal d'où elle a été ouverte). Le formulaire n'affiche que le montant,
+  la date et le bouton « Rembourser » / « Payer » ; compte, poste et montants rapides sont dans « Autres réglages ». Le
+  clavier ne s'ouvre plus tout seul.
+- Reconnaissance du poste : quand plusieurs postes reconnaissent un mot de la note, le mot-clé le plus long (le plus
+  précis) l'emporte, à égalité l'ordre des postes (« données mobile » → Téléphone et non Aides, « sucre bureau » → Bureau).
+- Étiquette « Remboursé » sur la ligne d'un prêt remboursé (journal et tableau), « Réglée » pour une dette payée,
+  « Encaissée » pour une vente.
+
 ## 1.4.27 — 2026-12-02
 
 - Prêts et ventes à crédit : toucher une ligne en cours ouvre, juste dessous, « Remboursement » (« Encaisser » pour une

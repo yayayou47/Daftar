@@ -40,7 +40,7 @@ function allerJournal(id){const el=$(id);if(!el||el.hidden)return;let n=0;
   const caler=()=>{el.scrollIntoView({block:'start'});const pad=parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop)||0;
     if(++n<4&&Math.abs(el.getBoundingClientRect().top-pad)>4)requestAnimationFrame(caler)};
   requestAnimationFrame(caler)}
-function voirJournal(f){filtre=f;query='';$('q').value='';shown=80;render();allerJournal('journal')}
+function voirJournal(f){carteCredit=null;filtre=f;query='';$('q').value='';shown=80;render();allerJournal('journal')}
 
 function render(){try{renderVue()}finally{navNoter()}}
 function renderVue(){
@@ -71,10 +71,13 @@ function renderVue(){
   $('resumePanel').hidden=$('journal').hidden=!tableau;
   $('postesPanel').hidden=!(isM||isA);$('rythmePanel').hidden=!isA;  // en vue Mois, le rythme hebdomadaire est dans le résumé
   ['comptesPanel','biensPanel','pretsPanel','dettesPanel'].forEach(i=>$(i).hidden=!isP);
+  // carte d'un prêt / d'une dette (03/12) : seule à l'écran ; « Retour » ramène au tableau
+  if(!isP)carteCredit=null;$('creditPanel').hidden=!(isP&&carteCredit);
   $('statsBox').hidden=!isS;$('saisie').hidden=!isD;if(!isS)cacherTip();
   ['vehDash','vehStats','vehRecap','vehVid','vehJournal'].forEach(i=>$(i).hidden=!isV);
   ['maiDash','maiFiche','maiStats','maiRecap','maiPersp','maiJournal'].forEach(i=>$(i).hidden=!isH);
   document.title=(isD?'Données et réglages':isB?'Mes biens':isH?'Maison':isV?'Engins · '+(vehAll?'toutes les années':cur.y):isP?'Patrimoine':(isS?'Statistiques · ':'')+$('perLabel').textContent.replace(/^./,c=>c.toUpperCase()))+' · Daftar';
+  if(isP&&carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderCarteCredit();return}
   if(isB){renderHub();return}
   if(isV){renderVehicule();return}
   if(isH){renderMaison();return}
@@ -434,50 +437,68 @@ const LISTES={
   dette:{el:'dettesList',items:()=>dettes(),qui:'Créancier',col:['Dû','Payé'],hist:'Historique des dettes payées',
     vide:'<div class="empty">Aucune dette. Notez-en une dans Saisir, nature « Dette (je dois) » : « dette 150 boutique Halima frigo ».</div>',toutSolde:'Aucune dette en cours : tout a été payé.',
     tot:'Total à payer',lab:()=>'Montant payé',cpt:'Payé avec',bouton:()=>'Payer'}};
-const ouvertL={pret:null,dette:null},histVu={pret:false,dette:false};
+const histVu={pret:false,dette:false};
 const parRecent=(a,b)=>a.dernier<b.dernier?1:a.dernier>b.dernier?-1:a.premier<b.premier?1:-1;
 /* opérations qui ont réduit une créance ou une dette (remboursements, encaissements, paiements), de la plus récente */
 function opsCredit(k,c){return all.filter(e=>k==='dette'?e.dette===c.id:c.key.startsWith('vente:')?e.nature==='cession'&&e.bien===c.key.slice(6)
   :e.nature==='remboursement'&&normTxt(e.personne)===c.key).sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0)}
 const debutCredit=c=>c.debut||c.premier||'';
-/* formulaire de remboursement / paiement (02/12) : le même dans Patrimoine (sous la ligne) et depuis le journal (fenêtre) ;
-   avancement (barre), derniers versements, montant rapide (tout le reste, moitié), reste après mis à jour en tapant */
+/* étiquette d'état (03/12) : « Remboursé » (prêt), « Encaissée » (vente), « Réglée » (dette) ; « En retard » ; sinon en cours */
+function tagCredit(k,c){
+  if(c.reste<=0)return `<span class="tagc ok">${k==='dette'?'Réglée':c.key.startsWith('vente:')?'Encaissée':'Remboursé'}</span>${c.reste<0?` <span class="hint">${k==='pret'?'trop-perçu':'trop payé'} ${fmtC(-c.reste)}</span>`:''}`;
+  return c.retard?'<span class="tagc warn">En retard</span>':'<span class="tagc">En cours</span>'}
+/* carte d'un prêt / d'une dette (03/12, demande de l'utilisateur) : page à part dans Patrimoine (étape de l'historique :
+   « Retour » ou le bouton retour du téléphone ramène au tableau, ou au journal d'où on l'a ouverte). Le formulaire montre
+   le montant (reste dû), la date et le bouton ; compte, poste et montants rapides sont dans « Autres réglages ». Aucun
+   champ ne prend le focus : le clavier ne s'ouvre que si l'on touche le montant. */
 function formCredit(k,c){
-  const L=LISTES[k],fil=c.filtre||'p:'+c.key,tot=k==='pret'?c.prete:c.du,deja=k==='pret'?c.rembourse:c.paye,pc=tot>0?Math.min(100,Math.round(deja/tot*100)):0;
-  const cpt=c.compte&&CPT[c.compte]&&!CPT[c.compte].supprime&&!estTiers(c.compte)?c.compte:(MES()[0]||{}).id,ops=opsCredit(k,c);
+  const L=LISTES[k],cpt=c.compte&&CPT[c.compte]&&!CPT[c.compte].supprime&&!estTiers(c.compte)?c.compte:(MES()[0]||{}).id;
   const poste=k==='dette'&&!c.recu?`<div class="field"><label class="label" for="prP">Poste de la dépense</label><select id="prP">${optsPostes(CAT[c.categorie]?c.categorie:'autre')}</select></div>`:'';
-  const vu=k==='pret'?(c.key.startsWith('vente:')?'encaissé':'remboursé'):'payé';
   return `<form class="pretform" data-k="${k}" data-key="${esc(c.key)}" data-min="${esc(debutCredit(c))}">
-    <div class="pavance"><div class="pbar" role="img" aria-label="${pc} % ${vu}"><span style="width:${pc}%"></span></div>
-      <span class="hint">${fmtC(deja)} ${vu} sur ${fmtC(tot)} FCFA (${pc} %) · <b>reste ${fmtC(Math.max(0,c.reste))} FCFA</b>${c.echeance?` · échéance ${dmy(c.echeance)}${c.retard?' <span class="warn">(dépassée)</span>':''}`:''}</span></div>
-    <div class="field"><label class="label" for="prM">${L.lab(c)}${SAISIE_K?' <span class="hint">(en milliers)</span>':''}</label><input id="prM" inputmode="decimal" autocomplete="off" value="${versSaisie(c.reste)}" aria-describedby="prApres">
-      <span class="prapide"><button type="button" class="chip" data-pm="${c.reste}">Tout le reste</button>${c.reste>=2?`<button type="button" class="chip" data-pm="${Math.round(c.reste/2)}">Moitié</button>`:''}</span>
+    <div class="field"><label class="label" for="prM">${L.lab(c)}${SAISIE_K?' <span class="hint">(en milliers)</span>':''}</label><input id="prM" class="prmontant" inputmode="decimal" autocomplete="off" value="${versSaisie(c.reste)}" aria-describedby="prApres">
       <span class="hint" id="prApres" aria-live="polite"></span></div>
     <div class="field"><label class="label" for="prD">Date</label><input id="prD" type="date" value="${today}" min="${esc(debutCredit(c))}" max="${today}"></div>
-    <div class="field"><label class="label" for="prC">${L.cpt}</label><select id="prC">${MES().map(x=>`<option value="${x.id}"${x.id===cpt?' selected':''}>${esc(x.nom)}</option>`).join('')}</select></div>${poste}
-    ${k==='dette'?`<p class="hint" style="flex:1 1 100%;margin:0">${c.recu?"Emprunt : le remboursement sort du compte, sans compter comme une dépense (l'argent emprunté n'était pas un revenu).":'Achat à crédit : le paiement est noté comme une dépense de ce poste, à sa date.'}</p>`:''}
-    ${ops.length?`<details class="pops"><summary>${ops.length} versement${ops.length>1?'s':''} déjà noté${ops.length>1?'s':''}</summary><ul>${ops.slice(0,8).map(e=>`<li><span>${dmy(e.date)}</span> <b>${fmtC(e.montant)}</b> <span class="hint">${esc(nomCpt(e.compte))}</span></li>`).join('')}${ops.length>8?`<li class="hint">… et ${ops.length-8} autres</li>`:''}</ul></details>`:''}
-    <div class="pretact"><button class="btn small" type="submit">${icn('i-pieces')}<span>${L.bouton(c)}</span></button>
-    <button type="button" class="btn ghost small" data-f="${esc(fil)}">Voir les opérations</button>
-    <button type="button" class="btn ghost small" data-pferme>Fermer</button></div>
+    <div class="pretact"><button class="btn" type="submit">${icn('i-pieces')}<span>${L.bouton(c)==='Remboursement'?'Rembourser':L.bouton(c)}</span></button></div>
+    <details class="popts"><summary>Autres réglages <span class="hint">· ${esc(L.cpt.toLowerCase())} <b class="prCnom">${esc(nomCpt(cpt))}</b>${poste?` · poste <b class="prPnom">${esc((CAT[c.categorie]||CAT.autre).label)}</b>`:''}</span></summary>
+      <div class="poptsc"><span class="prapide"><button type="button" class="chip" data-pm="${c.reste}">Tout le reste</button>${c.reste>=2?`<button type="button" class="chip" data-pm="${Math.round(c.reste/2)}">Moitié</button>`:''}</span>
+      <div class="field"><label class="label" for="prC">${L.cpt}</label><select id="prC">${MES().map(x=>`<option value="${x.id}"${x.id===cpt?' selected':''}>${esc(x.nom)}</option>`).join('')}</select></div>${poste}</div></details>
+    ${k==='dette'?`<p class="hint" style="flex:1 1 100%;margin:0">${c.recu?"Emprunt : le remboursement sort du compte, sans compter comme une dépense (l'argent emprunté n'était pas un revenu).":'Achat à crédit : le paiement est noté comme une dépense, à sa date.'}</p>`:''}
     <p class="hint pretmsg" role="status"></p></form>`}
+function renderCarteCredit(){
+  const {k,key}=carteCredit,L=LISTES[k],c=L.items().find(x=>x.key===key),el=$('creditCorps');
+  if(!c){el.innerHTML='<div class="empty">Cette ligne n\'existe plus.</div>';$('creditTitre').textContent='Introuvable';return}
+  const tot=k==='pret'?c.prete:c.du,deja=k==='pret'?c.rembourse:c.paye,pc=tot>0?Math.min(100,Math.round(deja/tot*100)):0,ops=opsCredit(k,c),fil=c.filtre||'p:'+c.key;
+  const vu=k==='pret'?(c.key.startsWith('vente:')?'Encaissé':'Remboursé'):'Payé';
+  $('creditTitre').textContent=c.nom;
+  el.innerHTML=`<div class="cstat">${tagCredit(k,c)}${k==='dette'&&c.libelle&&!normTxt(c.libelle).includes(normTxt(c.nom))?` <span class="hint">${esc(c.libelle)}</span>`:''}${k==='dette'?` <span class="hint">· ${c.recu?'emprunt':'achat à crédit'}</span>`:''}</div>
+    <div class="pavance"><div class="pbar" role="img" aria-label="${pc} % ${vu.toLowerCase()}"><span style="width:${pc}%"></span></div></div>
+    <dl class="ckv"><div><dt>${L.col[0]}</dt><dd>${fmtC(tot)}</dd></div><div><dt>${vu}</dt><dd>${fmtC(deja)} <span class="hint">(${pc} %)</span></dd></div>
+      <div><dt>Reste dû</dt><dd><b>${fmtC(Math.max(0,c.reste))}</b></dd></div>${c.echeance&&c.reste>0?`<div><dt>Échéance</dt><dd class="${c.retard?'warn':''}">${dmy(c.echeance)}</dd></div>`:''}
+      <div><dt>Depuis le</dt><dd>${dmy(c.premier)}</dd></div></dl>
+    ${c.reste>0?formCredit(k,c):''}
+    <h3 class="csous">${ops.length?`Versements (${ops.length})`:'Aucun versement noté'}</h3>
+    ${ops.length?`<ul class="cops">${ops.map(e=>`<li><span>${dmy(e.date)}</span><span class="hint">${esc(nomCpt(e.compte))}</span><b>${fmtC(e.montant)}</b></li>`).join('')}</ul>`:''}
+    <div class="row" style="gap:8px;margin-top:10px"><button type="button" class="btn ghost small" data-f="${esc(fil)}">Voir les opérations au journal</button></div>`;
+  const f=el.querySelector('.pretform');if(f)majApres(f);
+  $('creditTitre').focus({preventScroll:true});   // le titre (pas un champ) : pas de clavier
+}
+function ouvrirCarte(k,key){navEtape(()=>{retourVue=null;view='patrimoine';carteCredit={k,key};render()});window.scrollTo({top:0,behavior:'instant'})}
+function fermerCarte(){if(history.state&&history.state.c)history.back();else{carteCredit=null;render()}}
 /* « Reste après » sous le montant, à chaque frappe ; prévient d'un trop-perçu / trop payé */
 function majApres(f){const k=f.dataset.k,c=LISTES[k].items().find(x=>x.key===f.dataset.key),o=f.querySelector('#prApres');if(!c||!o)return;
   const m=cfa(f.querySelector('#prM').value);if(!(m>0)){o.textContent='';return}const r=c.reste-m;
   o.className=r<0?'hint warn':'hint';
-  o.textContent=r>0?`Reste après : ${fmtC(r)} FCFA (versement partiel).`:r===0?`Reste après : 0 : ${k==='pret'?'soldé':'payé'} entièrement.`:`Plus que le reste dû : ${k==='pret'?'trop-perçu':'trop payé'} de ${fmtC(-r)} FCFA.`}
+  o.textContent=r>0?`Reste après : ${fmtC(r)} FCFA (versement partiel).`:r===0?`Reste après : 0 : ${k==='dette'?'réglée':'remboursé'} entièrement.`:`Plus que le reste dû : ${k==='pret'?'trop-perçu':'trop payé'} de ${fmtC(-r)} FCFA.`;
+  const sc=f.querySelector('.prCnom'),sp=f.querySelector('.prPnom');if(sc)sc.textContent=nomCpt(f.querySelector('#prC').value);
+  if(sp&&f.querySelector('#prP'))sp.textContent=(CAT[f.querySelector('#prP').value]||CAT.autre).label}
 function ligneCredit(k,c){
-  const rest=c.reste>0?fmtM(c.reste):c.reste<0?(k==='pret'?'trop-perçu ':'trop payé ')+fmtM(-c.reste):k==='pret'?'soldé':'payé',ouv=c.reste>0&&ouvertL[k]===c.key;
-  const fil=c.filtre||'p:'+c.key,attr=c.reste>0?`data-ouvre="${esc(c.key)}" aria-expanded="${ouv}"`:`data-f="${esc(fil)}"`;
+  const fil=c.filtre||'p:'+c.key,rest=c.reste>0?fmtM(c.reste):tagCredit(k,c);
   const nom=`<span class="pnom">${esc(c.nom)}</span>`+(k==='dette'&&c.libelle&&!normTxt(c.libelle).includes(normTxt(c.nom))?`<span class="hint pdet">${esc(c.libelle)}</span>`:'');
-  let h=`<tr class="click${c.reste<=0?' solde':''}${ouv?' sel':''}" ${attr} tabindex="0"><td class="pqui">${nom}<span class="hint pdet pdate" title="${c.reste>0?'depuis le '+dmy(c.premier):(k==='pret'?'soldé le ':'payé le ')+dmy(c.dernier)}">${c.reste>0?dmy(c.premier):(k==='pret'?'soldé ':'payé ')+dmy(c.dernier)}</span></td><td>${fmtM(k==='pret'?c.prete:c.du)}</td><td>${(k==='pret'?c.rembourse:c.paye)?fmtM(k==='pret'?c.rembourse:c.paye):'–'}</td><td class="${c.retard?'warn':''}"><b>${rest}</b></td><td class="${c.retard?'warn':''}">${c.echeance&&c.reste>0?dmy(c.echeance)+(c.retard?' · en retard':''):'–'}</td></tr>`;
-  if(ouv)h+=`<tr class="pretrem"><td colspan="5">${formCredit(k,c)}</td></tr>`;
-  return h}
+  return `<tr class="click${c.reste<=0?' solde':''}" data-ouvre="${esc(c.key)}" data-k="${k}" tabindex="0" aria-label="${esc(c.nom)} : ouvrir sa carte"><td class="pqui">${nom}<span class="hint pdet pdate" title="${c.reste>0?'depuis le '+dmy(c.premier):'dernier versement le '+dmy(c.dernier)}">${dmy(c.reste>0?c.premier:c.dernier)}</span></td><td>${fmtM(k==='pret'?c.prete:c.du)}</td><td>${(k==='pret'?c.rembourse:c.paye)?fmtM(k==='pret'?c.rembourse:c.paye):'–'}</td><td class="${c.retard?'warn':''}"><b>${rest}</b></td><td class="${c.retard?'warn':''}">${c.echeance&&c.reste>0?dmy(c.echeance)+(c.retard?' · en retard':''):'–'}</td></tr>`}
 function renderCredits(k){
   const L=LISTES[k],cs=L.items(),el=$(L.el);
   if(!cs.length){el.innerHTML=L.vide;return}
   const enCours=cs.filter(c=>c.reste>0).sort(parRecent),soldes=cs.filter(c=>c.reste<=0).sort(parRecent);
-  if(ouvertL[k]&&!enCours.some(c=>c.key===ouvertL[k]))ouvertL[k]=null;
   const tete=`<thead><tr><th>${L.qui}</th><th>${L.col[0]}</th><th>${L.col[1]}</th><th>Reste dû</th><th>Échéance</th></tr></thead>`;
   const tot=enCours.reduce((s,c)=>s+c.reste,0),li=c=>ligneCredit(k,c);
   let h=enCours.length?`<div class="tbl fige pretstbl"><table>${tete}<tbody>${enCours.map(li).join('')}
@@ -486,44 +507,36 @@ function renderCredits(k){
     <div class="tbl fige pretstbl"><table>${tete}<tbody>${soldes.map(li).join('')}</tbody></table></div></details>`;
   el.innerHTML=h;
   el.querySelectorAll('.pretstbl').forEach(cinqLignes);
-  const f=el.querySelector('.pretform');if(f){majApres(f);const m=f.querySelector('#prM');m.focus();m.select()}
 }
 const renderPrets=()=>renderCredits('pret'),renderDettes=()=>renderCredits('dette');
-/* hauteur du cadre = titres + 5 premières lignes (et le formulaire ouvert, et le total) ; le reste défile */
+/* hauteur du cadre = titres + 5 premières lignes (et le total) ; le reste défile */
 function cinqLignes(t){const rows=[...t.querySelectorAll('tbody tr.click')];if(rows.length<=5){t.style.maxHeight='none';return}
   const tab=t.querySelector('table'),r=rows[5],tot=t.querySelector('tr.tot');if(!r.offsetHeight)return;
   t.style.maxHeight=(r.offsetTop-tab.offsetTop+(tot?tot.offsetHeight:0)+2)+'px'}
-/* comportements communs au formulaire, dans une liste ou dans la fenêtre du journal */
-function brancherCredit(el,fermer){
-  el.addEventListener('input',ev=>{const f=ev.target.closest('.pretform');if(f&&ev.target.id==='prM')majApres(f)});
-  el.addEventListener('click',ev=>{const b=ev.target.closest('[data-pm]');if(!b)return;const f=b.closest('.pretform'),m=f.querySelector('#prM');
-    m.value=versSaisie(+b.dataset.pm);majApres(f);m.focus()});
-  el.addEventListener('submit',ev=>{const f=ev.target.closest('.pretform');if(!f)return;ev.preventDefault();noterRemboursement(f)});
-  el.addEventListener('click',ev=>{if(ev.target.closest('[data-pferme]'))fermer()})}
 for(const k of Object.keys(LISTES)){const el=$(LISTES[k].el);
   el.addEventListener('toggle',ev=>{if(ev.target.classList.contains('pretshist')){histVu[k]=ev.target.open;if(histVu[k])ev.target.querySelectorAll('.pretstbl').forEach(cinqLignes)}},true);
-  brancherCredit(el,()=>{ouvertL[k]=null;renderCredits(k)});
-  el.addEventListener('click',ev=>{if(ev.target.closest('.pretform'))return;
-    const tr=ev.target.closest('tr[data-ouvre]');if(!tr)return;
-    ouvertL[k]=ouvertL[k]===tr.dataset.ouvre?null:tr.dataset.ouvre;renderCredits(k)});
-  el.addEventListener('keydown',ev=>{const tr=ev.target.closest('tr[data-ouvre],tr[data-f]');if(tr&&ev.target===tr&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();tr.click()}})}
+  el.addEventListener('click',ev=>{const tr=ev.target.closest('tr[data-ouvre]');if(tr)ouvrirCarte(k,tr.dataset.ouvre)});
+  el.addEventListener('keydown',ev=>{const tr=ev.target.closest('tr[data-ouvre]');if(tr&&ev.target===tr&&(ev.key==='Enter'||ev.key===' ')){ev.preventDefault();tr.click()}})}
+{const el=$('creditCorps');
+  el.addEventListener('input',ev=>{const f=ev.target.closest('.pretform');if(f&&ev.target.id==='prM')majApres(f)});
+  el.addEventListener('change',ev=>{const f=ev.target.closest('.pretform');if(f&&(ev.target.id==='prC'||ev.target.id==='prP'))majApres(f)});
+  el.addEventListener('click',ev=>{const b=ev.target.closest('[data-pm]');if(!b)return;const f=b.closest('.pretform'),m=f.querySelector('#prM');m.value=versSaisie(+b.dataset.pm);majApres(f)});
+  el.addEventListener('submit',ev=>{const f=ev.target.closest('.pretform');if(!f)return;ev.preventDefault();noterRemboursement(f)})}
+$('creditRetour').onclick=fermerCarte;
 /* depuis le journal (02/12) : bouton « Rembourser » / « Payer » / « Encaisser » sur la ligne d'un prêt, d'une dette ou d'une
-   vente encore dus ; ouvre le même formulaire dans une fenêtre */
+   vente encore dus ; il ouvre leur carte. Réglé (03/12) : étiquette « Remboursé » / « Réglée » / « Encaissée » à la place. */
 function creditDe(e){
   if(e.nature==='pret'||e.nature==='remboursement'){const c=creances().find(x=>x.key===normTxt(e.personne));return c?{k:'pret',c}:null}
   if(e.nature==='cession'){const c=creances().find(x=>x.key==='vente:'+e.bien);return c?{k:'pret',c}:null}
   const id=e.nature==='dette'?e.id:e.dette;if(!id)return null;const c=dettes().find(x=>x.id===id);return c?{k:'dette',c}:null}
 function boutonCredit(e){if(!['pret','remboursement','cession','dette','paiement'].includes(e.nature)&&!e.dette)return '';
-  const x=creditDe(e);if(!x||x.c.reste<=0)return '';const lab=LISTES[x.k].bouton(x.c)==='Remboursement'?'Rembourser':LISTES[x.k].bouton(x.c);
+  const x=creditDe(e);if(!x)return '';
+  // la ligne du prêt lui-même : remboursé quand les remboursements (imputés aux plus anciens) le couvrent
+  const regle=e.nature==='pret'?PRET_RESTE[e.id]===0:x.c.reste<=0;
+  if(regle)return (e.nature==='pret'||e.nature==='dette'||e.nature==='cession'&&x.c.reste<=0)?`<span class="jcredit tagc ok">${e.nature==='dette'?'Réglée':e.nature==='cession'?'Encaissée':'Remboursé'}</span>`:'';
+  const lab=LISTES[x.k].bouton(x.c)==='Remboursement'?'Rembourser':LISTES[x.k].bouton(x.c);
   return `<button type="button" class="btn ghost small jcredit" data-credit="${x.k}|${esc(x.c.key)}" aria-label="${esc(lab+' : '+x.c.nom+', reste '+fmtC(x.c.reste)+' FCFA')}">${icn('i-pieces')}<span>${lab}</span></button>`}
-function ouvrirCredit(k,key){const c=LISTES[k].items().find(x=>x.key===key);if(!c)return;
-  ouvertL.pret=ouvertL.dette=null;if(view==='patrimoine')render();   // un seul formulaire ouvert (mêmes identifiants de champs)
-  const d=$('dlgCredit');$('dlgCreditTitre').textContent=`${LISTES[k].bouton(c)==='Remboursement'?'Remboursement':LISTES[k].bouton(c)==='Payer'?'Paiement':'Encaissement'} : ${c.nom}`;
-  $('dlgCreditCorps').innerHTML=formCredit(k,c);const f=d.querySelector('.pretform');majApres(f);
-  if(typeof d.showModal==='function')d.showModal();const m=f.querySelector('#prM');m.focus();m.select()}
-brancherCredit($('dlgCredit'),()=>$('dlgCredit').close());
-$('dlgCredit').addEventListener('click',ev=>{if(ev.target.closest('[data-f]'))$('dlgCredit').close()});
-$('dlgCredit').addEventListener('close',()=>{$('dlgCreditCorps').innerHTML=''});
+function ouvrirCredit(k,key){ouvrirCarte(k,key)}
 async function noterRemboursement(f){
   const k=f.dataset.k,c=LISTES[k].items().find(x=>x.key===f.dataset.key),msg=t=>{f.querySelector('.pretmsg').textContent=t};if(!c)return;
   const montant=cfa(f.querySelector('#prM').value),date=f.querySelector('#prD').value,compte=f.querySelector('#prC').value,min=f.dataset.min;
@@ -544,8 +557,8 @@ async function noterRemboursement(f){
   const note=[reste<0?`Attention : c'est ${fmtC(-reste)} FCFA de plus que le reste dû.`:'',op.nature==='paiement'?"Remboursement d'emprunt : il sort du compte sans compter comme une dépense.":op.nature==='depense'?'Le paiement est noté comme une dépense, à cette date.':''].filter(Boolean).join(' ');
   if(!await dialogue(`${quoi} : à confirmer`,lignes,note))return msg('Rien n\'a été enregistré.');
   const bt=f.querySelector('[type=submit]');bt.disabled=true;
-  try{const x=await api.add({...op,date,montant,compte,cree:new Date().toISOString()});ouvertL[k]=null;if($('dlgCredit').open)$('dlgCredit').close();render();
-    const t=`${quoi} de ${fmtC(montant)} FCFA noté (${c.nom}) : ${reste>0?`reste dû ${fmtC(reste)} FCFA`:reste<0?`${k==='pret'?'trop-perçu':'trop payé'} ${fmtC(-reste)} FCFA`:k==='pret'?'soldé':'payé'}.`;
+  try{const x=await api.add({...op,date,montant,compte,cree:new Date().toISOString()});render();   // la carte reste ouverte, à jour
+    const t=`${quoi} de ${fmtC(montant)} FCFA noté (${c.nom}) : ${reste>0?`reste dû ${fmtC(reste)} FCFA`:reste<0?`${k==='pret'?'trop-perçu':'trop payé'} ${fmtC(-reste)} FCFA`:k==='dette'?'réglée':'remboursé'}.`;
     annulable(t,async()=>{await api.del(x.id);render()})}
   catch(e){bt.disabled=false;msg(e.message||"L'enregistrement a échoué.")}}
 document.querySelector('.wrap').addEventListener('click',ev=>{const t=ev.target.closest('[data-f]');if(t&&!t.closest('#bars'))voirJournal(t.dataset.f)});

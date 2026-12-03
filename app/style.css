@@ -699,6 +699,26 @@ main.wrap>header{position:sticky;top:0;z-index:41;background:var(--bg);margin:-8
 .pops{flex:1 1 100%}.pops summary{cursor:pointer;color:var(--muted);font-size:.84rem}
 .pops ul{margin:4.2px 0 0;padding:0;list-style:none;font-size:.84rem}.pops li{display:flex;gap:8.4px;padding:2px 0;border-bottom:1px dashed var(--line)}
 .pops li b{font-family:var(--f-num);margin-left:auto}
-#dlgCredit .pretform{width:auto;position:static}
 .item .jcredit{grid-column:1;grid-row:2;justify-self:start;padding:3.15px 10.5px;font-size:.8rem;margin-top:-4.2px}
 .pretform .field:has(#prM){flex:1 1 100%}
+/* carte d'un prêt / d'une dette (03/12) */
+.tagc{display:inline-block;padding:2.1px 8.4px;border-radius:99px;font-size:.76rem;font-weight:700;font-family:var(--f-body);letter-spacing:.02em;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.tagc.ok{background:color-mix(in srgb,var(--ok) 16%,transparent);color:var(--ok)}
+.tagc.warn{background:color-mix(in srgb,var(--warn) 14%,transparent);color:var(--warn)}
+span.jcredit.tagc{padding:2.1px 8.4px;font-size:.74rem;margin-top:-2.1px}
+#creditPanel .cstat{display:flex;flex-wrap:wrap;gap:6.3px;align-items:center;margin:4.2px 0 10.5px}
+#creditPanel .pavance{margin-bottom:8.4px}
+.ckv{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.4em,1fr));gap:8.4px 14.7px;margin:0 0 14.7px}
+.ckv div{display:flex;flex-direction:column}.ckv dt{font-size:.74rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.ckv dd{margin:0;font-family:var(--f-num);font-size:1.05rem}
+#creditPanel .pretform{width:auto;position:static;border-top:1px solid var(--line);padding-top:12.6px}
+#creditPanel .pretform .field:has(#prD){flex:1 1 100%}
+.prmontant{font-size:1.4rem!important;font-family:var(--f-num);font-weight:700}
+#creditPanel .pretact .btn{width:100%;justify-content:center;padding:12.6px}
+.popts{flex:1 1 100%}.popts summary{cursor:pointer;color:var(--muted);font-size:.86rem}
+.poptsc{display:flex;flex-wrap:wrap;gap:8.4px 12.6px;margin-top:8.4px}.poptsc .field{flex:1 1 140px;margin:0}.poptsc .prapide{flex:1 1 100%;margin:0}
+.csous{font-size:.95rem;margin:16.8px 0 6.3px}
+.cops{list-style:none;margin:0;padding:0}.cops li{display:grid;grid-template-columns:auto 1fr auto;gap:10.5px;padding:6.3px 0;border-bottom:1px dashed var(--line)}
+.cops li b{font-family:var(--f-num)}
+#creditPanel>.retmenu{display:flex;align-items:center;gap:12px;margin:0 0 8.4px;flex-wrap:wrap}
+#creditTitre:focus{outline:none}

@@ -114,12 +114,15 @@ const color=id=>{const c=((CAT[id]||CAT.autre||{}).couleur)||'#9a968c';return so
 const normTxt=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
 function wordPos(L,k){let i=L.indexOf(k);while(i>=0){if(i===0||!/[a-z0-9]/.test(L[i-1]))return i;i=L.indexOf(k,i+1)}return -1}
 const hasWord=(L,k)=>wordPos(L,k)>=0;
-/* Poste d'une dépense : 1) libellé associé exactement à un poste ; 2) sinon le premier poste dont un mot-clé apparaît en début de mot */
+/* Poste d'une dépense : 1) libellé associé exactement à un poste ; 2) sinon le poste dont le mot-clé trouvé (en début de mot)
+   est le PLUS LONG, à égalité le premier dans l'ordre des postes (règle de l'utilisateur, 2026-12-03 : le mot le plus précis
+   l'emporte — « données » sur « don », « bureau » sur « sucre », « forfait » sur un prénom) */
 function guessCat(lib,list=CATS){
   const L=normTxt(lib);if(!L)return 'autre';
   for(const c of list)if(c.mots.some(m=>normTxt(m)===L))return c.id;
-  for(const c of list){if(c.id==='autre')continue;if(c.mots.some(m=>{const k=normTxt(m);return k&&hasWord(L,k)}))return c.id}
-  return 'autre';
+  let best='autre',lg=0;
+  for(const c of list){if(c.id==='autre')continue;for(const m of c.mots){const k=normTxt(m);if(k&&k.length>lg&&hasWord(L,k)){best=c.id;lg=k.length}}}
+  return best;
 }
 const $=id=>document.getElementById(id);
 const doux=()=>window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
@@ -154,7 +157,8 @@ const MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.',
 /* Saisie des montants. Par défaut : le vrai montant en francs CFA (10000 = 10 000 FCFA).
    Option (Données et réglages › Saisie, propre à chaque appareil) : en milliers, 10 → 10 000 CFA,
    2,65 → 2 650 ; dans ce mode, un nombre de 10 000 ou plus reste un montant complet (25000 → 25 000). */
-var navCle='',navRetour=false,navPret=false,menuReglages=false;   // menuReglages : Données et réglages montre son MENU (≡), pas une page   // bouton retour (voir « bouton retour ») ; var : lisibles dès le premier affichage
+var navCle='',navRetour=false,navPret=false,menuReglages=false,carteCredit=null;   // carteCredit (03/12) : {k, key} de la carte d'un prêt / d'une dette ouverte dans Patrimoine
+   // menuReglages : Données et réglages montre son MENU (≡), pas une page   // bouton retour (voir « bouton retour ») ; var : lisibles dès le premier affichage
 let saisieSeule=false;   // vrai quand Données et réglages a été ouvert par le bouton « Saisir »
 let SAISIE_K=lsGet('daftar-saisie-milliers')==='1';
 const num=s=>parseFloat(String(s).replace(',','.').replace(/[\s  ]/g,''));
@@ -533,6 +537,7 @@ function etatCompte(c){
   return {solde:(last?last.solde:0)+apres.reduce((s,e)=>s+effet(e,c.id),0),last,n:apres.length,hist,ecarts:hist.filter(h=>h.ecart)};
 }
 /* Créances : un compte par personne, ouvert par un prêt, réduit par les remboursements jusqu'à zéro */
+const PRET_RESTE={};   // id d'un prêt → ce qui en reste dû (rempli par creances)
 function creances(){
   const g=new Map();
   for(const e of sorted(all)){
@@ -544,7 +549,7 @@ function creances(){
   /* remboursements partiels (vérifié le 02/12) : imputés aux prêts les plus anciens d'abord. « Depuis le » et l'échéance sont
      ceux des prêts PAS encore remboursés : un ancien prêt soldé ne met plus en retard un nouveau prêt à la même personne */
   for(const x of g.values()){let r=x.rembourse;const ouverts=[];
-    for(const p of x.prets){const imp=Math.min(r,p.montant);r-=imp;if(p.montant-imp>0)ouverts.push(p)}
+    for(const p of x.prets){const imp=Math.min(r,p.montant);r-=imp;PRET_RESTE[p.id]=p.montant-imp;if(p.montant-imp>0)ouverts.push(p)}
     if(ouverts.length){x.premier=ouverts[0].date;x.echeance=ouverts.filter(p=>p.echeance).map(p=>p.echeance).sort()[0]||''}
     delete x.prets}
   // vente d'un bien avec un reste dû (01/12) : une créance sur l'acheteur, réduite par les encaissements (opérations « cession »)
@@ -654,7 +659,7 @@ function guessOp(lib){
    le bouton retour (téléphone, navigateur, APK via @capacitor/app) ramène à l'étape précédente au lieu de fermer Daftar.
    Une fenêtre ouverte (confirmation, engin…) se ferme d'abord. Seul le premier écran laisse sortir de l'application. */
 function ongletActif(){const t=tabs.find(([tt])=>$(tt).getAttribute('aria-selected')==='true');return t?t[0]:'tOne'}
-function etatNav(){return {v:view,t:view==='donnees'?ongletActif():'',s:view==='donnees'&&saisieSeule?1:0,m:view==='donnees'&&!saisieSeule&&menuReglages?1:0}}
+function etatNav(){return {v:view,t:view==='donnees'?ongletActif():'',s:view==='donnees'&&saisieSeule?1:0,m:view==='donnees'&&!saisieSeule&&menuReglages?1:0,c:view==='patrimoine'&&carteCredit?carteCredit.k+'|'+carteCredit.key:''}}
 /* plusieurs changements (vue + onglet) = une seule étape de l'historique */
 function navEtape(fn){const r=navRetour;navRetour=true;try{fn()}finally{navRetour=r;navNoter()}}
 /* appelée par render() et showTab() ; ignore les affichages faits pendant le chargement du script (navPret) */
@@ -664,5 +669,5 @@ addEventListener('popstate',ev=>{
   const ouv=[...document.querySelectorAll('dialog[open]')];
   if(ouv.length){ouv.forEach(d=>d.close());try{history.pushState(etatNav(),'')}catch(e){note('historique (bouton retour)',e)}return}   // retour = fermer la fenêtre
   const st=ev.state;if(!st||!st.v)return;
-  navRetour=true;try{if(st.v!=='donnees'&&editId)resetForm();view=st.v;saisieSeule=!!st.s;menuReglages=!!st.m;if(st.t)showTab(st.t,false,true);render();window.scrollTo(0,0)}finally{navRetour=false}
+  navRetour=true;try{if(st.v!=='donnees'&&editId)resetForm();view=st.v;saisieSeule=!!st.s;menuReglages=!!st.m;carteCredit=st.c?{k:st.c.slice(0,st.c.indexOf('|')),key:st.c.slice(st.c.indexOf('|')+1)}:null;if(st.t)showTab(st.t,false,true);render();window.scrollTo(0,0)}finally{navRetour=false}
   navCle=JSON.stringify(etatNav())});

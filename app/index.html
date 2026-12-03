@@ -185,6 +185,10 @@
     <div class="phead"><h2>Dettes</h2><span class="hint">Ce que vous devez · touchez une ligne pour payer</span></div>
     <div id="dettesList"></div>
   </section>
+  <section class="panel" aria-labelledby="creditTitre" id="creditPanel" hidden>
+    <div class="retmenu"><button type="button" class="btn ghost" id="creditRetour" aria-label="Retour au tableau">‹ Retour</button><h2 id="creditTitre" class="titrepage" tabindex="-1"></h2></div>
+    <div id="creditCorps"></div>
+  </section>
 
   <section class="panel" aria-labelledby="hubTitre" id="biensHub" hidden>
     <div class="phead"><h2 class="sub" id="hubTitre">Mes biens</h2><span class="hint">touchez un bien pour l'ouvrir (Modifier, Vendre : dans sa fiche)</span></div>
@@ -554,10 +558,6 @@ SOFTWARE.</pre></details>
   <div id="retChoix" class="retchoix" role="group" aria-labelledby="retTitre"></div>
   <p class="hint" id="retErr" role="alert"></p>
   <div class="row"><button class="btn" id="retOk" type="button" disabled>Rétablir</button><button class="btn ghost" id="retNon" type="button">Fermer</button></div>
-</dialog>
-<dialog id="dlgCredit" class="confirm" aria-labelledby="dlgCreditTitre">
-  <h2 id="dlgCreditTitre" style="font-size:1.15rem;margin:0 0 10px"></h2>
-  <div id="dlgCreditCorps"></div>
 </dialog>
 <dialog id="dlgOp" class="confirm" aria-labelledby="dlgTitre">
   <h3 id="dlgTitre">Vérifier avant d'enregistrer</h3>
