@@ -86,6 +86,33 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
     {const f=document.querySelectorAll('#evtList .fiche,#pjList .fiche');const m=f[0]&&f[0].querySelector('.fmod');
      if(f.length>=2&&m){m.click();await pause();const ouvert=document.querySelector('#evtList .fiche.edit');
        if(ouvert){ouvert.querySelector('.fno').click();await pause();if(!document.querySelector('#evtList .fiche.edit'))vu.push('fiches')}}}
+    // historique d'un compte (04/12) : écran à part ; une opération s'y modifie (retour à l'historique) ; Retour → comptes
+    {document.getElementById('aFin').click();await pause();document.getElementById('vPat').click();await pause();
+     const h=document.querySelector('#comptesList [data-hist]');
+     if(h){h.click();await pause();const courbe=!!document.querySelector('#cptHistResume .hcourbe path.hsolde'),ok=courbe&&!document.getElementById('cptHistPanel').hidden&&document.getElementById('comptesPanel').hidden&&document.querySelector('#cptHistList .item');
+       const it=document.querySelector('#cptHistList .item .lib');if(ok&&it){it.click();await pause();const ed=view==='donnees'&&!!editId;
+         document.getElementById('editCancel').click();await pause();await pause();
+         const back=view==='patrimoine'&&carteCompte&&!document.getElementById('cptHistPanel').hidden;
+         document.getElementById('cptHistRetour').click();await pause();await pause();
+         diag.push('historique : '+JSON.stringify({ok:!!ok,ed,back,fin:!carteCompte}));
+         if(ed&&back&&!carteCompte&&!document.getElementById('comptesPanel').hidden)vu.push('histCompte')}}}
+    // bouton retour du téléphone (04/12) : il ferme d'abord un formulaire ouvert dans la page ; après la modification d'une
+    // opération, il ne ramène plus au formulaire vide (l'étape d'édition est retirée de l'historique)
+    // (pas en démo : le bouton retour y est neutralisé, seul « Quitter la démo » en sort)
+    if(!MODE_DEMO){const bk=async()=>{history.back();await pause();await pause()};
+     document.getElementById('aFin').click();await pause();document.getElementById('vPat').click();await pause();
+     document.querySelector('#comptesList [data-rel]').click();await pause();const o1=!!releveOuvert;await bk();
+     const r1=o1&&!releveOuvert&&view==='patrimoine';
+     document.querySelector('#comptesList [data-hist]').click();await pause();document.querySelector('#cptHistList .item .lib').click();await pause();
+     document.getElementById('editCancel').click();await pause();await pause();const r2=view==='patrimoine'&&!!carteCompte;await bk();
+     const r3=view==='patrimoine'&&!carteCompte;
+     diag.push('retour : '+JSON.stringify({r1,r2,r3}));if(r1&&r2&&r3)vu.push('retourTel')}
+    // projet sans bien (04/12) : un événement de type Projet ; « + Dépense » d'un événement : dépense rattachée à l'événement
+    {document.getElementById('aDon').click();await pause();document.getElementById('tEvt').click();await pause();
+     document.getElementById('pjAddLibre').click();await pause();const r=[...document.querySelectorAll('#evtList .evrow')].pop();
+     const ok1=r&&r.querySelector('.eType').value==='projet'&&r.querySelector('.eStat').value==='etude'&&r.classList.contains('edit');
+     openEvt();await pause();const d=document.querySelector('#evtList [data-evdep]');
+     if(d){const id=d.dataset.evdep;d.click();await pause();if(ok1&&$('fNat').value==='depense'&&$('fEvt').value===id&&!$('wEvt').hidden)vu.push('projetLibre');resetForm()}}
     document.getElementById('aDon').click();await pause();
     // menu ≡ : aucun panneau visible ; export Excel ouvert depuis le menu
     const S=document.getElementById('saisie');
@@ -258,9 +285,9 @@ class Navigateur(unittest.TestCase):
         self.assertIn("logoAccueil", b["vu"], "le logo ne ramène pas à l'accueil")
         b_diag = b.get("diag")
         if not autonome:   # corbeille et retour par type : mode ordinateur seulement (voir le parcours)
-            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour"):
+            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel"):
                 self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b.get("diag")))
-        for etape in ("hubSansActions", "vente", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas"):
+        for etape in ("hubSansActions", "vente", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "histCompte"):
             self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b_diag))
 
     def test_ordinateur(self):

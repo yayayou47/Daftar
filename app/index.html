@@ -185,6 +185,12 @@
     <div class="phead"><h2>Dettes</h2><span class="hint">Ce que vous devez · touchez une ligne pour payer</span></div>
     <div id="dettesList"></div>
   </section>
+  <section class="panel" aria-labelledby="cptHistTitre" id="cptHistPanel" hidden>
+    <div class="retmenu"><button type="button" class="btn ghost" id="cptHistRetour" aria-label="Retour aux comptes">‹ Retour</button><h2 id="cptHistTitre" class="titrepage" tabindex="-1"></h2></div>
+    <div id="cptHistResume"></div>
+    <div id="cptHistList" class="cpthist"></div>
+    <button type="button" class="btn ghost" id="cptHistPlus" hidden></button>
+  </section>
   <section class="panel" aria-labelledby="creditTitre" id="creditPanel" hidden>
     <div class="retmenu"><button type="button" class="btn ghost" id="creditRetour" aria-label="Retour au tableau">‹ Retour</button><h2 id="creditTitre" class="titrepage" tabindex="-1"></h2></div>
     <div id="creditCorps"></div>
@@ -282,11 +288,6 @@
 
   <section class="panel" aria-label="Données et réglages" id="saisie" tabindex="-1" hidden>
     <div class="tabs" role="tablist" aria-label="Données et réglages">
-      <div class="tgrp" role="presentation"><span class="tgl" aria-hidden="true">Saisir</span>
-        <button role="tab" id="tOne" aria-selected="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Une opération</span><span class="tdesc">Noter une dépense, un revenu, un virement, un prêt…</span><span class="chev" aria-hidden="true">›</span></button>
-        <button role="tab" id="tPaste" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-coller"/></svg><span>Coller une liste</span><span class="tdesc">Importer plusieurs lignes d'un coup</span><span class="chev" aria-hidden="true">›</span></button>
-        <button role="tab" id="tRel" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-releve"/></svg><span>Relevé bancaire</span><span class="tdesc">Comparer un relevé (PDF ou photo) au carnet</span><span class="chev" aria-hidden="true">›</span></button>
-      </div>
       <div class="tgrp" role="presentation"><span class="tgl" aria-hidden="true">Personnaliser</span>
         <button role="tab" id="tPostes" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-tag"/></svg><span>Postes et libellés</span><span class="tdesc">Catégories de dépenses, budgets, mots-clés</span><span class="chev" aria-hidden="true">›</span></button>
         <button role="tab" id="tCB" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-banque"/></svg><span>Comptes et biens</span><span class="tdesc">Comptes, comptes de tiers, biens et engins</span><span class="chev" aria-hidden="true">›</span></button>
@@ -296,6 +297,11 @@
         <button role="tab" id="tProg" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-cycle"/></svg><span>Programmées</span><span class="tdesc">Frais et intérêts à confirmer à chaque échéance</span><span class="chev" aria-hidden="true">›</span></button>
         <button role="tab" id="tSai" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-clavier"/></svg><span>Saisie</span><span class="tdesc">Montants en milliers, clavier, montants abrégés</span><span class="chev" aria-hidden="true">›</span></button>
         <button role="tab" id="tPar" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-change"/></svg><span>Parités</span><span class="tdesc">Devises d'affichage et taux de change</span><span class="chev" aria-hidden="true">›</span></button>
+      </div>
+      <div class="tgrp" role="presentation"><span class="tgl" aria-hidden="true">Saisir</span>
+        <button role="tab" id="tOne" aria-selected="true"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Une opération</span><span class="tdesc">Noter une dépense, un revenu, un virement, un prêt…</span><span class="chev" aria-hidden="true">›</span></button>
+        <button role="tab" id="tPaste" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-coller"/></svg><span>Coller une liste</span><span class="tdesc">Importer plusieurs lignes d'un coup</span><span class="chev" aria-hidden="true">›</span></button>
+        <button role="tab" id="tRel" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-releve"/></svg><span>Relevé bancaire</span><span class="tdesc">Comparer un relevé (PDF ou photo) au carnet</span><span class="chev" aria-hidden="true">›</span></button>
       </div>
       <div class="tgrp" role="presentation"><span class="tgl" aria-hidden="true">Sécurité</span>
         <button role="tab" id="tSav" aria-selected="false"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sauve"/></svg><span>Sauvegarde et retour</span><span class="tdesc">Exporter, corbeille, revenir en arrière</span><span class="chev" aria-hidden="true">›</span></button>
@@ -328,6 +334,7 @@
       <div class="field" id="wMoisR" hidden><label class="label" for="fMoisR">Revenu du mois de</label><select id="fMoisR" aria-describedby="fMoisRHint"></select><span class="hint" id="fMoisRHint">Une prime de novembre versée en décembre : choisissez novembre. Elle comptera dans les entrées et le taux d'épargne de novembre ; le journal et le solde du compte gardent la date du versement.</span></div>
       <div class="field" id="wEvt" hidden><label class="label" for="fEvt">Événement (facultatif)</label><select id="fEvt" aria-describedby="fEvtHint"></select><span class="hint" id="fEvtHint">Rattachée à un événement, l'opération compte comme exceptionnelle.</span></div>
       <div class="field" id="wVers" hidden><label class="label" for="fVers">Vers le compte</label><select id="fVers"></select></div>
+      <div class="field" id="wMV" hidden><label class="label" for="fMV" id="fMVLab">Montant reçu</label><input type="text" inputmode="decimal" id="fMV" autocomplete="off"><span class="hint">Vide : converti au taux actuel (Parités).</span></div>
       <div class="field" id="wPers" hidden><label class="label" for="fPers" id="fPersLab">Personne</label><input type="text" id="fPers" list="dlPers" autocomplete="off"><datalist id="dlPers"></datalist></div>
       <div class="field full" id="wRecu" hidden><label class="check"><input type="checkbox" id="fRecu"> <span>Argent reçu (emprunt) <span class="hint">(coché : la somme est entrée sur un compte et se rembourse sans être une dépense ; décoché : achat à crédit, rien ne bouge tant que vous n'avez pas payé, et le paiement sera une dépense)</span></span></label></div>
       <div class="field" id="wEch" hidden><label class="label" for="fEch">Échéance (facultatif)</label><input type="date" id="fEch"></div>
@@ -414,14 +421,14 @@
     <div class="row"><button class="btn ghost" type="button" id="progAdd">+ Frais ou abonnement</button><button class="btn ghost" type="button" id="progAddInt">+ Intérêts d'un compte</button><button class="btn" type="button" id="progSave">Enregistrer</button><span id="progMsg" class="muted" role="status"></span></div>
     </div>
     <div id="evtBox" hidden style="display:flex;flex-direction:column;gap:12px">
-    <div class="phead"><h3 class="sub">Événements</h3><span class="hint">Mariage, baptême, circoncision, voyage, projet…</span></div>
+    <div class="phead"><h3 class="sub">Événements</h3><span class="hint">Mariage, baptême, voyage, études, projet sans bien…</span></div>
     <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Une dépense ou un revenu rattaché à un événement est <b>exceptionnel</b> : il sort des dépenses courantes, des postes et des statistiques journalières, et apparaît dans la section « Exceptionnel » des vues Mois et Année, avec le total de l'événement. Les soldes des comptes, eux, comptent tout. Les mots-clés rattachent automatiquement une saisie (« tenue mariage Awa » → Mariage Awa).</div></details>
     <div id="evtList" class="evlist"></div>
     <div class="row"><button class="btn ghost" type="button" id="evtAdd">+ Ajouter un événement</button><button class="btn" type="button" id="evtSave">Enregistrer les événements</button><span id="evtMsg" class="muted" role="status"></span></div>
     <div class="phead"><h3 class="sub">Projets</h3><span class="hint">Construction d'une maison, aménagement d'un terrain, achat d'un engin…</span></div>
-    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Un projet se rattache à un <b>bien</b> : une maison, ou tout autre bien (terrain, engin…). Ses dépenses sont les <b>investissements</b> dans ce bien. Le budget (<span class="uS-court"></span>), l'échéance et la note servent aux perspectives : pour une maison, dans Mes biens › Maison. « Maison » donne au bien le carnet des travaux.</div></details>
+    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Un projet <b>sur un bien</b> se rattache à une maison ou à tout autre bien (terrain, engin…) : ses dépenses sont des <b>investissements</b> dans ce bien, elles s'ajoutent à sa valeur. Un projet <b>sans bien</b> (voyage, vacances, études) n'achète rien qui reste : c'est un <b>événement</b> (type Projet, Voyage, Études), ajouté à la liste des événements ci-dessus ; ses dépenses sont exceptionnelles, suivies contre son budget. Le budget (<span class="uS-court"></span>), l'échéance et la note servent aux perspectives : pour une maison, dans Mes biens › Maison. « Maison » donne au bien le carnet des travaux.</div></details>
     <div id="pjList" class="evlist"></div>
-    <div class="row"><button class="btn ghost" type="button" id="pjAdd">+ Ajouter un projet</button><button class="btn" type="button" id="pjSave">Enregistrer les projets</button><span id="pjMsg" class="muted" role="status"></span></div>
+    <div class="row"><button class="btn ghost" type="button" id="pjAdd">+ Projet sur un bien</button><button class="btn ghost" type="button" id="pjAddLibre">+ Projet sans bien (voyage, études…)</button><button class="btn" type="button" id="pjSave">Enregistrer les projets</button><span id="pjMsg" class="muted" role="status"></span></div>
     </div>
     <div id="foyBox" hidden style="display:flex;flex-direction:column;gap:12px">
     <div class="phead"><h3 class="sub">Foyers et membres</h3><span class="hint">Une dépense peut être commune au foyer ou destinée à un membre</span></div>

@@ -95,6 +95,7 @@ function majChamps(){
     const vid=$('fCatV').value==='entretien'&&isVidange({libelle:$('fLib').value})&&km>0;$('vidBox').hidden=!vid;
     if(vid){if(!touched.vidnext)$('fVidNext').value=Math.round(km+vd.intervalle);$('fVidU').textContent=UK(v);$('fVidInt').textContent=`(compteur + intervalle de ${nb(vd.intervalle)}, modifiable)`}}
   $('fCptLab').textContent={revenu:'Reçu sur',remboursement:'Reçu sur',virement:'Depuis le compte',dette:'Reçu sur'}[n]||'Payé avec';
+  majDevise();   // devise du compte choisi (04/12) ; l'aide du montant suit au changement de champ
   // « Emprunt remboursé » : seulement en modifiant un paiement existant (il se note depuis Patrimoine › Dettes)
   const op=$('fNat').querySelector('option[value="paiement"]');if(op)op.hidden=op.disabled=n!=='paiement';
 }
@@ -112,7 +113,7 @@ function deviner(){
   if(!touched.rev&&g.cat_revenu)$('fCatR').value=g.cat_revenu;
   if(!touched.evt)$('fEvt').value=g.evenement||'';
   pourAuto=g.pour&&g.pour.length?g.pour:null;
-  majChamps();
+  majChamps();amtHint();
   // ce que la reconnaissance a réglé (champs non modifiés à la main), affiché sous le libellé
   const n=$('fNat').value,bits=[];
   if(!touched.nat)bits.push(NAT[n].l.toLowerCase());
@@ -147,11 +148,25 @@ addEventListener('focus',nouveauJour);addEventListener('pageshow',nouveauJour);s
 fillSelects();
 const AMT_HINT=()=>SAISIE_K?'10 = 10 000 · 0,5 = 500':'par exemple 10000';   // court : le champ est sur une demi-ligne
 /* Une opération : le montant est toujours positif ; un signe − tapé devant veut dire « sortie » (dépense) */
-const amtNeg=()=>/^\s*[-−]/.test($('fAmt').value),amtVal=()=>cfa($('fAmt').value.replace(/^\s*[-−]\s*/,''));
-function amtHint(){const v=amtVal();$('fAmtHint').textContent=v>0?`= ${fmtC(v)} FCFA${amtNeg()?' · sortie':''}`:($('fAmt').value.trim()?'Montant non reconnu':AMT_HINT())}
+/* compte en devise (04/12) : le montant se tape dans la devise du compte choisi (2 décimales, sans « milliers ») ; amtVal()
+   rend toujours des francs CFA (au taux actuel), amtDev() le montant dans la devise */
+function devSaisie(){return $('fNat').value==='dette'&&!$('fRecu').checked?'XAF':devCpt($('fCpt').value)}
+function amtNeg(){return /^\s*[-−]/.test($('fAmt').value)}
+function amtBrut(){return $('fAmt').value.replace(/^\s*[-−]\s*/,'')}
+function amtDev(){if(devSaisie()==='XAF')return 0;const v=num(amtBrut());return v>0?Math.round(v*100)/100:NaN}
+function amtVal(){const d=devSaisie();if(d==='XAF')return cfa(amtBrut());const v=amtDev();return v>0?Math.round(v*(devInfo(d).taux||1)):NaN}
+/* virement vers un compte en devise : montant reçu (sinon converti au taux actuel) */
+function montantVers(){const v=$('fVers').value;if($('fNat').value!=='virement'||!enDevise(v))return 0;const t=$('fMV').value.trim();
+  if(t){const x=num(t);return x>0?Math.round(x*100)/100:NaN}const m=amtVal();return m>0?Math.round(m/(devInfo(devCpt(v)).taux||1)*100)/100:0}
+function majDevise(){const d=devSaisie(),D=devInfo(d);
+  document.querySelectorAll('#oneForm .uS').forEach(x=>x.textContent=d==='XAF'?(SAISIE_K?'(en milliers)':'(FCFA)'):`(en ${D.code})`);
+  const v=$('fVers').value,dv=$('fNat').value==='virement'&&enDevise(v);$('wMV').hidden=!dv;
+  if(dv){const Dv=devInfo(devCpt(v)),m=amtVal();$('fMVLab').textContent=`Montant reçu sur ${nomCpt(v)} (en ${Dv.code})`;$('fMV').placeholder=m>0?String(Math.round(m/(Dv.taux||1)*100)/100).replace('.',','):''}}
+function amtHint(){majDevise();const v=amtVal(),d=devSaisie();
+  $('fAmtHint').textContent=v>0?(d==='XAF'?`= ${fmtC(v)} FCFA`:`≈ ${fmtC(v)} FCFA au taux de ${String(devInfo(d).taux).replace('.',',')} FCFA pour 1 ${d}`)+(amtNeg()?' · sortie':''):($('fAmt').value.trim()?'Montant non reconnu':d==='XAF'?AMT_HINT():`Montant en ${d}, par exemple 12,50`)}
 $('fAmt').addEventListener('input',()=>{amtHint();if($('fNat').value==='cession')majChamps();if(amtNeg()&&!touched.nat&&['revenu','remboursement'].includes($('fNat').value)){$('fNat').value='depense';majChamps()}});
 ['input','change','compositionend'].forEach(t=>$('fLib').addEventListener(t,deviner));   // claviers de téléphone : la saisie prédictive n'émet pas toujours « input »
-[['fNat','nat'],['fCpt','cpt'],['fCat','cat'],['fVers','vers'],['fBien','bien'],['fPers','pers'],['fRecu','recu'],['fCatV','catv'],['fCatM','catm'],['fCatR','rev'],['fEvt','evt'],['fVeh','veh']].forEach(([i,k])=>$(i).addEventListener(i==='fPers'?'input':'change',()=>{touched[k]=true;majChamps()}));
+[['fNat','nat'],['fCpt','cpt'],['fCat','cat'],['fVers','vers'],['fBien','bien'],['fPers','pers'],['fRecu','recu'],['fCatV','catv'],['fCatM','catm'],['fCatR','rev'],['fEvt','evt'],['fVeh','veh']].forEach(([i,k])=>$(i).addEventListener(i==='fPers'?'input':'change',()=>{touched[k]=true;majChamps();amtHint()}));
 $('fKm').addEventListener('input',majChamps);
 $('fVidNext').addEventListener('input',()=>{touched.vidnext=true});
 const tabs=[['tOne','oneForm'],['tPaste','pasteBox'],['tRel','relBox'],['tPostes','posteBox'],['tCB','cbBox'],['tEvt','evtBox'],['tRev','revBox'],['tFoy','foyBox'],['tProg','progBox'],['tSai','saisieBox'],['tPar','paritesBox'],['tSav','savBox']];
@@ -224,7 +239,7 @@ majClavier();
 function majAbrege(){$('abregeK').checked=ABREGE;$('abregeKInfo').textContent=ABREGE?'Activé : les grands montants des cartes sont abrégés (K = milliers, M = millions) ; le montant exact apparaît en survolant le chiffre. Le journal et les tableaux restent en entier.':'Désactivé : les cartes affichent les montants en entier.'}
 $('abregeK').addEventListener('change',()=>{ABREGE=$('abregeK').checked;lsSet('daftar-abrege',ABREGE?'1':'0');majAbrege();render();status(ABREGE?'Montants abrégés dans les cartes.':'Montants en entier dans les cartes.')});
 majAbrege();
-function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fAchat').checked=false;$('fRecu').checked=false;detteLien='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
+function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fAchat').checked=false;$('fRecu').checked=false;detteLien='';$('fMV').value='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
 /* fenêtre de confirmation : résumé lisible de l'opération avant l'enregistrement (Échap ou « Modifier » = annuler) */
 /* ================= annuler : message en bas de l'écran, 10 secondes ================= */
 let toastT=null,HIST=null;
@@ -258,7 +273,7 @@ function fiches(liste,resume,saveId,rouvrir){
   liste.querySelectorAll(':scope>.cbrow,:scope>.evrow,:scope>.prow').forEach(r=>ficher(r,resume,!r.dataset.id&&!r.classList.contains('prow')));
   if(liste.dataset.fiches)return;liste.dataset.fiches='1';
   liste.addEventListener('click',ev=>{const b=ev.target.closest('.fmod,.fok,.fno');if(!b)return;const r=b.closest('.fiche');
-    if(b.classList.contains('fmod')){r.classList.add('edit');const f=r.querySelector(':scope>input:not([type=color]),:scope>select,:scope>span>input:not([type=color]),:scope>.pmain>input');if(f)f.focus()}
+    if(b.classList.contains('fmod')){r.classList.add('edit');const f=r.querySelector(':scope>input:not([type=color]),:scope>select,:scope>span>input:not([type=color]),:scope>.pmain>input,:scope .bChamp>input');if(f)f.focus()}
     else if(b.classList.contains('fok'))$(saveId).click();
     else rouvrir();majSale()})}
 const SALES=[['savePostes',()=>dirty,['posteList']],['saveCpt',()=>cbDirty,['cptEdit','cptEditT']],['saveBien',()=>cbDirty,['bienEdit']],
@@ -284,7 +299,7 @@ function dialogue(titre,lignes,note){
 function confirmerOp(doc,opt={}){
   const dlg=$('dlgOp');
   const lignes=[['Date',new Date(doc.date+'T12:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})],
-    ['Montant',`${fmtC(doc.montant)} FCFA`,'montant'],['Libellé',doc.libelle],['Nature',NAT[doc.nature].l]];
+    ['Montant',doc.montant_devise&&enDevise(doc.compte)?`${fmtDev(doc.montant_devise,devCpt(doc.compte))} (≈ ${fmtC(doc.montant)} FCFA)`:`${fmtC(doc.montant)} FCFA`,'montant'],['Libellé',doc.libelle],['Nature',NAT[doc.nature].l]];
   if(doc.nature==='virement')lignes.push(['Virement',`${nomCpt(doc.compte)} → ${nomCpt(doc.vers)}`]);
   else if(doc.nature==='dette')lignes.push(doc.recu?['Emprunt',`reçu sur ${nomCpt(doc.compte)} ; remboursé plus tard sans compter comme une dépense`]:['Achat à crédit',"rien n'est payé maintenant : la dette est inscrite et compte en moins dans le patrimoine ; payée plus tard depuis Patrimoine › Dettes, elle deviendra une dépense"+(CAT[doc.categorie]?` (${CAT[doc.categorie].label})`:'')]);
   else lignes.push([{revenu:'Reçu sur',remboursement:'Reçu sur'}[doc.nature]||'Payé avec',nomCpt(doc.compte)]);
@@ -318,14 +333,19 @@ function confirmerOp(doc,opt={}){
 let retourVue=null;
 /* après une modification (ou son annulation) : retour à la vue ET à la position d'où on l'a ouverte (demande du 28/11) */
 let retourY=0;
-function revenir(){if(retourVue){view=retourVue;retourVue=null;render();const y=retourY;let n=0;
+/* 04/12 : la modification avait ajouté une étape (formulaire) à l'historique du navigateur ; on la RETIRE (history.back) au
+   lieu d'en empiler une nouvelle, sinon le bouton retour du téléphone ramenait au formulaire vide */
+let editEtape=false;
+function revenir(){if(retourVue&&editEtape&&history.state&&history.state.v==='donnees'){editEtape=false;retourPop={y:retourY};retourVue=null;history.back();return}
+  editEtape=false;
+  if(retourVue){view=retourVue;retourVue=null;render();const y=retourY;let n=0;
   // les cartes (content-visibility) prennent leur hauteur au défilement : on recale quelques fois
   const caler=()=>{window.scrollTo({top:y,behavior:'instant'});if(++n<5&&Math.abs(window.scrollY-y)>4)requestAnimationFrame(caler)};requestAnimationFrame(caler)}}
 $('editCancel').onclick=()=>{resetForm();$('addMsg').textContent='';revenir()};
 function startEdit(id){
   const e=all.find(x=>x.id===id);if(!e)return;
-  navEtape(()=>{editId=id;saisieSeule=false;if(view!=='donnees'){retourVue=view;retourY=window.scrollY;view='donnees'}showTab('tOne')});
-  $('fDate').value=e.date;$('fAmt').value=versSaisie(e.montant);$('fLib').value=e.libelle;$('fNat').value=e.nature;$('fCpt').value=e.compte;
+  navEtape(()=>{editId=id;saisieSeule=false;if(view!=='donnees'){retourVue=view;retourY=window.scrollY;view='donnees';editEtape=true}showTab('tOne')});
+  $('fDate').value=e.date;$('fAmt').value=e.montant_devise&&enDevise(e.compte)?String(e.montant_devise).replace('.',','):versSaisie(e.montant);$('fMV').value=e.montant_vers?String(e.montant_vers).replace('.',','):'';$('fLib').value=e.libelle;$('fNat').value=e.nature;$('fCpt').value=e.compte;
   $('fCat').value=e.categorie||'autre';$('fVers').value=e.vers;$('fPers').value=e.personne;$('fEch').value=e.echeance;$('fBien').value=e.bien;$('fAchat').checked=!!e.achat;$('fRecu').checked=!!e.recu;detteLien=e.dette||'';$('fRem').value=e.remarque;
   $('fCatM').value=e.cat_maison||guessCatM(e.libelle);$('fCatV').value=e.cat_vehicule||guessCatV(e.libelle);$('fKm').value=e.km||'';$('fQty').value=e.quantite?String(e.quantite).replace('.',','):'';$('fUnit').value=e.unite==='u'?'u':'L';$('fVid').checked=false;
   $('fCatR').value=e.nature==='revenu'?catRev(e):'autre';$('fEvt').value=e.evenement||'';
@@ -342,6 +362,7 @@ function docOp(o){
   const d={date:o.date,montant:o.montant,libelle:o.libelle,nature:o.nature,compte:o.compte,cree:o.cree};
   if(o.nature==='depense')d.categorie=o.categorie;
   if(o.nature==='virement')d.vers=o.vers;
+  if(o.montant_devise>0)d.montant_devise=o.montant_devise;if(o.nature==='virement'&&o.montant_vers>0)d.montant_vers=o.montant_vers;   // comptes en devise (04/12)
   if(o.nature==='pret'||o.nature==='remboursement'){d.personne=o.personne;if(o.nature==='pret'&&o.echeance)d.echeance=o.echeance}
   if(o.nature==='dette'){d.personne=o.personne;if(o.echeance)d.echeance=o.echeance;if(o.recu)d.recu=true;else if(o.categorie)d.categorie=o.categorie}
   if((o.nature==='depense'||o.nature==='paiement')&&o.dette)d.dette=o.dette;   // paiement d'une dette (02/12)
@@ -360,6 +381,9 @@ function docOp(o){
 $('oneForm').addEventListener('submit',async ev=>{
   ev.preventDefault();
   const montant=amtVal();const libelle=$('fLib').value.trim();
+  if(devSaisie()!=='XAF'&&!(montant>0)){$('addMsg').textContent=`Montant invalide : tapez le montant en ${devSaisie()}, par exemple 12,50.`;return}
+  if(devSaisie()!=='XAF'&&devInfo(devSaisie()).inconnue){$('addMsg').textContent=`La devise ${devSaisie()} n'est plus dans Parités : ajoutez-la (avec son taux) pour saisir sur ce compte.`;return}
+  if(Number.isNaN(montantVers())){$('addMsg').textContent='Montant reçu invalide.';return}
   if(!(montant>0)){$('addMsg').textContent=(SAISIE_K?'Montant invalide : tapez un nombre en milliers, par exemple 10 pour 10 000 CFA.':'Montant invalide : tapez le montant en francs CFA, par exemple 10000.');return}
   if(!ready){$('addMsg').textContent="Les données ne sont pas encore chargées.";return}
   const nature=$('fNat').value;
@@ -380,7 +404,7 @@ $('oneForm').addEventListener('submit',async ev=>{
     const old=editId?all.find(x=>x.id===editId):null;
     const doc=docOp({date:$('fDate').value,montant,libelle,nature,compte:$('fCpt').value,categorie:$('fCat').value,vers:$('fVers').value,
       personne:nature==='pret'||nature==='remboursement'?personneConnue($('fPers').value.trim()):nature==='dette'?$('fPers').value.trim():'',
-      recu:nature==='dette'&&$('fRecu').checked,dette:detteLien,echeance:$('fEch').value,bien:$('fBien').value,
+      recu:nature==='dette'&&$('fRecu').checked,dette:detteLien,montant_devise:amtDev()||0,montant_vers:montantVers()||0,echeance:$('fEch').value,bien:$('fBien').value,
       vehicule:vehChoisi,cat_maison:$('wMai').hidden?'':$('fCatM').value,cat_vehicule:$('fCatV').value,km,quantite:qte,unite:$('fUnit').value,
       pour:$('wPour').hidden?[]:pourEffectif(),   // le choix affiché, même par défaut, est enregistré (demande du 28/11)
       achat:!$('wAchat').hidden&&$('fAchat').checked,
@@ -670,15 +694,32 @@ function renderCorb(){
   $('cptCorb').innerHTML=CORB.length?`<h4 class="cbsec">Comptes supprimés <span class="hint">rétablissables ${DELAI_CORB} jours, puis effacés pour de bon avec leurs opérations</span></h4>`+
     CORB.map(c=>`<div class="corb"><span>${dotCpt(c.id)} <b>${esc(c.nom)}</b> <span class="hint">${esc(TYPES_CPT[c.type]||'')} · supprimé le ${dmy(c.supprime)} · rétablissable jusqu'au ${dmy(finCorb(c))}${OPS_CORB[c.id]?` · ${OPS_CORB[c.id]} opération${OPS_CORB[c.id]>1?'s':''} masquée${OPS_CORB[c.id]>1?'s':''}`:''}</span></span><button type="button" class="btn ghost small" data-retab="${c.id}">Rétablir</button></div>`).join(''):'';
 }
-function cptRow(c){const used=c.id==='especes';   // tout compte peut être supprimé (corbeille, délai DELAI_CORB), sauf Espèces
-  return `<div class="cbrow" data-id="${c.id||''}"><span class="cNomL"><input type="color" class="cCoul" value="${c.id?coulCpt(c.id):(c.couleur||'#6b7b90')}" aria-label="Couleur du compte"><input class="cNom" value="${esc(c.nom)}" aria-label="Nom du compte" maxlength="60"></span>
-    <select class="cType" aria-label="Type">${Object.entries(TYPES_CPT).map(([k,v])=>`<option value="${k}"${k===c.type?' selected':''}>${v}</option>`).join('')}</select>
-    <input class="cMots" value="${esc((c.mots||[]).join(', '))}" placeholder="mots-clés : banque, carte…" aria-label="Mots-clés">
-    <span class="row" style="gap:4px;flex-wrap:nowrap"><input class="cTaux" inputmode="decimal" value="${c.taux!=null?String(c.taux).replace('.',','):''}" placeholder="taux %" aria-label="Taux d'intérêt en %" style="width:5.5em"><input class="cPer" inputmode="numeric" value="${c.taux!=null?(c.periode||12):''}" placeholder="mois" aria-label="Période en mois" style="width:4.5em"></span>
-    <button type="button" class="mini danger" ${c.id?`data-supcpt="${c.id}"`:'data-x'} ${used?'disabled title="Le compte Espèces ne se supprime pas"':''} aria-label="Supprimer le compte ${esc(c.nom)}">✕</button>
-    <div class="cTiers"${c.type==='tiers'?'':' hidden'}><input class="cTit" value="${esc(c.titulaire||'')}" placeholder="titulaire (frère, maison familiale…)" aria-label="Titulaire du compte" maxlength="60">
-      <select class="cMor" aria-label="Personne physique ou morale"><option value="">Personne physique</option><option value="1"${c.morale?' selected':''}>Personne morale (famille, association…)</option></select>
-      <select class="cSourd" aria-label="Solde négatif (avance)"><option value="">Solde négatif : compté comme dette</option><option value="1"${c.sourdine?' selected':''}>Solde négatif : en sourdine</option></select></div></div>`}
+/* fiche d'un compte (04/12, demande de l'utilisateur) : intitulés visibles, en groupes ; DEVISE du compte (franc CFA par
+   défaut, ou une devise de Parités), indépendante de la devise d'affichage. Elle ne change plus une fois que le compte a des
+   relevés ou des opérations (ses montants y sont exprimés). */
+function cptRow(c){const used=c.id==='especes',ch=(l,h,cl='')=>`<label class="bChamp${cl?' '+cl:''}"><span class="bLab">${l}</span>${h}</label>`;
+  const dev=c.devise||'XAF',fige=!!c.id&&((c.releves||[]).length>0||all.some(e=>e.compte===c.id||e.vers===c.id));
+  const devs=DEVISES.some(d=>d.code===dev)?DEVISES:DEVISES.concat([{code:dev,nom:dev+' (absente des parités)'}]);
+  return `<div class="cbrow cpt" data-id="${c.id||''}">
+    <fieldset class="bGrp"><legend>Le compte</legend>
+      <label class="bChamp bLarge"><span class="bLab">Nom et couleur</span><span class="cNomL"><input type="color" class="cCoul" value="${c.id?coulCpt(c.id):(c.couleur||'#6b7b90')}" aria-label="Couleur du compte"><input class="cNom" value="${esc(c.nom)}" maxlength="60" placeholder="ex. Banque, Airtel Money, Dollars"></span></label>
+      ${ch('Type',`<select class="cType">${Object.entries(TYPES_CPT).map(([k,v])=>`<option value="${k}"${k===c.type?' selected':''}>${v}</option>`).join('')}</select>`)}
+      ${ch('Devise du compte',`<select class="cDev"${fige?' disabled title="Le compte a déjà des relevés ou des opérations dans sa devise"':''}>${devs.map(d=>`<option value="${d.code}"${d.code===dev?' selected':''}>${esc(d.code==='XAF'?'Franc CFA (FCFA)':`${d.nom} (${d.code})`)}</option>`).join('')}</select>`)}
+      <p class="hint bLarge" style="margin:0">${fige?'Devise fixée : le compte a déjà des relevés ou des opérations dans cette devise.':'Soldes et montants de ce compte se saisissent dans sa devise ; les totaux les convertissent en francs CFA au taux de Parités. Autre devise : ajoutez-la d\'abord dans Parités.'}</p>
+    </fieldset>
+    <fieldset class="bGrp"><legend>Reconnaissance</legend>
+      ${ch('Mots-clés',`<input class="cMots" value="${esc((c.mots||[]).join(', '))}" placeholder="banque, carte, airtel…">`,'bLarge')}
+    </fieldset>
+    <fieldset class="bGrp"><legend>Intérêts <span class="hint">(compte rémunéré, facultatif)</span></legend>
+      ${ch('Taux (%)',`<input class="cTaux" inputmode="decimal" value="${c.taux!=null?String(c.taux).replace('.',','):''}" placeholder="ex. 3,5">`)}
+      ${ch('Versés tous les (mois)',`<input class="cPer" inputmode="numeric" value="${c.taux!=null?(c.periode||12):''}" placeholder="12">`)}
+    </fieldset>
+    <fieldset class="bGrp cTiers"${c.type==='tiers'?'':' hidden'}><legend>Compte d'un tiers</legend>
+      ${ch('Titulaire',`<input class="cTit" value="${esc(c.titulaire||'')}" maxlength="60" placeholder="frère, maison familiale…">`)}
+      ${ch('Personne',`<select class="cMor"><option value="">Personne physique</option><option value="1"${c.morale?' selected':''}>Personne morale (famille, association…)</option></select>`)}
+      ${ch('Solde négatif (avance)',`<select class="cSourd"><option value="">Compté comme dette (« On vous doit »)</option><option value="1"${c.sourdine?' selected':''}>En sourdine</option></select>`,'bLarge')}
+    </fieldset>
+    <div class="bSup2"><button type="button" class="btn ghost small danger" ${c.id?`data-supcpt="${c.id}"`:'data-x'} ${used?'disabled title="Le compte Espèces ne se supprime pas"':''}>✕ Supprimer le compte</button></div></div>`}
 /* Bien (2026-12-01, demande de l'utilisateur) : « Type » (ex-« Rôle ») = bien simple, un type ajouté par l'utilisateur
    (« + Nouveau type » : terrain, bétail…, champ sorte), un engin ou une maison ; nom en texte de fond, date du jour par
    défaut ; prix : bien déjà possédé (prix ajouté au patrimoine seulement) ou payé depuis un compte (investissement
@@ -690,28 +731,46 @@ function optionsTypeBien(b){const so=b.sorte||'';
   return `<option value="">Bien simple</option>${sortesBiens().map(t=>`<option value="s:${esc(t)}"${!b.vehicule&&!b.maison&&so===t?' selected':''}>${esc(t)}</option>`).join('')}`+
     Object.entries(ENGINS).map(([k,l])=>`<option value="v:${k}"${b.vehicule&&(b.engin||'voiture')===k?' selected':''}>Engin : ${l.toLowerCase()}</option>`).join('')+
     `<option value="maison"${b.maison?' selected':''}>Maison</option>`}
+/* fiche d'un bien (04/12, demande de l'utilisateur) : chaque champ a son intitulé visible, en groupes (le bien, l'achat,
+   description, suivi des dépenses, terrain) ; champs ajoutés : lieu, vendeur, référence, note */
+const champ=(l,html,cls='')=>`<label class="bChamp${cls?' '+cls:''}"><span class="bLab">${l}</span>${html}</label>`;
 function bienRow(b){const used=all.some(e=>(e.nature==='investissement'||e.nature==='cession')&&e.bien===b.id),neuf=!b.id;
-  const paie=achatNoteDe(b.id)?'':`<select class="bPaie" aria-label="Paiement du prix d'achat"><option value="">Bien déjà possédé : prix ajouté au patrimoine seulement</option>${MES().filter(c=>!c.supprime).map(c=>`<option value="${c.id}">Payé depuis ${esc(c.nom)} : noté au journal</option>`).join('')}</select>`;
-  return `<div class="cbrow bien" data-id="${b.id||''}"><input class="bNom" value="${esc(b.nom)}" placeholder="Nom du bien (ex. Terrain Koundoul)" aria-label="Nom du bien" maxlength="60">
-    <select class="bType" aria-label="Évolution de la valeur"><option value="actif"${b.type==='actif'?' selected':''}>Actif : prend de la valeur</option><option value="passif"${b.type==='passif'?' selected':''}>Passif : perd de la valeur</option></select>
-    <input type="date" class="bDate" value="${b.date_achat||(neuf?today:'')}" aria-label="Date d'achat">
-    <input class="bPrix" inputmode="decimal" value="${b.prix_achat?versSaisie(b.prix_achat):''}" placeholder="prix ${U_SAISIE()}" aria-label="Prix d'achat ${U_SAISIE()}">
-    <select class="bPoste" aria-label="Poste des frais d'usage"><option value="">— pas de frais d'usage —</option>${CATS.filter(c=>c.id!=='autre').map(c=>`<option value="${c.id}"${c.id===b.poste?' selected':''}>${esc(c.label)}</option>`).join('')}</select>
-    <input class="bMots" value="${esc((b.mots||[]).join(', '))}" placeholder="mots-clés d'investissement" aria-label="Mots-clés d'investissement">
-    <span class="bRoleW"><select class="bRole" aria-label="Type du bien">${optionsTypeBien(b)}</select><button type="button" class="btn ghost small" data-ntype>+ Nouveau type</button>
-      <span class="bNType" hidden><input class="bNTypeIn" placeholder="nouveau type (ex. Terrain, Bétail)" aria-label="Nom du nouveau type" maxlength="40"><button type="button" class="btn small" data-ntypeok>Ajouter</button></span></span>
-    ${paie}
-    <span class="bMai"${b.maison?'':' hidden'}><label class="bChamp bChampL">Position GPS (latitude, longitude)<span class="bGpsL"><input class="bGps" value="${esc(b.gps||'')}" placeholder="12.1348, 15.0557" inputmode="decimal"><button type="button" class="btn ghost small" data-gps>Ma position</button></span></label>
-      <label class="bChamp">Superficie (m²)<input class="bSup" inputmode="decimal" value="${b.superficie?String(b.superficie).replace('.',','):''}" placeholder="sinon longueur × largeur"></label>
-      <label class="bChamp">Longueur (m)<input class="bLong" inputmode="decimal" value="${b.longueur?String(b.longueur).replace('.',','):''}"></label>
-      <label class="bChamp">Largeur (m)<input class="bLarg" inputmode="decimal" value="${b.largeur?String(b.largeur).replace('.',','):''}"></label></span>
-    <button type="button" class="mini danger" data-x ${used?'disabled title="Bien avec investissements : impossible à supprimer"':''} aria-label="Supprimer le bien">✕</button></div>`}
+  const paie=achatNoteDe(b.id)?'':champ("Paiement du prix d'achat",`<select class="bPaie"><option value="">Bien déjà possédé : prix ajouté au patrimoine seulement</option>${MES().filter(c=>!c.supprime).map(c=>`<option value="${c.id}">Payé depuis ${esc(c.nom)} : noté au journal</option>`).join('')}</select>`,'bLarge');
+  return `<div class="cbrow bien" data-id="${b.id||''}">
+    <fieldset class="bGrp"><legend>Le bien</legend>
+      ${champ('Nom du bien',`<input class="bNom" value="${esc(b.nom)}" placeholder="ex. Terrain Koundoul" maxlength="60">`,'bLarge')}
+      <div class="bChamp bLarge"><span class="bLab" id="bRoleL${esc(b.id||'n')}">Type</span><span class="bRoleW"><select class="bRole" aria-labelledby="bRoleL${esc(b.id||'n')}">${optionsTypeBien(b)}</select><button type="button" class="btn ghost small" data-ntype>+ Nouveau type</button>
+        <span class="bNType" hidden><input class="bNTypeIn" placeholder="nouveau type (ex. Terrain, Bétail)" aria-label="Nom du nouveau type" maxlength="40"><button type="button" class="btn small" data-ntypeok>Ajouter</button></span></span></div>
+      ${champ('Évolution de la valeur',`<select class="bType"><option value="actif"${b.type==='actif'?' selected':''}>Actif : prend de la valeur</option><option value="passif"${b.type==='passif'?' selected':''}>Passif : perd de la valeur</option></select>`)}
+    </fieldset>
+    <fieldset class="bGrp"><legend>Achat</legend>
+      ${champ("Date d'achat",`<input type="date" class="bDate" value="${b.date_achat||(neuf?today:'')}">`)}
+      ${champ(`Prix d'achat <span class="hint">(${U_SAISIE()})</span>`,`<input class="bPrix" inputmode="decimal" value="${b.prix_achat?versSaisie(b.prix_achat):''}" placeholder="0">`)}
+      ${champ('Acheté auprès de',`<input class="bVend" value="${esc(b.vendeur||'')}" maxlength="60" placeholder="vendeur, concessionnaire…">`)}
+      ${paie}
+    </fieldset>
+    <fieldset class="bGrp"><legend>Description</legend>
+      ${champ('Lieu, adresse',`<input class="bLieu" value="${esc(b.lieu||'')}" maxlength="100" placeholder="quartier, ville">`)}
+      ${champ('Référence',`<input class="bRef" value="${esc(b.reference||'')}" maxlength="60" placeholder="n° titre foncier, immatriculation…">`)}
+      ${champ('Note',`<textarea class="bNote" rows="2" maxlength="300" placeholder="état, particularités, voisinage…">${esc(b.note||'')}</textarea>`,'bLarge')}
+    </fieldset>
+    <fieldset class="bGrp"><legend>Suivi des dépenses</legend>
+      ${champ("Poste des frais d'usage",`<select class="bPoste"><option value="">— pas de frais d'usage —</option>${CATS.filter(c=>c.id!=='autre').map(c=>`<option value="${c.id}"${c.id===b.poste?' selected':''}>${esc(c.label)}</option>`).join('')}</select>`)}
+      ${champ("Mots-clés d'investissement",`<input class="bMots" value="${esc((b.mots||[]).join(', '))}" placeholder="ciment, brique, forage…">`)}
+    </fieldset>
+    <fieldset class="bGrp bMai"${b.maison?'':' hidden'}><legend>Terrain</legend>
+      <label class="bChamp bLarge"><span class="bLab">Position GPS (latitude, longitude)</span><span class="bGpsL"><input class="bGps" value="${esc(b.gps||'')}" placeholder="12.1348, 15.0557" inputmode="decimal"><button type="button" class="btn ghost small" data-gps>Ma position</button></span></label>
+      ${champ('Superficie (m²)',`<input class="bSup" inputmode="decimal" value="${b.superficie?String(b.superficie).replace('.',','):''}" placeholder="sinon longueur × largeur">`)}
+      ${champ('Longueur (m)',`<input class="bLong" inputmode="decimal" value="${b.longueur?String(b.longueur).replace('.',','):''}">`)}
+      ${champ('Largeur (m)',`<input class="bLarg" inputmode="decimal" value="${b.largeur?String(b.largeur).replace('.',','):''}">`)}
+    </fieldset>
+    <div class="bSup2"><button type="button" class="btn ghost small danger" data-x ${used?'disabled title="Bien avec investissements : impossible à supprimer"':''}>✕ Supprimer le bien</button></div></div>`}
 function openCB(){$('cptEdit').innerHTML=COMPTES.filter(c=>c.type!=='tiers').map(cptRow).join('');$('cptEditT').innerHTML=COMPTES.filter(c=>c.type==='tiers').map(cptRow).join('');renderCorb();$('bienEdit').innerHTML=BIENS.map(bienRow).join('');cbDirty=false;
   fiches($('cptEdit'),resumeCpt,'saveCpt',openCB);fiches($('cptEditT'),resumeCpt,'saveCpt',openCB);fiches($('bienEdit'),resumeBien,'saveBien',openCB)}
-function resumeCpt(r){const t=r.querySelector('.cType').value,tx=valIn(r,'.cTaux'),m=valIn(r,'.cMots');
-  return `<i class="pdot" style="background:${r.querySelector('.cCoul').value}" aria-hidden="true"></i><b>${esc(valIn(r,'.cNom')||'Nouveau compte')}</b> <span class="hint">${esc(selTxt(r.querySelector('.cType')))}${t==='tiers'&&valIn(r,'.cTit')?` · ${esc(valIn(r,'.cTit'))}`:''}${m?` · ${esc(m)}`:''}${tx?` · ${esc(tx)} % tous les ${esc(valIn(r,'.cPer')||'12')} mois`:''}</span>`}
+function resumeCpt(r){const t=r.querySelector('.cType').value,tx=valIn(r,'.cTaux'),m=valIn(r,'.cMots'),dv=r.querySelector('.cDev').value;
+  return `<i class="pdot" style="background:${r.querySelector('.cCoul').value}" aria-hidden="true"></i><b>${esc(valIn(r,'.cNom')||'Nouveau compte')}</b> <span class="hint">${esc(selTxt(r.querySelector('.cType')))}${dv&&dv!=='XAF'?` · en ${esc(dv)}`:''}${t==='tiers'&&valIn(r,'.cTit')?` · ${esc(valIn(r,'.cTit'))}`:''}${m?` · ${esc(m)}`:''}${tx?` · ${esc(tx)} % tous les ${esc(valIn(r,'.cPer')||'12')} mois`:''}</span>`}
 function resumeBien(r){const ro=r.querySelector('.bRole').value,p=valIn(r,'.bPrix'),d=valIn(r,'.bDate'),po=r.querySelector('.bPoste').value,pa=r.querySelector('.bPaie');
-  return `<b>${esc(valIn(r,'.bNom')||'Nouveau bien')}</b> <span class="hint">${ro.startsWith('v:')?esc(ENGINS[ro.slice(2)]||'Engin'):ro==='maison'?'Maison':ro.startsWith('s:')?esc(ro.slice(2)):'Bien simple'} · ${esc(selTxt(r.querySelector('.bType')))}${d?` · acheté le ${dmy(d)}`:''}${p?` · ${mtS(p)}`:''}${po?` · frais : ${esc(selTxt(r.querySelector('.bPoste')))}`:''}${pa&&pa.value&&p?` · payé depuis ${esc(nomCpt(pa.value))}, noté au journal`:''}${achatNoteDe(r.dataset.id)?' · achat noté au journal':''}</span>`}
+  return `<b>${esc(valIn(r,'.bNom')||'Nouveau bien')}</b> <span class="hint">${valIn(r,'.bLieu')?esc(valIn(r,'.bLieu'))+' · ':''}${ro.startsWith('v:')?esc(ENGINS[ro.slice(2)]||'Engin'):ro==='maison'?'Maison':ro.startsWith('s:')?esc(ro.slice(2)):'Bien simple'} · ${esc(selTxt(r.querySelector('.bType')))}${d?` · acheté le ${dmy(d)}`:''}${p?` · ${mtS(p)}`:''}${po?` · frais : ${esc(selTxt(r.querySelector('.bPoste')))}`:''}${pa&&pa.value&&p?` · payé depuis ${esc(nomCpt(pa.value))}, noté au journal`:''}${achatNoteDe(r.dataset.id)?' · achat noté au journal':''}</span>`}
 $('cbBox').addEventListener('input',()=>{cbDirty=true});
 $('cbBox').addEventListener('change',ev=>{if(ev.target.classList.contains('cType'))ev.target.closest('.cbrow').querySelector('.cTiers').hidden=ev.target.value!=='tiers'});
 $('bienEdit').addEventListener('click',ev=>{const t=ev.target.closest('[data-ntype],[data-ntypeok]');if(!t)return;const w=t.closest('.bRoleW'),n=w.querySelector('.bNType');
@@ -748,6 +807,7 @@ $('saveCpt').onclick=async()=>{
   for(const r of [...$('cptEdit').querySelectorAll('.cbrow'),...$('cptEditT').querySelectorAll('.cbrow')]){
     const nom=r.querySelector('.cNom').value.trim();if(!nom){$('cptMsg').textContent='Chaque compte doit avoir un nom.';return}
     const old=CPT[r.dataset.id];const c={id:old?old.id:nouvelId(nom,pris),nom,couleur:r.querySelector('.cCoul').value,type:r.querySelector('.cType').value,mots:listeMots(r.querySelector('.cMots').value),releves:old?old.releves:[]};
+    {const d=r.querySelector('.cDev').value;if(d&&d!=='XAF')c.devise=d}   // devise du compte (04/12)
     if(c.type==='tiers')Object.assign(c,{titulaire:r.querySelector('.cTit').value.trim()||nom,morale:!!r.querySelector('.cMor').value,sourdine:!!r.querySelector('.cSourd').value});
     const t=r.querySelector('.cTaux').value.trim();if(t){const v=num(t);if(!(v>=0)){$('cptMsg').textContent=`Taux invalide pour « ${nom} ».`;return}c.taux=v;c.periode=Math.max(1,Math.round(num(r.querySelector('.cPer').value)||12))}
     out.push(c);
@@ -763,7 +823,8 @@ $('saveBien').onclick=async()=>{
     const p=r.querySelector('.bPrix').value.trim(),prix=p?montantSaisi(p):0;if(!isFinite(prix)){$('bienMsg').textContent=`Prix invalide pour « ${nom} ».`;return}
     const old=BIEN[r.dataset.id];
     out.push({id:old?old.id:nouvelId(nom,pris),nom,type:r.querySelector('.bType').value,date_achat:r.querySelector('.bDate').value,prix_achat:prix,
-      poste:r.querySelector('.bPoste').value,mots:listeMots(r.querySelector('.bMots').value),estimations:old?old.estimations:[],...(old&&old.projet?{projet:old.projet}:{}),
+      poste:r.querySelector('.bPoste').value,mots:listeMots(r.querySelector('.bMots').value),estimations:old?old.estimations:[],
+      lieu:r.querySelector('.bLieu').value.trim(),vendeur:r.querySelector('.bVend').value.trim(),reference:r.querySelector('.bRef').value.trim(),note:r.querySelector('.bNote').value.trim(),...(old&&old.projet?{projet:old.projet}:{}),
       ...(old&&old.vente?{vente:old.vente}:{}),documents:old?old.documents||[]:[],   // vente et documents se gèrent ailleurs (carte, fiche Maison)
       ...(()=>{const ro=r.querySelector('.bRole').value;
         if(ro.startsWith('v:'))return {vehicule:true,engin:ro.slice(2),vidange:(old&&old.vidange)||{intervalle:INTERVALLE_DEFAUT(ro.slice(2)),dernier:0,prochain:0}};
@@ -822,6 +883,8 @@ $('saveDev').onclick=async()=>{
     if(!(taux>0)){$('parMsg').textContent=`Parité invalide pour ${code}.`;return}
     out.push({code,nom:r.querySelector('.dNom').value.trim()||code,symbole:r.querySelector('.dSym').value.trim()||code,taux,maj:(r.querySelector('.dMaj')||{}).value||''});
   }
+  {const manque=TOUS.filter(c=>c.devise&&!out.some(d=>d.code===c.devise));   // devise d'un compte (04/12) : ne pas la retirer
+   if(manque.length){$('parMsg').textContent=`${manque[0].devise} est la devise du compte « ${manque[0].nom} » : gardez-la dans les parités.`;return}}
   $('saveDev').disabled=true;
   try{await api.params({devises:out});devDirty=false;await charger();$('parMsg').textContent='Parités enregistrées.'}catch(e){$('parMsg').textContent=e.message}
   $('saveDev').disabled=false;

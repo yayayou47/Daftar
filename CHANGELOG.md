@@ -4,6 +4,40 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.29 — 2026-12-04
+
+- Fiche d'un bien (Comptes et biens) : chaque champ a son intitulé visible, en groupes (le bien, achat, description, suivi
+  des dépenses, terrain). Nouveaux champs : lieu ou adresse, référence (titre foncier, immatriculation…), vendeur
+  (« acheté auprès de »), note. Ils s'affichent sur la carte du bien (Patrimoine) et dans la fiche du terrain (Maison).
+- Fiche d'un projet (Événements et projets) : intitulés visibles, en groupes. Nouveaux champs : statut (à l'étude, en
+  cours, en pause, terminé), début des travaux, avancement des travaux (%), responsable (maçon, entrepreneur) et son
+  contact. La vue Maison les affiche et estime le coût final à partir de l'avancement déclaré (investi ÷ part réalisée),
+  comparé au budget.
+- Projet sans bien (voyage, vacances, études) : bouton « + Projet sans bien » (Événements et projets › Projets). C'est un
+  événement (type Projet, Voyage, nouveau type Études) : ses dépenses sont exceptionnelles, sans rien ajouter à un bien.
+  La fiche d'un événement a désormais ses intitulés, une description et un statut ; sa ligne montre « + Dépense » et le
+  dépensé face au budget, repris dans le journal filtré sur l'événement.
+- Menu ≡ : le groupe « Saisir » passe sous « Personnaliser ».
+- Devise d'un compte : chaque compte (espèces, banque à l'étranger…) a sa devise, le franc CFA par défaut, choisie parmi
+  les devises de Parités et indépendante de la devise d'affichage. Ses soldes notés et les montants saisis sur lui sont
+  dans cette devise (2 décimales) ; chaque opération garde aussi son montant en francs CFA au taux du jour, pour tous les
+  totaux. La carte du compte montre son solde dans sa devise et l'équivalent en francs CFA au taux actuel, compté dans
+  le patrimoine. Virement vers un compte en devise : « Montant reçu » (sinon converti au taux actuel). La devise ne
+  change plus une fois que le compte a des relevés ou des opérations ; une devise utilisée ne peut pas être retirée des
+  parités.
+- Historique d'un compte : sur la carte du compte (Patrimoine), le bouton « Historique » remplace la liste « Relevés ».
+  Il ouvre un écran à part (« ‹ Retour » ramène aux comptes) : opérations et soldes notés du compte, du plus récent au
+  plus ancien, groupés par jour, avec le solde après chaque ligne (dans la devise du compte) ; un solde noté montre
+  l'attendu et l'écart. Une opération s'y modifie (retour à l'historique) ou se supprime ; un solde noté se corrige (date
+  et montant ; date changée = l'ancien est retiré) ou se supprime ; « Noter le solde » y est aussi. En tête, la courbe
+  « Évolution du solde » (3 mois, 12 mois ou tout) : solde en fin de journée, en escalier, dans la devise du compte ;
+  points pour les soldes notés (cerclés quand il y a un écart) ; bulle au survol, flèches au clavier.
+- Bouton retour du téléphone : il ferme d'abord ce qui est ouvert dans la page (« Noter le solde », valeur d'un bien,
+  correction d'un solde dans l'historique, clavier Daftar, menus) au lieu de quitter l'écran ; après la modification
+  (ou son annulation) d'une opération, il ne ramène plus au formulaire vide mais à l'écran d'avant ; après « ‹ Retour »
+  de l'historique d'un compte, il ne rouvre plus l'historique.
+- Fiche d'un compte : intitulés visibles, en groupes (le compte, reconnaissance, intérêts, compte d'un tiers).
+
 ## 1.4.28 — 2026-12-03
 
 - Prêts et dettes : toucher une ligne du tableau (Patrimoine) ouvre sa carte, seule à l'écran : état (« En cours », « En

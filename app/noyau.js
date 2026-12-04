@@ -21,7 +21,7 @@ const ESPECES={id:'especes',nom:'Espèces',type:'especes',mots:['espèces','espe
 let COMPTES=[ESPECES], TOUS=[ESPECES], CORB=[], CPT={especes:ESPECES};
 let DELAI_CORB=30;   // délai de la corbeille (opérations et comptes supprimés), en jours : parametres.corbeille_jours, lu par charger() (delai_corbeille dans serveur.py)
 function setComptes(c){
-  if(Array.isArray(c)&&c.length)COMPTES=c.map(x=>({id:x.id,nom:x.nom,type:x.type||'courant',mots:Array.isArray(x.mots)?x.mots:[],releves:Array.isArray(x.releves)?x.releves:[],taux:x.taux,periode:x.periode,couleur:x.couleur||'',titulaire:x.titulaire||'',morale:!!x.morale,sourdine:!!x.sourdine,supprime:x.supprime||''}));
+  if(Array.isArray(c)&&c.length)COMPTES=c.map(x=>({id:x.id,nom:x.nom,type:x.type||'courant',mots:Array.isArray(x.mots)?x.mots:[],releves:Array.isArray(x.releves)?x.releves:[],taux:x.taux,periode:x.periode,couleur:x.couleur||'',titulaire:x.titulaire||'',morale:!!x.morale,sourdine:!!x.sourdine,supprime:x.supprime||'',devise:x.devise&&x.devise!=='XAF'?String(x.devise):''}));
   if(!COMPTES.some(c=>c.id==='especes'))COMPTES.unshift({...ESPECES});
   // compte supprimé (supprime = date) : masqué partout avec ses opérations, rétablissable DELAI_CORBEILLE jours
   TOUS=COMPTES;CORB=TOUS.filter(c=>c.supprime);COMPTES=TOUS.filter(c=>!c.supprime);
@@ -38,6 +38,8 @@ function setBiens(b){
   BIENS=(Array.isArray(b)?b:[]).map(x=>({id:x.id,nom:x.nom,type:x.type==='passif'?'passif':'actif',date_achat:x.date_achat||'',prix_achat:+x.prix_achat||0,poste:x.poste||'',mots:Array.isArray(x.mots)?x.mots:[],estimations:Array.isArray(x.estimations)?x.estimations:[],...(x.sorte?{sorte:String(x.sorte)}:{}),
     // fiche (2026-12-01) : vente (date, prix, acheteur, échéance du reste dû), position GPS, superficie et dimensions, documents scannés
     ...(x.vente?{vente:x.vente}:{}),...(x.gps?{gps:x.gps}:{}),...(x.superficie?{superficie:+x.superficie}:{}),...(x.longueur?{longueur:+x.longueur}:{}),...(x.largeur?{largeur:+x.largeur}:{}),
+    // description (04/12) : lieu, vendeur, référence, note — gardés ici, sinon perdus à la prochaine sauvegarde des biens
+    ...(x.lieu?{lieu:String(x.lieu)}:{}),...(x.vendeur?{vendeur:String(x.vendeur)}:{}),...(x.reference?{reference:String(x.reference)}:{}),...(x.note?{note:String(x.note)}:{}),
     documents:Array.isArray(x.documents)?x.documents:[],vehicule:!!x.vehicule,engin:x.engin||'voiture',vidange:x.vidange||null,maison:!!x.maison,projet:x.projet||null}));
   BIEN=Object.fromEntries(BIENS.map(b=>[b.id,b]));
 }
@@ -53,7 +55,7 @@ function setRevenus(r){
 setRevenus();
 let EVTS=[], EVT={};
 function setEvenements(l){
-  EVTS=(Array.isArray(l)?l:[]).map(x=>({id:x.id,nom:x.nom,type:x.type||'autre',debut:x.debut||'',fin:x.fin||'',budget:+x.budget||0,mots:Array.isArray(x.mots)?x.mots:[],note:x.note||''}));
+  EVTS=(Array.isArray(l)?l:[]).map(x=>({id:x.id,nom:x.nom,type:x.type||'autre',debut:x.debut||'',fin:x.fin||'',budget:+x.budget||0,mots:Array.isArray(x.mots)?x.mots:[],note:x.note||'',...(x.statut?{statut:x.statut}:{})}));
   EVT=Object.fromEntries(EVTS.map(x=>[x.id,x]));
 }
 /* Foyers (2026-11-27, demande de l'utilisateur) : un ou plusieurs foyers, chacun avec ses membres (épouse, enfants…).
@@ -86,7 +88,7 @@ function guessPour(lib){const L=normTxt(lib);return MEMBRES().filter(m=>[m.nom,.
 let PROGS=[];
 function setProgrammees(l){PROGS=(Array.isArray(l)?l:[]).map(x=>({...x,ignorees:Array.isArray(x.ignorees)?x.ignorees:[],actif:x.actif!==false,periode:+x.periode||1,jour:+x.jour||1,montant:+x.montant||0}))}
 const PERIODES={1:'chaque mois',2:'tous les 2 mois',3:'chaque trimestre',6:'chaque semestre',12:'chaque année'};
-const TYPES_EVT={mariage:'Mariage',bapteme:'Baptême',circoncision:'Circoncision',funerailles:'Funérailles',fete:'Fête','voyage-tourisme':'Voyage (tourisme)','voyage-mission':'Voyage (mission)','voyage-vacances':'Voyage (vacances)',sante:'Santé',projet:'Projet',autre:'Autre'};
+const TYPES_EVT={mariage:'Mariage',bapteme:'Baptême',circoncision:'Circoncision',funerailles:'Funérailles',fete:'Fête','voyage-tourisme':'Voyage (tourisme)','voyage-mission':'Voyage (mission)','voyage-vacances':'Voyage (vacances)',sante:'Santé',etudes:'Études',projet:'Projet',autre:'Autre'};
 /* Nature d'une opération : s = sens sur le compte (+1 entrée, −1 sortie, 0 virement) */
 const VERSION_APP=DAFTAR_VERSION.nom+' '+DAFTAR_VERSION.numero;   // nom et numéro : app/version.js (seul endroit)
 const NAT={depense:{l:'Dépense',s:-1},revenu:{l:'Revenu',s:1},virement:{l:'Virement',s:0},pret:{l:'Prêt accordé',s:-1},remboursement:{l:'Remboursement reçu',s:1},investissement:{l:'Investissement',s:-1},cession:{l:"Vente d'un bien",s:1},
@@ -157,7 +159,8 @@ const MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.',
 /* Saisie des montants. Par défaut : le vrai montant en francs CFA (10000 = 10 000 FCFA).
    Option (Données et réglages › Saisie, propre à chaque appareil) : en milliers, 10 → 10 000 CFA,
    2,65 → 2 650 ; dans ce mode, un nombre de 10 000 ou plus reste un montant complet (25000 → 25 000). */
-var navCle='',navRetour=false,navPret=false,menuReglages=false,carteCredit=null;   // carteCredit (03/12) : {k, key} de la carte d'un prêt / d'une dette ouverte dans Patrimoine
+var navCle='',navRetour=false,navPret=false,menuReglages=false,carteCredit=null,carteCompte=null;   // carteCompte (04/12) : id du compte dont l'historique est ouvert
+   // carteCredit (03/12) : {k, key} de la carte d'un prêt / d'une dette ouverte dans Patrimoine
    // menuReglages : Données et réglages montre son MENU (≡), pas une page   // bouton retour (voir « bouton retour ») ; var : lisibles dès le premier affichage
 let saisieSeule=false;   // vrai quand Données et réglages a été ouvert par le bouton « Saisir »
 let SAISIE_K=lsGet('daftar-saisie-milliers')==='1';
@@ -427,6 +430,7 @@ const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:Str
   compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',achat:n==='investissement'&&x.achat===true,
   recu:n==='dette'&&x.recu===true,dette:(n==='depense'||n==='paiement')?String(x.dette||''):'',
   categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):n==='dette'&&CAT[x.categorie]?x.categorie:'',remarque:String(x.remarque||''),cree:String(x.cree||''),
+  montant_devise:+x.montant_devise||0,montant_vers:n==='virement'?+x.montant_vers||0:0,
   vehicule:x.vehicule||'',cat_vehicule:x.cat_vehicule||'',cat_maison:x.cat_maison||'',km:+x.km||0,quantite:+x.quantite||0,unite:x.unite||'',
   cat_revenu:n==='revenu'?String(x.cat_revenu||''):'',pour:n==='depense'&&Array.isArray(x.pour)?x.pour.slice():[],ponctuel:n==='revenu'?+x.ponctuel||0:0,cat_ponctuel:n==='revenu'&&x.ponctuel?String(x.cat_ponctuel||'autre'):'',mois:n==='revenu'&&/^\d{4}-\d{2}$/.test(x.mois||'')?x.mois:'',evenement:(n==='depense'||n==='revenu')?String(x.evenement||''):'',prog:x.prog||'',prog_date:x.prog_date||''}};
 const api={
@@ -521,6 +525,19 @@ function flux(items){items=items.filter(perso);const ent=sumF(items,revCour)+ofN
   // ces = argent reçu de la vente de biens (01/12) : ni revenu ni entrée courante, mais il entre sur les comptes (net)
   // emp / rde (02/12) : argent emprunté reçu, emprunts remboursés : ni revenu ni dépense, mais ils passent par les comptes (net)
   return {ent,entX,dep,exc,inv,pre,ces,emp,rde,cour:ent+entX-dep-exc,net:ent+entX+ces+emp-dep-exc-inv-pre-rde}}
+/* Devise d'un compte (2026-12-04, demande de l'utilisateur) : un compte peut être tenu en dollars, en euros…, indépendamment
+   de la devise d'affichage. Ses relevés et les montants saisis sur lui sont dans sa devise (« montant_devise » de
+   l'opération, « montant_vers » pour le compte destinataire d'un virement) ; « montant » reste en francs CFA, au taux du jour
+   de la saisie, pour tous les totaux. Le solde du compte se calcule dans sa devise, puis vaut en francs CFA au taux ACTUEL
+   (Parités) dans le patrimoine. Une opération sans montant en devise (ancienne, collée) est convertie au taux actuel. */
+const devCpt=cid=>{const c=CPT[cid];return c&&c.devise?c.devise:'XAF'};
+const devInfo=code=>DEVISES.find(x=>x.code===code)||{code,nom:code,symbole:code,taux:1,inconnue:code!=='XAF'};
+const enDevise=cid=>devCpt(cid)!=='XAF';
+function effetD(e,cid){if(!enDevise(cid))return effet(e,cid);const t=devInfo(devCpt(cid)).taux||1;
+  if(e.nature==='virement')return (e.vers===cid?(e.montant_vers||(e.compte===cid?0:e.montant/t)):0)-(e.compte===cid?(e.montant_devise||e.montant/t):0);
+  return e.compte===cid?sens(e)*(e.montant_devise||e.montant/t):0}
+/* montant dans la devise d'un compte : 2 décimales, symbole de la devise */
+const fmtDev=(v,code)=>{const d=devInfo(code);return `${v.toLocaleString('fr-FR',{minimumFractionDigits:Math.abs(v)<1e5&&!Number.isInteger(Math.round(v*100)/100)?2:0,maximumFractionDigits:2})} ${d.symbole||code}`};
 /* Effet d'une opération sur le solde d'un compte */
 function effet(e,cid){
   if(e.nature==='virement')return (e.vers===cid?e.montant:0)-(e.compte===cid?e.montant:0);return e.compte===cid?sens(e)*e.montant:0}
@@ -531,10 +548,12 @@ function effet(e,cid){
 const apresReleve=(e,r)=>!r||e.date>r.date||(e.date===r.date&&!!r.heure&&String(e.cree||'')>r.heure);
 function etatCompte(c){
   const rel=[...c.releves].sort((a,b)=>a.date<b.date?-1:1);
-  const hist=rel.map((r,i)=>{if(!i)return {...r,attendu:null,ecart:0};const p=rel[i-1];const att=p.solde+all.filter(e=>apresReleve(e,p)&&!apresReleve(e,r)).reduce((s,e)=>s+effet(e,c.id),0);return {...r,attendu:att,ecart:r.solde-att}});
-  const last=rel[rel.length-1];const d0=last?last.date:'';
-  const apres=all.filter(e=>apresReleve(e,last)&&effet(e,c.id)!==0);
-  return {solde:(last?last.solde:0)+apres.reduce((s,e)=>s+effet(e,c.id),0),last,n:apres.length,hist,ecarts:hist.filter(h=>h.ecart)};
+  // compte en devise (04/12) : relevés, attendus et écarts dans SA devise ; solde (francs CFA) = solde en devise × taux actuel
+  const dev=c.devise||'XAF',t=dev==='XAF'?1:devInfo(dev).taux||1,ef=e=>effetD(e,c.id),r2=v=>dev==='XAF'?v:Math.round(v*100)/100;
+  const hist=rel.map((r,i)=>{if(!i)return {...r,attendu:null,ecart:0,ecartF:0};const p=rel[i-1];const att=r2(p.solde+all.filter(e=>apresReleve(e,p)&&!apresReleve(e,r)).reduce((s,e)=>s+ef(e),0));const ec=r2(r.solde-att);return {...r,attendu:att,ecart:ec,ecartF:Math.round(ec*t)}});
+  const last=rel[rel.length-1];
+  const apres=all.filter(e=>apresReleve(e,last)&&ef(e)!==0),soldeDev=r2((last?last.solde:0)+apres.reduce((s,e)=>s+ef(e),0));
+  return {solde:dev==='XAF'?soldeDev:Math.round(soldeDev*t),soldeDev,dev,taux:t,last,n:apres.length,hist,ecarts:hist.filter(h=>h.ecart)};
 }
 /* Créances : un compte par personne, ouvert par un prêt, réduit par les remboursements jusqu'à zéro */
 const PRET_RESTE={};   // id d'un prêt → ce qui en reste dû (rempli par creances)
@@ -659,15 +678,29 @@ function guessOp(lib){
    le bouton retour (téléphone, navigateur, APK via @capacitor/app) ramène à l'étape précédente au lieu de fermer Daftar.
    Une fenêtre ouverte (confirmation, engin…) se ferme d'abord. Seul le premier écran laisse sortir de l'application. */
 function ongletActif(){const t=tabs.find(([tt])=>$(tt).getAttribute('aria-selected')==='true');return t?t[0]:'tOne'}
-function etatNav(){return {v:view,t:view==='donnees'?ongletActif():'',s:view==='donnees'&&saisieSeule?1:0,m:view==='donnees'&&!saisieSeule&&menuReglages?1:0,c:view==='patrimoine'&&carteCredit?carteCredit.k+'|'+carteCredit.key:''}}
+function etatNav(){return {v:view,t:view==='donnees'?ongletActif():'',s:view==='donnees'&&saisieSeule?1:0,m:view==='donnees'&&!saisieSeule&&menuReglages?1:0,c:view==='patrimoine'&&carteCredit?carteCredit.k+'|'+carteCredit.key:'',h:view==='patrimoine'&&carteCompte?carteCompte:''}}
 /* plusieurs changements (vue + onglet) = une seule étape de l'historique */
 function navEtape(fn){const r=navRetour;navRetour=true;try{fn()}finally{navRetour=r;navNoter()}}
 /* appelée par render() et showTab() ; ignore les affichages faits pendant le chargement du script (navPret) */
 function navNoter(){if(!navPret||navRetour||!history.pushState)return;const st=etatNav(),k=JSON.stringify(st);if(k===navCle)return;
   try{if(!navCle)history.replaceState(st,'');else history.pushState(st,'')}catch(e){note('historique (bouton retour)',e)}navCle=k}
+/* ce qui est ouvert DANS la page (formulaire « Noter le solde », valeur d'un bien, correction d'un solde dans l'historique,
+   clavier Daftar, menus) se ferme au retour, avant de quitter l'écran (2026-12-04, demande de l'utilisateur) */
+function fermerOuvertDansPage(){let f=false;
+  if(typeof clavCible!=='undefined'&&!$('clavier').hidden){clavFermer();f=true}
+  if(typeof releveOuvert!=='undefined'&&releveOuvert){releveOuvert=null;releveModif=null;f=true}
+  if(typeof estimOuvert!=='undefined'&&estimOuvert){estimOuvert=null;f=true}
+  if(typeof histModif!=='undefined'&&histModif){histModif=null;f=true}
+  if(!$('exportMenu').hidden){$('exportMenu').hidden=true;f=true}
+  if(typeof pourOuvert!=='undefined'&&pourOuvert){pourOuvert=false;f=true}
+  return f}
+let retourPop=null;   // retour d'une modification : la position à retrouver une fois l'étape précédente rétablie
 addEventListener('popstate',ev=>{
   const ouv=[...document.querySelectorAll('dialog[open]')];
   if(ouv.length){ouv.forEach(d=>d.close());try{history.pushState(etatNav(),'')}catch(e){note('historique (bouton retour)',e)}return}   // retour = fermer la fenêtre
+  if(!retourPop&&fermerOuvertDansPage()){render();if(typeof renderPour==='function')renderPour();try{history.pushState(etatNav(),'')}catch(e){note('historique (bouton retour)',e)}return}
   const st=ev.state;if(!st||!st.v)return;
-  navRetour=true;try{if(st.v!=='donnees'&&editId)resetForm();view=st.v;saisieSeule=!!st.s;menuReglages=!!st.m;carteCredit=st.c?{k:st.c.slice(0,st.c.indexOf('|')),key:st.c.slice(st.c.indexOf('|')+1)}:null;if(st.t)showTab(st.t,false,true);render();window.scrollTo(0,0)}finally{navRetour=false}
+  navRetour=true;try{if(st.v!=='donnees'&&editId)resetForm();view=st.v;saisieSeule=!!st.s;menuReglages=!!st.m;carteCredit=st.c?{k:st.c.slice(0,st.c.indexOf('|')),key:st.c.slice(st.c.indexOf('|')+1)}:null;carteCompte=st.h||null;if(st.t)showTab(st.t,false,true);render();
+    if(retourPop){const y=retourPop.y;retourPop=null;let n=0;const caler=()=>{window.scrollTo({top:y,behavior:'instant'});if(++n<5&&Math.abs(window.scrollY-y)>4)requestAnimationFrame(caler)};requestAnimationFrame(caler)}
+    else window.scrollTo(0,0)}finally{navRetour=false}
   navCle=JSON.stringify(etatNav())});

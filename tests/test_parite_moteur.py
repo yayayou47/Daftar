@@ -114,6 +114,9 @@ class Parite(unittest.TestCase):
             {"nature": "investissement", "bien": ""}, {"nature": "investissement", "bien": "inconnu"},
             {"nature": "investissement", "bien": "villa", "achat": True}, {"nature": "investissement", "bien": "villa", "achat": "oui"},
             {"achat": True},
+            # montants en devise (04/12)
+            {"montant_devise": 12.5}, {"montant_devise": "12,5"}, {"montant_devise": -3}, {"montant_devise": 0}, {"montant_vers": 20},
+            {"nature": "virement", "vers": "banque", "montant_devise": 10, "montant_vers": 15.25}, {"nature": "virement", "vers": "banque", "montant_vers": "x"},
             # dettes (2026-12-02)
             {"nature": "dette", "personne": "Boutique Halima", "categorie": "foyer", "echeance": "2027-01-31"},
             {"nature": "dette", "personne": "Ali", "recu": True, "categorie": "foyer"}, {"nature": "dette", "personne": ""},
@@ -165,6 +168,10 @@ class Parite(unittest.TestCase):
             {"budgets": {"foyer": "abc"}},
             {"comptes": prm["comptes"] + [{"id": "coffre", "nom": "Coffre", "type": "epargne", "mots": [], "releves": [{"date": "2026-11-01", "solde": 5000}]}]},
             {"comptes": [c for c in prm["comptes"] if c["id"] != "mobile"]},
+            # devise d'un compte (04/12) : code de 3 lettres (minuscules acceptées), XAF = rien, code invalide refusé
+            {"comptes": prm["comptes"] + [{"id": "usd", "nom": "Dollars", "type": "especes", "devise": "usd", "mots": [], "releves": [{"date": "2026-11-01", "solde": 120.5}]}]},
+            {"comptes": prm["comptes"] + [{"id": "xaf", "nom": "Coffre", "type": "especes", "devise": "XAF", "mots": []}]},
+            {"comptes": prm["comptes"] + [{"id": "bad", "nom": "Mauvais", "type": "especes", "devise": "DOLLAR", "mots": []}]},
             {"comptes": prm["comptes"] + [{"id": "frere", "nom": "Compte du frère", "type": "tiers", "titulaire": "Frère", "moi": ["ali"],
                                            "contrib": ["contribution"], "releves": [{"date": "2026-11-01", "solde": -244000}]}]},
             {"biens": [b for b in prm["biens"] if b["id"] != "villa"]},
@@ -178,6 +185,17 @@ class Parite(unittest.TestCase):
             # type choisi par l'utilisateur (sorte) : gardé pour un bien simple, ignoré pour une maison ou un engin
             {"biens": prm["biens"] + [{"id": "champ", "nom": "Champ", "type": "actif", "mots": [], "sorte": "  Terrain   agricole "}]},
             {"biens": [{**b, "sorte": "Terrain"} for b in prm["biens"]]},
+            # événement = projet sans bien (04/12) : type « études », statut connu ou ignoré
+            {"evenements": prm["evenements"] + [{"id": "etudes-zara", "nom": "Études Zara", "type": "etudes", "statut": "cours", "budget": 900000, "note": " licence "}]},
+            {"evenements": [{**e, "statut": "fini"} for e in prm["evenements"]]},
+            # description d'un bien et suivi d'un projet (04/12) : textes coupés, statut connu, avancement 0–100 arrondi, dates
+            {"biens": [{**b, "lieu": "  Koundoul,  quartier  Nord ", "vendeur": "Ali", "reference": "TF 1234", "note": "x" * 400} for b in prm["biens"]]},
+            {"biens": [{**b, "projet": {"budget": 500000, "debut": "2026-01-10", "statut": "cours", "avancement": 12.5, "responsable": " Adam ", "contact": "66 00 00 00"}}
+                       if b.get("maison") else b for b in prm["biens"]]},
+            *[{"biens": [{**b, "projet": {"avancement": v}} if b.get("maison") else b for b in prm["biens"]]}
+              for v in (0, 100, 101, -1, "50", "abc", "  ", True, [50], 99.5)],
+            {"biens": [{**b, "projet": {"statut": "fini", "debut": "10/01/2026"}} if b.get("maison") else b for b in prm["biens"]]},
+            {"biens": [{**b, "projet": {"statut": "pause", "debut": ""}} if b.get("maison") else b for b in prm["biens"]]},
             # foyers : membre ajouté, membre utilisé retiré (refus), identifiants en double, date invalide, foyer sans nom
             {"foyers": [{**prm["foyers"][0], "membres": prm["foyers"][0]["membres"] + [{"id": "ali", "nom": "Ali", "role": "enfant", "mots": ["ali"]}]},
                         {"id": "foyer2", "nom": "Foyer 2", "membres": []}]},

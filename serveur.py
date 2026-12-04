@@ -33,6 +33,7 @@ import socket
 import sys
 import threading
 import time
+import math
 import uuid
 import webbrowser
 from http.cookies import SimpleCookie
@@ -141,7 +142,7 @@ REVENUS_DEFAUT = [
     {"id": "autre", "label": "Autre revenu", "courant": False, "mots": []},
 ]
 TYPES_EVENEMENT = ("mariage", "bapteme", "circoncision", "funerailles", "fete", "voyage-tourisme", "voyage-mission",
-                   "voyage-vacances", "sante", "projet", "autre")
+                   "voyage-vacances", "sante", "etudes", "projet", "autre")   # etudes : 2026-12-04
 
 
 # Opérations programmées (frais fixes, abonnements, intérêts) : rien n'est enregistré seul ; la page propose chaque
@@ -978,6 +979,11 @@ def nettoyer(doc, d):
     if compte not in comptes:
         raise ValueError("Compte inconnu : %s" % compte)
     out = {"date": date, "montant": montant, "libelle": libelle, "nature": nature, "compte": compte}
+    # compte en devise (2026-12-04) : « montant » reste en francs CFA (tous les totaux) ; « montant_devise » = le montant dans
+    # la devise du compte, « montant_vers » = le montant reçu dans la devise du compte destinataire d'un virement
+    for k, quoi in (("montant_devise", "Montant en devise"), ("montant_vers", "Montant reçu en devise")):
+        if doc.get(k) not in (None, "", 0) and (k == "montant_devise" or nature == "virement"):
+            out[k] = montant_positif(doc.get(k), quoi)
     if nature == "depense":
         out["categorie"] = doc.get("categorie") if doc.get("categorie") in ids_postes(d) else "autre"
     elif nature == "virement":
@@ -1164,6 +1170,8 @@ def nettoyer_evenements(liste, d):
             ev[k] = v
         if ev["debut"] and ev["fin"] and ev["fin"] < ev["debut"]:
             raise ValueError("%s : la fin précède le début." % nom)
+        if x.get("statut") in STATUTS_PROJET:
+            ev["statut"] = x["statut"]   # projet sans bien (voyage, études…), 2026-12-04 : même statut qu'un projet
         out.append(ev)
     manquants = {o.get("evenement") for o in d.get("operations", []) if o.get("evenement")} - vus
     if manquants:
@@ -1234,6 +1242,11 @@ def nettoyer_comptes(liste, d):
         coul = str(x.get("couleur") or "")
         if RE_COULEUR.match(coul):
             c["couleur"] = coul
+        dev = str(x.get("devise") or "").strip().upper()
+        if dev and dev != "XAF":
+            if not RE_DEVISE.match(dev):
+                raise ValueError("Devise invalide pour %s : %s (3 lettres, par exemple USD)." % (nom, dev))
+            c["devise"] = dev   # devise du compte (2026-12-04) : relevés et montants saisis dans cette devise
         if x.get("taux") not in (None, ""):
             c["taux"] = montant_positif(x.get("taux"), "Taux d'intérêt de %s" % nom, zero=True)
             c["periode"] = int(montant_positif(x.get("periode") or 12, "Période des intérêts"))
@@ -1276,6 +1289,11 @@ def nettoyer_fiche_bien(x, nom):
     for k, quoi in (("superficie", "Superficie"), ("longueur", "Longueur"), ("largeur", "Largeur")):
         if x.get(k) not in (None, "", 0):
             out[k] = montant_positif(x.get(k), "%s de %s" % (quoi, nom))
+    # description (2026-12-04, demande de l'utilisateur) : lieu, vendeur, référence (titre foncier, immatriculation…), note
+    for k, n in (("lieu", 100), ("vendeur", 60), ("reference", 60), ("note", 300)):
+        v = texte(x.get(k), n)
+        if v:
+            out[k] = v
     docs = []
     for doc in x.get("documents") or []:
         did = str((doc or {}).get("id") or "")
@@ -1290,6 +1308,36 @@ def nettoyer_fiche_bien(x, nom):
                      "date": dd if RE_DATE.match(dd) else "", "mime": texte(doc.get("mime"), 80), "taille": taille})
     if docs:
         out["documents"] = docs
+    return out
+
+
+STATUTS_PROJET = ("etude", "cours", "pause", "termine")
+
+
+def nettoyer_suivi_projet(pj, nom):
+    """Suivi d'un projet (2026-12-04, demande de l'utilisateur) : début des travaux, statut, avancement (%), responsable
+    (maçon, entrepreneur, maître d'œuvre) et son contact. Champs absents = non renseignés."""
+    out = {}
+    deb = str(pj.get("debut") or "")
+    if deb:
+        if not RE_DATE.match(deb):
+            raise ValueError("Date de début du projet invalide pour %s." % nom)
+        out["debut"] = deb
+    if pj.get("statut") in STATUTS_PROJET:
+        out["statut"] = pj["statut"]
+    av = pj.get("avancement")
+    if av is not None and str(av).strip() != "":
+        try:
+            a = None if isinstance(av, bool) else float(av)
+        except (TypeError, ValueError):
+            a = None
+        if a is None or not 0 <= a <= 100:
+            raise ValueError("Avancement du projet invalide pour %s (0 à 100 %%)." % nom)
+        out["avancement"] = int(math.floor(a + 0.5))   # comme Math.round (moteur.js)
+    for k, n in (("responsable", 60), ("contact", 40)):
+        v = texte(pj.get(k), n)
+        if v:
+            out[k] = v
     return out
 
 
@@ -1341,6 +1389,7 @@ def nettoyer_biens(liste, d):
                 biens[-1]["maison"] = True
             biens[-1]["projet"] = {"budget": montant_positif(pj.get("budget") or 0, "Budget du projet", zero=True),
                                    "echeance": ech, "note": texte(pj.get("note"), 300)}
+            biens[-1]["projet"].update(nettoyer_suivi_projet(pj, nom))
     manquants = ({o.get("bien") for o in d.get("operations", []) if o.get("nature") in ("investissement", "cession")}
                  | {o.get("vehicule") for o in d.get("operations", []) if o.get("vehicule")}) - vus
     if manquants:

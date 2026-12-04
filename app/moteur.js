@@ -38,7 +38,7 @@
     {id: 'autre', label: 'Autre revenu', courant: false, mots: []},
   ];
   const TYPES_EVENEMENT = ['mariage', 'bapteme', 'circoncision', 'funerailles', 'fete', 'voyage-tourisme', 'voyage-mission',
-                           'voyage-vacances', 'sante', 'projet', 'autre'];
+                           'voyage-vacances', 'sante', 'etudes', 'projet', 'autre'];
   // cession : vente d'un bien (01/12) ; dette / paiement : ce que vous devez et le remboursement d'un emprunt (02/12)
   const NATURES = ['depense', 'revenu', 'virement', 'pret', 'remboursement', 'investissement', 'cession', 'dette', 'paiement'];
   const RE_ID_DETTE = /^[A-Za-z0-9_-]{1,40}$/;
@@ -184,6 +184,8 @@
     const compte = doc.compte || 'especes';
     if (!comptes.has(compte)) erreur('Compte inconnu : ' + compte);
     const out = {date, montant, libelle, nature, compte};
+    for (const [k, quoi] of [['montant_devise', 'Montant en devise'], ['montant_vers', 'Montant reçu en devise']])   // compte en devise (04/12)
+      if (![undefined, null, '', 0].includes(doc[k]) && (k === 'montant_devise' || nature === 'virement')) out[k] = montantPositif(doc[k], quoi);
     if (nature === 'depense') out.categorie = idsPostes(d).has(doc.categorie) ? doc.categorie : 'autre';
     else if (nature === 'virement') {
       if (!comptes.has(doc.vers)) erreur('Compte de destination du virement inconnu : ' + doc.vers);
@@ -318,6 +320,7 @@
                   budget: montantPositif(x.budget || 0, 'Budget de ' + nom, true), mots: nettoyerMots(x.mots), note: texte(x.note, 300)};
       for (const k of ['debut', 'fin']) { const v = String(x[k] || ''); if (v && !RE_DATE.test(v)) erreur('Date invalide pour ' + nom + '.'); ev[k] = v; }
       if (ev.debut && ev.fin && ev.fin < ev.debut) erreur(nom + ' : la fin précède le début.');
+      if (['etude', 'cours', 'pause', 'termine'].includes(x.statut)) ev.statut = x.statut;   // projet sans bien (04/12)
       out.push(ev);
     }
     const manquants = [...new Set(d.operations.map(o => o.evenement).filter(Boolean))].filter(e => !vus.has(e));
@@ -370,6 +373,8 @@
       const c = {id: cid, nom, type: TYPES_COMPTE.includes(x.type) ? x.type : 'courant', mots: nettoyerMots(x.mots),
                  releves: Object.keys(rel).sort().map(k => rel[k])};
       if (RE_COULEUR.test(String(x.couleur || ''))) c.couleur = x.couleur;
+      const dev = String(x.devise || '').trim().toUpperCase();   // devise du compte (04/12, même règle que serveur.py)
+      if (dev && dev !== 'XAF') { if (!RE_DEVISE.test(dev)) erreur('Devise invalide pour ' + nom + ' : ' + dev + ' (3 lettres, par exemple USD).'); c.devise = dev; }
       if (![undefined, null, ''].includes(x.taux)) {
         c.taux = montantPositif(x.taux, "Taux d'intérêt de " + nom, true);
         c.periode = Math.trunc(montantPositif(x.periode || 12, 'Période des intérêts'));
@@ -404,6 +409,7 @@
     }
     for (const [k, quoi] of [['superficie', 'Superficie'], ['longueur', 'Longueur'], ['largeur', 'Largeur']])
       if (![undefined, null, '', 0].includes(x[k])) out[k] = montantPositif(x[k], quoi + ' de ' + nom);
+    for (const [k, n] of [['lieu', 100], ['vendeur', 60], ['reference', 60], ['note', 300]]) { const v = texte(x[k], n); if (v) out[k] = v; }   // description (04/12)
     const docs = [];
     for (const doc of x.documents || []) {
       const did = String((doc || {}).id || '');
@@ -413,6 +419,19 @@
                  mime: texte(doc.mime, 80), taille: Number.isFinite(t) ? Math.max(0, t) : 0});
     }
     if (docs.length) out.documents = docs;
+    return out;
+  }
+  // suivi d'un projet (04/12) : début, statut, avancement (%), responsable, contact (même règle que serveur.py)
+  function nettoyerSuiviProjet(pj, nom) {
+    const out = {}, deb = String(pj.debut || '');
+    if (deb) { if (!RE_DATE.test(deb)) erreur('Date de début du projet invalide pour ' + nom + '.'); out.debut = deb; }
+    if (['etude', 'cours', 'pause', 'termine'].includes(pj.statut)) out.statut = pj.statut;
+    if (pj.avancement !== undefined && pj.avancement !== null && String(pj.avancement).trim() !== '') {
+      const a = Number(pj.avancement);
+      if (!['number', 'string'].includes(typeof pj.avancement) || !Number.isFinite(a) || a < 0 || a > 100) erreur('Avancement du projet invalide pour ' + nom + ' (0 à 100 %).');
+      out.avancement = Math.round(a);
+    }
+    for (const [k, n] of [['responsable', 60], ['contact', 40]]) { const v = texte(pj[k], n); if (v) out[k] = v; }
     return out;
   }
   function nettoyerBiens(liste, d) {
@@ -448,7 +467,7 @@
         const pj = x.projet || {}, ech = String(pj.echeance || '');
         if (ech && !RE_DATE.test(ech)) erreur('Échéance du projet invalide pour ' + nom + '.');
         if (x.maison) b.maison = true;
-        b.projet = {budget: montantPositif(pj.budget || 0, 'Budget du projet', true), echeance: ech, note: texte(pj.note, 300)};
+        b.projet = {budget: montantPositif(pj.budget || 0, 'Budget du projet', true), echeance: ech, note: texte(pj.note, 300), ...nettoyerSuiviProjet(pj, nom)};
       }
       out.push(b);
     }

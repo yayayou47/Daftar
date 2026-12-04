@@ -408,6 +408,19 @@ class Calculs(unittest.TestCase):
         r = page(f"(()=>{{const L={L};return ['Données mobile','sucre bureau','forfait net halima','don mosquée','aide forfait','rien','halima'].map(x=>guessCat(x,L))}})()")[0]
         self.assertEqual(r, ["tel", "bureau", "tel", "aides", "tel", "autre", "foyer"])
 
+    def test_compte_en_devise(self):
+        # devise d'un compte (04/12) : relevé et montants dans la devise ; solde en FCFA = solde en devise × taux actuel ;
+        # virement FCFA → USD : montant reçu en USD ; opération sans montant en devise convertie au taux actuel
+        r = page("(()=>{const t=devInfo('USD').taux,P0=patrimoine().liq;setComptes(COMPTES.concat([{id:'usd',nom:'Dollars',type:'especes',devise:'USD',mots:[],releves:[{date:'2026-11-01',solde:100}]}]));"
+                 "const n0=all.length,P=x=>all.push(norm({cree:'2026-11-02T00:00:00Z',compte:'usd',...x}));"
+                 "P({id:'u1',date:'2026-11-02',montant:Math.round(20*t),montant_devise:20,libelle:'repas',nature:'depense',categorie:'repas'});"
+                 "P({id:'u2',date:'2026-11-03',montant:30000,montant_vers:50,libelle:'change',nature:'virement',compte:'especes',vers:'usd'});"
+                 "P({id:'u3',date:'2026-11-04',montant:Math.round(10*t),libelle:'taxi',nature:'depense',categorie:'transport'});"
+                 "const s=etatCompte(CPT.usd),liq=patrimoine().liq;all.splice(n0);setComptes(COMPTES.filter(c=>c.id!=='usd'));"
+                 "return [s.dev,s.soldeDev,s.solde===Math.round(120*t),liq-P0===Math.round(120*t)-30000,fmtDev(120,'USD')]})()")[0]
+        self.assertEqual(r[:4], ["USD", 120, True, True])
+        self.assertIn("120", r[4])
+
     def test_formulaire_sans_champ_en_commentaire(self):
         # 28/11 → 01/12 : un commentaire « // … » suivi, sur la même ligne, de cat_revenu, ponctuel, mois, evenement, tiers
         # les retirait de toute opération enregistrée par le formulaire. Chaque champ lu doit être hors commentaire.

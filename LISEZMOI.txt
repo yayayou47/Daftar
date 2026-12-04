@@ -133,9 +133,9 @@ page et revient dès qu'on s'arrête :
     ordinateur) ; ils ne sont pas dans le fichier exporté.
   - Données et réglages (menu ≡ en haut à droite) : une liste, chaque
     réglage avec une courte description, en quatre groupes :
-      Saisir : Une opération · Coller une liste · Relevé bancaire ;
       Personnaliser : Postes et libellés · Comptes et biens · Événements et
         projets · Types de revenus · Foyers · Programmées · Saisie · Parités ;
+      Saisir : Une opération · Coller une liste · Relevé bancaire ;
       Sécurité : Sauvegarde et retour ;
       Fichiers : Exporter vers Excel.
     Postes, comptes, biens, événements, projets et types de revenus se
@@ -322,9 +322,16 @@ les mois d'autonomie (combien de mois vos comptes tiendraient sans revenu)
 et le « non saisi » (écarts de vos soldes notés).
   - Compte : solde = dernier solde noté (« Noter le solde ») + opérations
     postérieures. Chaque solde noté est comparé au précédent : un écart
-    signale une opération oubliée. Un solde mal noté se corrige dans
-    « Relevés » : « Modifier » sur sa ligne, nouveau montant, Enregistrer
-    (même date : il remplace l'ancien).
+    signale une opération oubliée. « Historique », sur la carte du compte,
+    ouvre un écran à part : ses opérations et ses soldes notés, du plus
+    récent au plus ancien, avec le solde après chaque ligne, l'attendu et
+    l'écart de chaque solde noté. Toucher une opération la modifie (on
+    revient ensuite à l'historique), ✕ la supprime ; un solde noté se
+    corrige (« Modifier » : date et montant) ou se supprime. « ‹ Retour »
+    ramène aux comptes. En tête de l'écran, la courbe « Évolution du solde »
+    (3 mois, 12 mois ou tout) montre le solde jour après jour ; les points
+    sont les soldes notés (cerclés de rouge s'il y a un écart) ; toucher la
+    courbe affiche le solde du jour.
   - Bien : prix d'achat + investissements = coût de revient ; notez sa
     valeur actuelle (« Mettre à jour la valeur ») pour voir la plus- ou
     moins-value et le taux annuel moyen.
@@ -443,7 +450,16 @@ perspectives (budget du projet, reste à investir, date d'achèvement au
 rythme actuel, effort mensuel pour tenir l'échéance, valeur projetée) et
 journal des travaux. Le projet se règle dans Données et réglages ›
 Événements et projets › Projets : un projet se rattache à une maison ou à
-tout autre bien (terrain, engin…), avec budget, échéance et note ; ses
+tout autre bien (terrain, engin…), avec budget, échéance, description,
+statut (à l'étude, en cours, en pause, terminé), début des travaux,
+avancement des travaux (%) et responsable (maçon, entrepreneur) avec son
+contact ; l'avancement donne une estimation du coût final (investi ÷ part
+réalisée), comparée au budget. Un projet SANS bien (voyage, vacances,
+études) se crée avec « + Projet sans bien » : c'est un événement (type
+Projet, Voyage ou Études), avec description, statut, dates et budget ; ses
+dépenses sont exceptionnelles (rien n'est acheté qui reste) ; « + Dépense »
+sur sa ligne les rattache, et la ligne montre le dépensé face au budget.
+Ses
 dépenses sont les investissements dans ce bien : « + Dépense » (dans la liste
 des projets, ou dans Mes biens › Maison) ouvre Une opération réglée en
 Investissement dans ce bien ; une note qui contient un mot-clé du bien
@@ -557,8 +573,17 @@ III. AVANCÉ
 --------------------------------
 Données et réglages › Comptes et biens présente « Mes comptes » et
 « Comptes de tiers ». Un compte a un type (espèces, courant, épargne, carte,
-mobile money, tiers), une couleur, des mots-clés et, pour une épargne, un
-taux d'intérêt. Un bien a une date et un prix d'achat, des mots-clés
+mobile money, tiers), une couleur, des mots-clés, une DEVISE et, pour une
+épargne, un taux d'intérêt. La devise d'un compte (franc CFA par défaut, ou
+une devise de Parités : dollar, euro…) ne dépend pas de la devise
+d'affichage : un compte « Dollars » ou une banque à l'étranger se note dans
+sa monnaie (soldes et montants, avec centimes) ; sa carte montre son solde
+en devise et l'équivalent en francs CFA au taux de Parités, compté dans le
+patrimoine. Chaque opération garde aussi son montant en francs CFA au taux
+du jour de la saisie, pour les totaux. Un virement vers un compte en
+devise demande le « Montant reçu ». La devise se choisit à la création du
+compte : elle ne change plus une fois qu'il a des relevés ou des
+opérations. Un bien a une date et un prix d'achat, des mots-clés
 d'investissement et le poste de ses frais d'usage. Son « Type » : bien
 simple, engin (voiture, moto…), maison, ou un type à vous (« + Nouveau
 type » : Terrain, Bétail…). Un nouveau bien prend la date du jour. Pour le

@@ -261,7 +261,7 @@ function analyser(P,M,H,S,L){
     // écarts des soldes notés DANS la période analysée ; sorties et entrées non notées séparées (2026-11-25 : la somme
     // affichait « 0 FCFA (2 écarts) » quand un écart de +1 et un de −1 s'annulaient)
     const ec=s.ecarts.filter(e=>e.date>=P.debut&&e.date<=P.fin);
-    if(ec.length){const somme=f=>ec.filter(f).reduce((a,e)=>a+e.ecart,0),moins=somme(e=>e.ecart<0),plus=somme(e=>e.ecart>0);
+    if(ec.length){const somme=f=>ec.filter(f).reduce((a,e)=>a+e.ecartF,0),moins=somme(e=>e.ecart<0),plus=somme(e=>e.ecart>0);
       const parts=[moins?`sorties non notées ${sgn(moins)} ${U()}`:'',plus?`entrées non notées ${sgn(plus)} ${U()}`:''].filter(Boolean).join(' · ');
       al.push({n:1,t:'Écarts de relevés (opérations probablement non notées)',m:`${c.nom} : ${parts} (${ec.length} écart${ec.length>1?'s':''}, le dernier au solde noté le ${dmy(ec[ec.length-1].date)})`})}
     if(s.last&&nbJ(s.last.date,today)>31&&c.type!=='especes'&&!estTiers(c.id))al.push({n:0,t:'Solde à vérifier',m:`${c.nom} : dernier relevé noté le ${dmy(s.last.date)} (il y a ${nbJ(s.last.date,today)-1} jours).`})});

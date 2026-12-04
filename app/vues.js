@@ -73,10 +73,13 @@ function renderVue(){
   ['comptesPanel','biensPanel','pretsPanel','dettesPanel'].forEach(i=>$(i).hidden=!isP);
   // carte d'un prêt / d'une dette (03/12) : seule à l'écran ; « Retour » ramène au tableau
   if(!isP)carteCredit=null;$('creditPanel').hidden=!(isP&&carteCredit);
+  // historique d'un compte (04/12) : gardé pendant la modification d'une de ses opérations (vue donnees), pour y revenir
+  if(!isP&&!(view==='donnees'&&retourVue==='patrimoine'))carteCompte=null;$('cptHistPanel').hidden=!(isP&&carteCompte&&!carteCredit);
   $('statsBox').hidden=!isS;$('saisie').hidden=!isD;if(!isS)cacherTip();
   ['vehDash','vehStats','vehRecap','vehVid','vehJournal'].forEach(i=>$(i).hidden=!isV);
   ['maiDash','maiFiche','maiStats','maiRecap','maiPersp','maiJournal'].forEach(i=>$(i).hidden=!isH);
   document.title=(isD?'Données et réglages':isB?'Mes biens':isH?'Maison':isV?'Engins · '+(vehAll?'toutes les années':cur.y):isP?'Patrimoine':(isS?'Statistiques · ':'')+$('perLabel').textContent.replace(/^./,c=>c.toUpperCase()))+' · Daftar';
+  if(isP&&carteCompte&&!carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderHistCompte();return}
   if(isP&&carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderCarteCredit();return}
   if(isB){renderHub();return}
   if(isV){renderVehicule();return}
@@ -189,7 +192,10 @@ function renderVue(){
   if(query){const q=normTxt(query);jl=jl.filter(e=>normTxt(e.libelle+' '+e.remarque+' '+e.personne+' '+((EVT[e.evenement]||{}).nom||'')).includes(q))}
   const filt=[];if(filtre)filt.push(filtreNom(filtre));if(query)filt.push(`« ${query} »`);
   const fj=flux(jl);
-  $('jSub').innerHTML=`${jl.length} lignes · dépenses ${fmtM(fj.dep)}${fj.exc?` + ${fmtM(fj.exc)} exceptionnelles`:''}${fj.ent+fj.entX?` · entrées ${fmtM(fj.ent+fj.entX)}`:''} ${U()}`+(filt.length?` · ${esc(filt.join(', '))} · <a href="#" id="clr" style="color:var(--accent)">tout afficher</a>`:'');
+  // journal filtré sur un événement qui a un budget (04/12) : dépensé en tout / budget
+  const evB=filtre.startsWith('e:')&&EVT[filtre.slice(2)]&&EVT[filtre.slice(2)].budget?etatEvt(filtre.slice(2)):null;
+  $('jSub').innerHTML=`${jl.length} lignes · dépenses ${fmtM(fj.dep)}${fj.exc?` + ${fmtM(fj.exc)} exceptionnelles`:''}${fj.ent+fj.entX?` · entrées ${fmtM(fj.ent+fj.entX)}`:''} ${U()}`+
+    (evB?` · <b>${fmtM(evB.dep)} / budget ${fmtM(evB.budget)} ${U()} (${Math.round(evB.pc)} %)</b>`:'')+(filt.length?` · ${esc(filt.join(', '))} · <a href="#" id="clr" style="color:var(--accent)">tout afficher</a>`:'');
   const clr=$('clr');if(clr)clr.onclick=ev=>{ev.preventDefault();filtre='';query='';$('q').value='';render()};
   const page=jl.slice(0,shown);const dayDep={},dayDepC={},dayEnt={};jl.forEach(e=>{if(e.nature==='depense'){dayDep[e.date]=(dayDep[e.date]||0)+e.montant;if(!e.evenement)dayDepC[e.date]=(dayDepC[e.date]||0)+e.montant}if(sens(e)>0)dayEnt[e.date]=(dayEnt[e.date]||0)+e.montant});
   let html='',curD=null;const SJ=seuilsJour();
@@ -332,7 +338,7 @@ function statsPatrimoine(P,stat){
   const plus=(epa?stat('Disponible',fmtM(dispo),`${U()} · espèces, comptes courants, cartes, mobile money`)+stat('Épargne',fmtM(epa),`${U()} · comptes épargne${P.liq>0?` · ${masque?'••':Math.round(epa/P.liq*100)} % des comptes`:''}`):'')+
     (inter>0?stat('Intérêts attendus',fmtM(inter),`${U()} sur un an, au taux de vos comptes rémunérés`):'');
   const d0=DEBUT_SUIVI||debutSuivi(),js=d0<=today?nbJ(d0,today):0,depS=sum(deps(allP().filter(e=>e.date>=d0&&e.date<=today))),mens=js?depS/js*30.44:0;
-  let neg=0,pos=0;MES().forEach(c=>etatCompte(c).ecarts.forEach(h=>{if(!d0||h.date>=d0){if(h.ecart<0)neg-=h.ecart;else pos+=h.ecart}}));
+  let neg=0,pos=0;MES().forEach(c=>etatCompte(c).ecarts.forEach(h=>{if(!d0||h.date>=d0){if(h.ecartF<0)neg-=h.ecartF;else pos+=h.ecartF}}));
   return barre+plus+(mens>0?stat("Mois d'autonomie",masque?'•••':fmt1(P.liq/mens),`mois · comptes ÷ dépenses courantes moyennes (${fmtM(mens)} ${U()} par mois)`):'')+
     (neg||pos?stat('Non saisi (soldes notés)',fmtM(neg),`${U()} de sorties manquantes${pos?` · ${fmtM(pos)} d'entrées manquantes`:''}, d'après les écarts des soldes notés`):'');
 }
@@ -393,15 +399,117 @@ function renderComptes(){
     const tit=c.type==='tiers'?`<span class="tag">${c.morale?'Personne morale':'Personne'} · ${esc(c.titulaire||c.nom)}</span>`:`<span class="tag">${TYPES_CPT[c.type]||''}</span>`;
     const ec=s.ecarts.length?`<span class="warn">${s.ecarts.length} écart${s.ecarts.length>1?'s':''} entre relevés</span>`:'';
     const interet=c.taux?`<span class="hint">Intérêts : ${fmt1(c.taux)} % tous les ${c.periode||12} mois, soit environ ${fmtM(s.solde*c.taux/100)} ${U()} par période au solde actuel</span>`:'';
+    // compte en devise (04/12) : solde, relevés et écarts dans sa devise ; équivalent en francs CFA au taux actuel
+    const ED=s.dev!=='XAF',mD=v=>ED?(masquer()?MASQUE:fmtDev(v,s.dev)):fmtM(v),mDs=v=>ED?(masquer()?MASQUE:(v>0?'+':v<0?'−':'')+fmtDev(Math.abs(v),s.dev)):sgnM(v),uD=ED?'':' '+U();
     return ent+`<div class="acct" style="--cc:${coulCpt(c.id)}">
-      <div class="acct-h">${dotCpt(c.id)}<button type="button" class="linkbtn" data-f="c:${c.id}"><b>${esc(c.nom)}</b></button>${tit}<span class="acct-s num${s.solde<0?' warn':''}">${fmtM(s.solde)}</span></div>
+      <div class="acct-h">${dotCpt(c.id)}<button type="button" class="linkbtn" data-f="c:${c.id}"><b>${esc(c.nom)}</b></button>${tit}<span class="acct-s num${s.solde<0?' warn':''}">${ED?`${mD(s.soldeDev)} <span class="hint">≈ ${fmtM(s.solde)} ${U()}</span>`:fmtM(s.solde)}</span></div>
       ${c.type==='tiers'&&s.solde<0?`<div class="row" style="gap:4px 10px"><span class="hint">Avance de ${fmtM(-s.solde)} ${U()} : ${c.sourdine?'<b>en sourdine</b>, non comptée dans votre patrimoine':'<b>comptée comme dette</b> (« On vous doit »)'}</span><button type="button" class="linkbtn" data-sourd="${c.id}">${c.sourdine?'Compter comme dette':'Mettre en sourdine'}</button></div>`:''}
-      <div class="acct-d"><span class="hint">${L?`Relevé du ${dmy(L.date)} : ${fmtM(L.solde)} ${U()}${s.n?` · ${s.n} opération${s.n>1?'s':''} depuis`:''}`:'Aucun relevé : solde calculé depuis zéro'}</span>${ec}${interet}</div>
-      <div class="row"><button type="button" class="btn ghost small" data-rel="${c.id}">Noter le solde</button>${s.hist.length?`<details class="relhist" data-relvus="${c.id}"${relevesVus.has(c.id)?' open':''}><summary class="hint">Relevés (${s.hist.length})</summary><div class="tbl fige"><table><thead><tr><th>Date</th><th>Noté</th><th>Attendu</th><th>Écart</th><th></th></tr></thead><tbody>${s.hist.slice().reverse().map(h=>`<tr><td>${dmy(h.date)}</td><td>${fmtM(h.solde)}</td><td>${h.attendu===null?'–':fmtM(h.attendu)}</td><td class="${h.ecart?'warn':''}">${h.attendu===null?'–':h.ecart?sgnM(h.ecart):'0'}</td><td class="relact"><button type="button" class="btn ghost small" data-modrel="${c.id}|${h.date}" aria-label="Modifier le relevé du ${dmy(h.date)}">Modifier</button><button type="button" class="del" data-delrel="${c.id}|${h.date}" aria-label="Supprimer ce relevé">✕</button></td></tr>`).join('')}</tbody></table></div></details>`:''}</div>
-      ${releveOuvert===c.id?`<div class="row relform">${releveModif?`<span class="hint" style="flex-basis:100%">Correction du relevé du ${dmy(releveModif.date)} (noté ${fmtM(releveModif.solde)} ${U()}) :</span>`:''}<input type="date" id="relD" value="${releveModif?releveModif.date:today}" aria-label="Date du relevé"><input type="text" inputmode="decimal" id="relV" value="${releveModif?versSaisie(releveModif.solde):''}" placeholder="solde ${U_SAISIE()}" aria-label="Solde ${U_SAISIE()}" aria-describedby="relH" style="max-width:11em"><span class="hint" id="relH"></span><button type="button" class="btn small" data-relok="${c.id}">Enregistrer</button><button type="button" class="btn ghost small" data-relno>Annuler</button></div>`:''}
+      <div class="acct-d"><span class="hint">${L?`Relevé du ${dmy(L.date)} : ${mD(L.solde)}${uD}${s.n?` · ${s.n} opération${s.n>1?'s':''} depuis`:''}`:'Aucun relevé : solde calculé depuis zéro'}</span>${ec}${interet}</div>
+      <div class="row"><button type="button" class="btn ghost small" data-rel="${c.id}">Noter le solde</button><button type="button" class="btn ghost small" data-hist="${c.id}">${icn('i-horloge')}<span>Historique${s.hist.length?` · ${s.hist.length} relevé${s.hist.length>1?'s':''}`:''}</span></button></div>
+      ${releveOuvert===c.id?`<div class="row relform">${releveModif?`<span class="hint" style="flex-basis:100%">Correction du relevé du ${dmy(releveModif.date)} (noté ${mD(releveModif.solde)}${uD}) :</span>`:''}<input type="date" id="relD" value="${releveModif?releveModif.date:today}" aria-label="Date du relevé"><input type="text" inputmode="decimal" id="relV" value="${releveModif?(ED?String(releveModif.solde).replace('.',','):versSaisie(releveModif.solde)):''}" placeholder="solde ${ED?'en '+esc(s.dev):U_SAISIE()}" data-dev="${ED?esc(s.dev):''}" aria-label="Solde ${U_SAISIE()}" aria-describedby="relH" style="max-width:11em"><span class="hint" id="relH"></span><button type="button" class="btn small" data-relok="${c.id}">Enregistrer</button><button type="button" class="btn ghost small" data-relno>Annuler</button></div>`:''}
     </div>`}).join('')+(tiers.length?'':`<div class="acct tot"><b>Total des comptes</b><span class="acct-s num">${fmtM(tot)}</span></div>`);
-  const v=$('relV');if(v){v.focus();v.oninput=()=>{const m=montantSaisi(v.value,true);$('relH').textContent=isFinite(m)?`= ${fmtC(m)} FCFA`:''}}
+  const v=$('relV');if(v){v.focus();v.oninput=()=>{const d=v.dataset.dev,m=soldeSaisi(v.value,d);$('relH').textContent=!isFinite(m)?'':d?`≈ ${fmtC(Math.round(m*(devInfo(d).taux||1)))} FCFA au taux actuel`:`= ${fmtC(m)} FCFA`}}
 }
+/* solde noté : en francs CFA (milliers possibles) ou, pour un compte en devise, dans sa devise avec 2 décimales */
+/* Historique d'un compte (04/12, demande de l'utilisateur) : écran à part (bouton « Historique » de la carte du compte,
+   « Retour » ou le bouton retour du téléphone ramène aux comptes). Opérations ET soldes notés, du plus récent au plus
+   ancien, avec le solde après chaque ligne (dans la devise du compte) ; un solde noté montre l'attendu et l'écart.
+   Une opération se modifie ou se supprime comme dans le journal ; un solde noté se corrige (date, montant) ou se supprime. */
+let histShown=100,histModif=null;
+function ouvrirHistCompte(id){navEtape(()=>{view='patrimoine';carteCredit=null;carteCompte=id;histShown=100;histModif=null;render()});window.scrollTo({top:0,behavior:'instant'})}
+// « Retour » : toujours vers les comptes (après une modification, l'étape précédente de l'historique serait le formulaire)
+function fermerHistCompte(){if(history.state&&history.state.h)history.back();else{navEtape(()=>{carteCompte=null;render()});window.scrollTo({top:0,behavior:'instant'})}}
+function lignesHistCompte(c){
+  const s=etatCompte(c),rel=s.hist,clef=e=>e.date+'|'+(e.cree||''),L=[];
+  for(const e of all)if(effetD(e,c.id)!==0)L.push({k:clef(e),op:e});
+  for(const h of rel)L.push({k:h.date+'|'+(h.heure||'~'),rel:h});   // sans heure : le solde du jour inclut toutes ses opérations
+  L.sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0);
+  let solde=rel.length?null:0;const r2=v=>s.dev==='XAF'?v:Math.round(v*100)/100;
+  for(const x of L){if(x.rel)solde=x.rel.solde;else{x.eff=effetD(x.op,c.id);if(solde!==null)solde=r2(solde+x.eff)}x.apres=solde}
+  return {s,L:L.reverse()}}
+function renderHistCompte(){
+  const c=CPT[carteCompte];if(!c){$('cptHistTitre').textContent='Compte introuvable';$('cptHistList').innerHTML='';return}
+  const {s,L}=lignesHistCompte(c),ED=s.dev!=='XAF',mD=v=>v===null?'–':ED?fmtDev(v,s.dev):fmt(v),mDs=v=>(v>0?'+':v<0?'−':'')+(ED?fmtDev(Math.abs(v),s.dev):fmt(Math.abs(v)));
+  $('cptHistTitre').innerHTML=`${dotCpt(c.id)}${esc(c.nom)}`;
+  const nOps=L.filter(x=>x.op).length,nRel=L.length-nOps;
+  $('cptHistResume').innerHTML=`<p class="hint">Solde actuel <b class="num">${mD(s.soldeDev)}</b>${ED?` (≈ ${fmtM(s.solde)} ${U()})`:` ${U()}`} · ${nOps} opération${nOps>1?'s':''} · ${nRel} solde${nRel>1?'s':''} noté${nRel>1?'s':''}${s.ecarts.length?` · <span class="warn">${s.ecarts.length} écart${s.ecarts.length>1?'s':''}</span>`:''}</p>
+    <div class="row"><button type="button" class="btn small" data-hrel="1">Noter le solde</button><button type="button" class="btn ghost small" data-f="c:${c.id}">Voir au journal</button></div>
+    ${histModif&&histModif.nouveau?formRelHist(c,histModif,ED):''}
+    <figure class="hcourbe"><figcaption><b>Évolution du solde</b><span class="seg hper" role="group" aria-label="Période">${[['3','3 mois'],['12','12 mois'],['0','Tout']].map(([k,l])=>`<button type="button" data-hper="${k}" aria-pressed="${histPer===k}">${l}</button>`).join('')}</span></figcaption>
+      <div class="hplot"></div><p class="hint hleg"><i class="hpt" aria-hidden="true"></i> solde noté <i class="hpt ecart" aria-hidden="true"></i> solde noté avec écart</p></figure>`;
+  let html='',jour=null;
+  for(const x of L.slice(0,histShown)){
+    if(x.op?x.op.date!==jour:x.rel.date!==jour){jour=x.op?x.op.date:x.rel.date;html+=`<div class="dayhead"><strong>${new Date(jour+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</strong></div>`}
+    if(x.rel){const h=x.rel,ed=histModif&&!histModif.nouveau&&histModif.date===h.date;
+      html+=`<div class="hrel${h.ecart?' ecart':''}"><div class="hrel-t"><span class="tagc">Solde noté</span> <b class="num">${mD(h.solde)}</b>${h.attendu!==null?` <span class="hint">attendu ${mD(h.attendu)}${h.ecart?` · <span class="warn">écart ${mDs(h.ecart)}</span>`:' · aucun écart'}</span>`:' <span class="hint">premier solde noté</span>'}</div>
+        <div class="hrel-a"><button type="button" class="btn ghost small" data-hrmod="${h.date}">Modifier</button><button type="button" class="btn ghost small" data-hrdel="${h.date}" aria-label="Supprimer le solde noté du ${dmy(h.date)}">✕</button></div>
+        ${ed?formRelHist(c,histModif,ED):''}</div>`}
+    else{const e=x.op,v=x.eff;
+      html+=`<div class="item${editId===e.id?' editing':''}" data-id="${e.id}"><button type="button" class="lib"><span class="sr">Modifier : </span><span>${esc(e.libelle)}</span><span class="tag">${opTag(e)}${e.remarque?` · ${esc(e.remarque)}`:''}</span></button>${boutonCredit(e)}<span class="amt${v>0?' in':''}">${mDs(v)}<span class="hapres hint">${x.apres===null?'':'solde '+mD(x.apres)}</span></span><button type="button" class="del" data-del="${e.id}" aria-label="Supprimer ${esc(e.libelle)}">✕</button></div>`}}
+  $('cptHistList').innerHTML=html||'<div class="empty">Aucune opération ni solde noté sur ce compte.</div>';
+  $('cptHistPlus').hidden=L.length<=histShown;$('cptHistPlus').textContent=`Afficher plus (${L.length-histShown} lignes)`;
+  const v=$('hrV');if(v)v.oninput=()=>{const m=soldeSaisi(v.value,ED?s.dev:'');$('hrH').textContent=!isFinite(m)?'':ED?`≈ ${fmtC(Math.round(m*s.taux))} FCFA`:`= ${fmtC(m)} FCFA`};
+  dessinerSoldeCompte(c,s,L);
+  $('cptHistTitre').focus({preventScroll:true})}
+/* Évolution du solde d'un compte (04/12, demande de l'utilisateur) : courbe en escalier (le solde ne change qu'aux
+   opérations), dans la devise du compte ; points = soldes notés (cerclés d'alerte s'il y a un écart) ; réticule et bulle
+   au survol, flèches au clavier ; période 3 mois, 12 mois ou tout. Une seule série : pas de légende de couleurs. */
+let histPer='12';
+function dessinerSoldeCompte(c,s,L){
+  const box=document.querySelector('#cptHistResume .hplot');if(!box)return;
+  const ED=s.dev!=='XAF',val=v=>ED?v:v/DEV.taux,txt=v=>ED?fmtDev(v,s.dev):`${fmt(v)} ${U()}`;
+  // solde en fin de chaque jour (dernière ligne du jour), du plus ancien au plus récent ; avant le 1er solde noté : inconnu
+  const jours=new Map();for(const x of L.slice().reverse()){if(x.apres===null)continue;const d=x.op?x.op.date:x.rel.date,j=jours.get(d)||{d,v:0,rel:null};j.v=x.apres;if(x.rel)j.rel=x.rel;jours.set(d,j)}
+  let P=[...jours.values()];if(!P.length){box.innerHTML='<div class="empty">Pas encore de solde connu : notez un solde pour suivre son évolution.</div>';return}
+  const fin=today>P[P.length-1].d?today:P[P.length-1].d,deb=histPer==='0'?P[0].d:addJ(fin,-Math.round(+histPer*30.44));
+  const avant=P.filter(p=>p.d<deb).pop();P=P.filter(p=>p.d>=deb);if(avant)P.unshift({d:deb,v:avant.v,rel:null,report:true});
+  if(!P.length){box.innerHTML='<div class="empty">Aucun mouvement sur cette période.</div>';return}
+  const w=Math.max(260,box.clientWidth||600),h=200,pl=PAD.l+6,pr=14,pt=12,pb=26,ih=h-pt-pb,t0=Date.parse(P[0].d),t1=Math.max(t0+864e5,Date.parse(fin));
+  let mn=Math.min(0,...P.map(p=>val(p.v))),mx=Math.max(0,...P.map(p=>val(p.v)));if(mx===mn)mx=mn+1;
+  const pas=(()=>{const r=(mx-mn)/4,q=Math.pow(10,Math.floor(Math.log10(r))),k=r/q;return (k<=1?1:k<=2?2:k<=2.5?2.5:k<=5?5:10)*q})();
+  mn=Math.floor(mn/pas)*pas;mx=Math.ceil(mx/pas)*pas;const tk=[];for(let v=mn;v<=mx+pas/2;v+=pas)tk.push(+v.toFixed(10));
+  const X=d=>pl+(Date.parse(d)-t0)/(t1-t0)*(w-pl-pr),Y=v=>pt+ih-(val(v)-mn)/(mx-mn)*ih,Yd=v=>pt+ih-(v-mn)/(mx-mn)*ih;
+  const axe=v=>ED?(Math.abs(v)>=1e4?Math.round(v/1e3).toLocaleString('fr-FR')+' k':v.toLocaleString('fr-FR',{maximumFractionDigits:2})):fmtAxe(v);
+  let g=tk.map(v=>`<line class="grid" x1="${pl}" x2="${w-pr}" y1="${Yd(v).toFixed(1)}" y2="${Yd(v).toFixed(1)}"/><text class="axe" x="${pl-6}" y="${(Yd(v)+4).toFixed(1)}" text-anchor="end">${esc(axe(v))}</text>`).join('');
+  if(mn<0)g+=`<line class="base" x1="${pl}" x2="${w-pr}" y1="${Yd(0).toFixed(1)}" y2="${Yd(0).toFixed(1)}"/>`;
+  [P[0].d,fin].forEach((d,i)=>{g+=`<text class="axe" x="${i?w-pr:pl}" y="${h-8}" text-anchor="${i?'end':'start'}">${dmy(d)}</text>`});
+  // escalier : horizontal jusqu'au jour suivant, puis vertical ; prolongé jusqu'à aujourd'hui
+  let dpath=`M${X(P[0].d).toFixed(1)},${Y(P[0].v).toFixed(1)}`;for(let i=1;i<P.length;i++)dpath+=`H${X(P[i].d).toFixed(1)}V${Y(P[i].v).toFixed(1)}`;dpath+=`H${X(fin).toFixed(1)}`;
+  g+=`<path class="hsolde" d="${dpath}"/>`;
+  P.forEach(p=>{if(p.rel)g+=`<circle class="hpt${p.rel.ecart?' ecart':''}" cx="${X(p.d).toFixed(1)}" cy="${Y(p.v).toFixed(1)}" r="4.5"/>`});
+  const der=P[P.length-1];g+=`<text class="val" x="${(w-pr).toFixed(1)}" y="${(Y(der.v)-7).toFixed(1)}" text-anchor="end">${esc(txt(der.v))}</text>`;
+  g+=`<line class="cross" x1="0" x2="0" y1="${pt}" y2="${pt+ih}" visibility="hidden"/><rect class="hit ov" tabindex="0" role="img" aria-label="${esc(`Évolution du solde de ${c.nom} du ${dmy(P[0].d)} au ${dmy(fin)} : de ${txt(P[0].v)} à ${txt(der.v)}, plus bas ${txt(Math.min(...P.map(p=>p.v)))}, plus haut ${txt(Math.max(...P.map(p=>p.v)))}. Flèches gauche et droite pour parcourir.`)}" x="${pl}" y="${pt}" width="${w-pl-pr}" height="${ih}"/>`;
+  box.innerHTML=`<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${g}</svg>`;
+  const ov=box.querySelector('.ov'),cr=box.querySelector('.cross');let k=P.length-1;
+  const montrer=(i,cx,cy)=>{k=Math.max(0,Math.min(P.length-1,i));const p=P[k],x=X(p.d);cr.setAttribute('x1',x);cr.setAttribute('x2',x);cr.setAttribute('visibility','visible');
+    const l=[{val:txt(p.v),lab:p.report?'solde reporté':'solde en fin de journée'}];
+    if(p.rel){l.push({val:txt(p.rel.solde),lab:'noté'});if(p.rel.attendu!==null)l.push({val:p.rel.ecart?txt(p.rel.ecart):'aucun',lab:p.rel.ecart?'écart avec l\'attendu':'écart'})}
+    const r=ov.getBoundingClientRect();montrerTip(cx??r.left+(x-pl),cy??r.top+20,new Date(p.d+'T12:00:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'long',year:'numeric'}),l)};
+  const proche=cx=>{const r=ov.getBoundingClientRect(),t=t0+(cx-r.left)/r.width*(t1-t0);let i=0;for(let j=0;j<P.length;j++)if(Date.parse(P[j].d)<=t)i=j;return i};
+  ov.addEventListener('pointermove',ev=>montrer(proche(ev.clientX),ev.clientX,ev.clientY));
+  ov.addEventListener('pointerleave',()=>{cr.setAttribute('visibility','hidden');cacherTip()});
+  ov.addEventListener('focus',()=>setTimeout(()=>{if(document.activeElement===ov)montrer(k)},60));ov.addEventListener('blur',()=>{cr.setAttribute('visibility','hidden');cacherTip()});
+  ov.addEventListener('keydown',ev=>{const d={ArrowRight:1,ArrowLeft:-1}[ev.key];if(d){ev.preventDefault();montrer(k+d)}})}
+function formRelHist(c,m,ED){return `<div class="row relform hrelform"><label class="bChamp"><span class="bLab">Date</span><input type="date" id="hrD" value="${m.date||today}" max="${today}"></label>
+  <label class="bChamp"><span class="bLab">Solde ${ED?'en '+esc(c.devise):U_SAISIE()}</span><input type="text" inputmode="decimal" id="hrV" value="${m.solde===undefined?'':ED?String(m.solde).replace('.',','):versSaisie(m.solde)}" aria-describedby="hrH"></label>
+  <span class="hint" id="hrH"></span><span class="row" style="gap:6px"><button type="button" class="btn small" data-hok="1">Enregistrer</button><button type="button" class="btn ghost small" data-hno="1">Annuler</button></span></div>`}
+$('cptHistRetour').onclick=fermerHistCompte;
+$('cptHistPlus').onclick=()=>{histShown+=200;renderHistCompte()};
+$('cptHistList').addEventListener('click',ev=>clicJournal(ev));   // clicJournal est dans saisie.js, chargé après
+$('cptHistPanel').addEventListener('click',async ev=>{const b=ev.target.closest('button');if(!b)return;const c=CPT[carteCompte];if(!c)return;
+  if(b.dataset.hper){histPer=b.dataset.hper;renderHistCompte();return}
+  if(b.dataset.hrel){histModif={nouveau:true,date:today};renderHistCompte();$('hrV').focus();return}
+  if(b.dataset.hrmod){const r=(c.releves||[]).find(x=>x.date===b.dataset.hrmod);if(!r)return;histModif={date:r.date,solde:r.solde,heure:r.heure||'',orig:r.date};renderHistCompte();$('hrV').select();return}
+  if(b.dataset.hno){histModif=null;renderHistCompte();return}
+  if(b.dataset.hrdel){if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Supprimer ?';return}
+    b.disabled=true;try{await api.releve(c.id,b.dataset.hrdel,null);histModif=null;await charger()}catch(e){status(e.message,true);b.disabled=false}return}
+  if(b.dataset.hok){const date=$('hrD').value,solde=soldeSaisi($('hrV').value,c.devise||'');
+    if(!date||!isFinite(solde)){$('hrH').textContent='Date et solde requis.';return}if(date>today){$('hrH').textContent='La date ne peut pas être dans le futur.';return}
+    const m=histModif,garde=m&&m.orig&&m.orig===date?m.heure:undefined;b.disabled=true;
+    // correction : même date = heure d'origine gardée ; date changée = l'ancien solde noté est retiré
+    try{await api.releve(c.id,date,solde,garde);if(m&&m.orig&&m.orig!==date)await api.releve(c.id,m.orig,null);histModif=null;await charger()}
+    catch(e){$('hrH').textContent=e.message;b.disabled=false}}});
+function soldeSaisi(t,dev){if(!dev)return montantSaisi(t,true);const v=num(String(t).replace('−','-'));return isFinite(v)?Math.round(v*100)/100:NaN}
 function renderBiens(){
   if(!BIENS.length){$('biensList').innerHTML='<div class="empty">Aucun bien. Ajoutez-en dans l\'onglet « Comptes et biens ».</div>';return}
   $('biensList').innerHTML=BIENS.map(b=>{const s=etatBien(b);const act=b.type==='actif';
@@ -411,6 +519,7 @@ function renderBiens(){
     return `<div class="card">
       <div class="acct-h"><b>${esc(b.nom)}</b><span class="tag">${b.sorte?esc(b.sorte)+' · ':''}${act?'Actif · prend de la valeur':'Passif · perd de la valeur'}</span></div>
       <div class="hubacts bienacts" style="margin:4px 0 8px">${actionsBien(b)}</div>
+      ${b.lieu||b.reference||b.vendeur||b.note?`<p class="hint bdesc">${[b.lieu,b.reference?'réf. '+b.reference:'',b.vendeur?'acheté auprès de '+b.vendeur:''].filter(Boolean).map(esc).join(' · ')}${b.note?`${b.lieu||b.reference||b.vendeur?'<br>':''}${esc(b.note)}`:''}</p>`:''}
       <div class="kv"><span>Acheté${b.date_achat?` le ${dmy(b.date_achat)}`:''}${s.achatNote?' <span class="hint">· noté au journal</span>':b.prix_achat>0?` · <button type="button" class="linkbtn" data-achat="${b.id}">Noter l'achat au journal</button>`:''}</span><b>${fmtA(s.prix)}</b></div>
       <div class="kv"><button type="button" class="linkbtn" data-f="b:${b.id}">Investissements (${s.nInv})</button><b>${fmtA(s.I)}</b></div>
       <div class="kv"><span>Coût de revient</span><b>${fmtA(s.cout)}</b></div>
@@ -564,6 +673,7 @@ async function noterRemboursement(f){
 document.querySelector('.wrap').addEventListener('click',ev=>{const t=ev.target.closest('[data-f]');if(t&&!t.closest('#bars'))voirJournal(t.dataset.f)});
 $('comptesList').addEventListener('click',async ev=>{
   const b=ev.target.closest('button');if(!b)return;
+  if(b.dataset.hist){ouvrirHistCompte(b.dataset.hist);return}
   if(b.dataset.rel){releveOuvert=b.dataset.rel;releveModif=null;renderComptes();return}
   if(b.dataset.modrel){const [id,date]=b.dataset.modrel.split('|'),r=((CPT[id]||{}).releves||[]).find(x=>x.date===date);if(!r)return;
     releveOuvert=id;releveModif={date,solde:r.solde,heure:r.heure||''};relevesVus.add(id);renderComptes();const v=$('relV');if(v)v.select();return}
@@ -575,7 +685,7 @@ $('comptesList').addEventListener('click',async ev=>{
     catch(e){status(e.message,true);b.disabled=false}return}
   if(b.dataset.relok||b.dataset.delrel){
     let id,date,solde=null;
-    if(b.dataset.relok){id=b.dataset.relok;date=$('relD').value;solde=montantSaisi($('relV').value,true);if(!date||!isFinite(solde)){$('relH').textContent=`Date et solde (${U_SAISIE()}) requis.`;return}}
+    if(b.dataset.relok){id=b.dataset.relok;date=$('relD').value;solde=soldeSaisi($('relV').value,$('relV').dataset.dev);if(!date||!isFinite(solde)){$('relH').textContent=`Date et solde (${U_SAISIE()}) requis.`;return}}
     else{[id,date]=b.dataset.delrel.split('|');if(!b.classList.contains('armed')){b.classList.add('armed');b.textContent='Supprimer ?';return}}
     // correction d'un relevé à la même date : son heure est gardée (ordre avec les opérations du jour inchangé)
     const garde=b.dataset.relok&&releveModif&&releveModif.date===date?releveModif.heure:undefined;
@@ -616,7 +726,7 @@ document.addEventListener('touchend',ev=>{if(!glisse)return;const t=ev.changedTo
 // Foyer affiché : Mois / Année changent seulement sa période, on reste dans le Foyer (demande du 27/11)
 $('vMois').onclick=()=>{if(view==='foyer')foyMode='mois';else view='mois';shown=80;render()};
 $('vAn').onclick=()=>{if(view==='foyer')foyMode='annee';else view='annee';shown=80;render()};
-$('vPat').onclick=()=>{view='patrimoine';shown=80;render()};
+$('vPat').onclick=()=>{view='patrimoine';carteCompte=null;carteCredit=null;shown=80;render()};
 $('foyBtn').onclick=()=>{if(view==='foyer')view=foyMode==='mois'?'mois':'annee';else{foyMode=view==='mois'?'mois':'annee';view='foyer'}shown=80;render()};
 $('vStats').onclick=()=>{view='stats';render();window.scrollTo({top:0,behavior:doux()})};
 // Saisir = une nouvelle opération, à la date du jour (et non la dernière date saisie ou modifiée, demande du 28/11)
@@ -967,10 +1077,14 @@ function renderMaison(){
       else if(pj.echeance)p.push(`L'échéance du ${dmy(pj.echeance)} est passée : mettez-la à jour dans menu ≡ › Événements et projets › Projets.`);
     }
   }else p.push('Fixez un budget et une échéance dans menu ≡ › Événements et projets › Projets : l\'avancement et la date d\'achèvement s\'afficheront ici.');
+  // avancement déclaré (04/12) : coût final estimé = investi ÷ part réalisée, comparé au budget
+  if(pj.avancement>0&&pj.avancement<100&&s.I>0){const fin=s.I/(pj.avancement/100);
+    p.push(`Travaux réalisés à ${pj.avancement} % pour ${fmtM(s.I)} ${U()} investis : à ce rythme, le projet coûterait environ ${fmtM(fin)} ${U()} au total${pj.budget?(fin>pj.budget*1.05?`, soit ${fmtM(fin-pj.budget)} ${U()} de plus que le budget : à surveiller`:fin<pj.budget*.95?`, sous le budget de ${fmtM(pj.budget-fin)} ${U()}`:', dans le budget'):''}.`)}
+  if(pj.statut==='pause')p.push('Projet en pause : les projections de rythme supposent une reprise des investissements.');
   if(s.taux!==null&&s.V)p.push(`Valeur projetée au taux observé (${pct(s.taux)} par an) : environ ${fmtM(s.V*(1+s.taux))} ${U()} dans un an et ${fmtM(s.V*Math.pow(1+s.taux,5))} ${U()} dans cinq ans. C'est une extrapolation d'une seule estimation, à revoir à chaque nouvelle valeur notée.`);
   else p.push('Notez une valeur actuelle (Mes finances › Patrimoine › Mettre à jour la valeur) pour calculer l\'appréciation et la valeur projetée.');
   if(pc.autre&&tot)p.push(`${fmt1(pc.autre/tot*100)} % des travaux de la période sont sans détail (« Autre ») : préciser le libellé (ciment, main-d'œuvre, brique…) rendra l'analyse par poste plus juste.`);
-  $('maiPerspTxt').innerHTML=`<div class="row"><button type="button" class="btn small" data-pjdep="${m.id}">+ Dépense du projet (travaux, achats…)</button></div>`+jauge+(pj.note?`<p class="hint">Projet : ${esc(pj.note)}</p>`:'')+`<ul class="analyse">${p.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
+  $('maiPerspTxt').innerHTML=`<div class="row"><button type="button" class="btn small" data-pjdep="${m.id}">+ Dépense du projet (travaux, achats…)</button></div>`+jauge+suiviProjet(pj)+(pj.note?`<p class="hint">Projet : ${esc(pj.note)}</p>`:'')+`<ul class="analyse">${p.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
   /* filtres et journal */
   let jl=items.slice().reverse();
   if(maiSel!==null)jl=jl.filter(e=>maiAll?e.date.startsWith(maiSel+'-'):+e.date.slice(5,7)-1===maiSel);
@@ -986,19 +1100,39 @@ $('maiTout').onclick=()=>{maiAll=true;maiSel=null;render()};
 /* projets (Données et réglages › Événements et projets, 2026-11-27) : budget, échéance et note d'un bien, maison ou autre
    (terrain, engin…). « Maison » donne au bien le carnet des travaux. Une maison garde toujours un projet (vide = pas listé). */
 const aProjet=b=>!!b.projet&&(!b.maison||b.projet.budget>0||!!b.projet.echeance||!!b.projet.note);
-function pjRow(b){const pj={budget:0,echeance:'',note:'',...(b.projet||{})},neuf=!b.id;
+/* fiche d'un projet (04/12, demande de l'utilisateur) : intitulés visibles ; suivi ajouté : statut, début des travaux,
+   avancement (%), responsable (maçon, entrepreneur, maître d'œuvre) et son contact */
+/* suivi d'un projet affiché dans la vue Maison (04/12) : statut, début, avancement déclaré, responsable */
+function suiviProjet(pj){const t=[];if(pj.statut)t.push(`<span class="tagc${pj.statut==='termine'?' ok':pj.statut==='pause'?' warn':''}">${STATUTS_PJ[pj.statut]}</span>`);
+  if(pj.debut)t.push(`début ${dmy(pj.debut)}`);if(pj.avancement!==undefined)t.push(`travaux réalisés : <b>${pj.avancement} %</b>`);
+  if(pj.responsable)t.push(`responsable : ${esc(pj.responsable)}${pj.contact?` (<a href="tel:${esc(pj.contact.replace(/[^+\d]/g,''))}">${esc(pj.contact)}</a>)`:''}`);
+  return t.length?`<p class="pjsuivi">${t.join(' · ')}</p>`:''}
+const STATUTS_PJ={etude:"À l'étude",cours:'En cours',pause:'En pause',termine:'Terminé'};
+function pjRow(b){const pj={budget:0,echeance:'',note:'',...(b.projet||{})},neuf=!b.id,ch=(l,h,c='')=>`<label class="bChamp${c?' '+c:''}"><span class="bLab">${l}</span>${h}</label>`;
   const l=BIENS.filter(x=>neuf?!aProjet(x):x.id===b.id);
-  return `<div class="evrow pjrow" data-id="${b.id||''}"><select class="jBien" aria-label="Bien du projet"${neuf?'':' disabled'}>${l.map(x=>`<option value="${x.id}"${x.id===b.id?' selected':''}>${esc(x.nom)}</option>`).join('')||'<option value="">aucun bien sans projet (ajoutez-le dans Comptes et biens)</option>'}</select>
-    <select class="jNat" aria-label="Nature du projet"><option value="maison"${b.maison?' selected':''}>Maison (construction)</option><option value="autre"${b.maison?'':' selected'}>Autre bien</option></select>
-    <input class="jBud" inputmode="decimal" value="${pj.budget?versSaisie(pj.budget):''}" placeholder="budget" aria-label="Budget ${U_SAISIE()}" style="max-width:9em">
-    <input type="date" class="jEch" value="${pj.echeance||''}" aria-label="Échéance souhaitée">
-    <input class="jNote" value="${esc(pj.note||'')}" maxlength="300" placeholder="note : 3 pièces, forage, clôture…" aria-label="Note sur le projet">
-    <button type="button" class="mini danger" data-x aria-label="Retirer le projet">✕</button></div>`}
-function resumeProjet(r){const b=BIEN[r.querySelector('.jBien').value],bud=valIn(r,'.jBud'),e=valIn(r,'.jEch'),n=valIn(r,'.jNote'),s=b?etatBien(b):null;
-  return `<b>${esc(b?b.nom:'Nouveau projet')}</b>${b&&r.dataset.id?` <button type="button" class="btn ghost small" data-pjdep="${b.id}">+ Dépense</button>`:''} <span class="hint">${r.querySelector('.jNat').value==='maison'?'Maison':'Autre bien'}${bud?` · budget ${mtS(bud)}`:''}${s?` · investi ${fmtM(s.I)} ${U()}`:''}${e?` · échéance ${dmy(e)}`:''}${n?` · ${esc(n)}`:''}</span>`}
+  return `<div class="evrow pjrow" data-id="${b.id||''}">
+    <fieldset class="bGrp"><legend>Le projet</legend>
+      ${ch('Bien concerné',`<select class="jBien"${neuf?'':' disabled'}>${l.map(x=>`<option value="${x.id}"${x.id===b.id?' selected':''}>${esc(x.nom)}</option>`).join('')||'<option value="">aucun bien sans projet (ajoutez-le dans Comptes et biens)</option>'}</select>`)}
+      ${ch('Nature',`<select class="jNat"><option value="maison"${b.maison?' selected':''}>Maison (construction)</option><option value="autre"${b.maison?'':' selected'}>Autre bien</option></select>`)}
+      ${ch('Statut',`<select class="jStat"><option value="">— non précisé —</option>${Object.entries(STATUTS_PJ).map(([k,v])=>`<option value="${k}"${pj.statut===k?' selected':''}>${v}</option>`).join('')}</select>`)}
+      ${ch('Description',`<textarea class="jNote" rows="2" maxlength="300" placeholder="3 pièces, forage, clôture…">${esc(pj.note||'')}</textarea>`,'bLarge')}
+    </fieldset>
+    <fieldset class="bGrp"><legend>Budget et calendrier</legend>
+      ${ch(`Budget <span class="hint">(${U_SAISIE()})</span>`,`<input class="jBud" inputmode="decimal" value="${pj.budget?versSaisie(pj.budget):''}" placeholder="0 = non fixé">`)}
+      ${ch('Début des travaux',`<input type="date" class="jDeb" value="${pj.debut||''}">`)}
+      ${ch('Échéance souhaitée',`<input type="date" class="jEch" value="${pj.echeance||''}">`)}
+      ${ch('Avancement des travaux',`<span class="pjAv"><input type="range" class="jAv" min="0" max="100" step="5" value="${pj.avancement||0}" aria-valuetext="${pj.avancement||0} %"><output class="jAvO">${pj.avancement!==undefined?pj.avancement+' %':'—'}</output></span>`,'bLarge')}
+    </fieldset>
+    <fieldset class="bGrp"><legend>Responsable</legend>
+      ${ch('Nom',`<input class="jResp" value="${esc(pj.responsable||'')}" maxlength="60" placeholder="maçon, entrepreneur, maître d'œuvre">`)}
+      ${ch('Contact',`<input class="jCont" value="${esc(pj.contact||'')}" maxlength="40" inputmode="tel" placeholder="téléphone">`)}
+    </fieldset>
+    <div class="bSup2"><button type="button" class="btn ghost small danger" data-x>✕ Retirer le projet</button></div></div>`}
+function resumeProjet(r){const b=BIEN[r.querySelector('.jBien').value],bud=valIn(r,'.jBud'),e=valIn(r,'.jEch'),n=valIn(r,'.jNote'),s=b?etatBien(b):null,st=r.querySelector('.jStat').value,av=r.querySelector('.jAvO').textContent;
+  return `<b>${esc(b?b.nom:'Nouveau projet')}</b>${b&&r.dataset.id?` <button type="button" class="btn ghost small" data-pjdep="${b.id}">+ Dépense</button>`:''} <span class="hint">${r.querySelector('.jNat').value==='maison'?'Maison':'Autre bien'}${st?` · ${STATUTS_PJ[st]}`:''}${av&&av!=='—'?` · ${esc(av)} réalisé`:''}${bud?` · budget ${mtS(bud)}`:''}${s?` · investi ${fmtM(s.I)} ${U()}`:''}${e?` · échéance ${dmy(e)}`:''}${n?` · ${esc(n)}`:''}</span>`}
 function openProjet(){const l=BIENS.filter(aProjet);$('pjList').innerHTML=l.length?l.map(pjRow).join(''):'<div class="hint">Aucun projet pour l\'instant.</div>';
   fiches($('pjList'),resumeProjet,'pjSave',openEvt)}
-$('pjList').addEventListener('input',()=>{evtDirty=true});
+$('pjList').addEventListener('input',ev=>{evtDirty=true;if(ev.target.classList.contains('jAv')){const o=ev.target.closest('.pjAv').querySelector('.jAvO');o.textContent=ev.target.value+' %';o.dataset.touche='1';ev.target.setAttribute('aria-valuetext',ev.target.value+' %')}});
 /* ================= fiche du terrain et documents (2026-12-01, demande de l'utilisateur) =================
    Maison : position GPS (lien vers la carte), superficie, longueur × largeur ; documents scannés (croquis, attestation de
    vente, titre foncier, arrêté de gré à gré, quittance…). Fichiers : sur l'ordinateur et le téléphone relié, dans
@@ -1010,7 +1144,8 @@ function renderFicheMaison(m){
   const gps=m.gps?`<a href="https://www.openstreetmap.org/?mlat=${encodeURIComponent(m.gps.split(',')[0].trim())}&amp;mlon=${encodeURIComponent((m.gps.split(',')[1]||'').trim())}#map=18/${encodeURIComponent(m.gps.split(',')[0].trim())}/${encodeURIComponent((m.gps.split(',')[1]||'').trim())}" target="_blank" rel="noopener">${esc(m.gps)} ↗</a>`:'<span class="hint">non renseignée</span>';
   const dim=m.longueur&&m.largeur?`${nb(m.longueur,2)} m × ${nb(m.largeur,2)} m`:'<span class="hint">non renseignées</span>';
   const sup=m.superficie?m2(m.superficie)+(m.superficie>=10000?` (${nb(m.superficie/10000,2)} ha)`:''):m.longueur&&m.largeur?m2(m.longueur*m.largeur):'<span class="hint">non renseignée</span>';
-  $('maiFicheTxt').innerHTML=kv('Position GPS',gps)+kv('Superficie',sup)+kv('Dimensions',dim);
+  $('maiFicheTxt').innerHTML=(m.lieu?kv('Lieu',esc(m.lieu)):'')+(m.reference?kv('Référence',esc(m.reference)):'')+kv('Position GPS',gps)+kv('Superficie',sup)+kv('Dimensions',dim)+
+    (m.vendeur?kv('Acheté auprès de',esc(m.vendeur)):'')+(m.note?`<p class="hint">${esc(m.note)}</p>`:'');
   $('maiFicheMod').dataset.id=m.id;
   const docs=m.documents||[];
   $('maiDocs').innerHTML=docs.length?docs.map(d=>`<div class="histrow ligne"><span><b>${esc(d.type)}</b> <span class="hint">${esc(d.nom)}${d.date?` · ajouté le ${dmy(d.date)}`:''}${d.taille?` · ${nb(d.taille/1e6,1)} Mo`:''}</span></span><span class="savbtns"><button type="button" class="btn ghost small" data-docvoir="${d.id}">Ouvrir</button><button type="button" class="btn ghost small" data-docsup="${d.id}">Supprimer</button></span></div>`).join('')
@@ -1072,7 +1207,9 @@ $('pjList').addEventListener('change',ev=>{if(ev.target.classList.contains('jBie
 $('pjSave').onclick=async()=>{const par={};
   for(const r of $('pjList').querySelectorAll('.pjrow')){const id=r.querySelector('.jBien').value;if(!id||!BIEN[id])continue;
     const t=valIn(r,'.jBud'),bud=t?montantSaisi(t):0;if(!(bud>=0)){$('pjMsg').textContent=`Budget invalide pour ${BIEN[id].nom} (${U_SAISIE()}).`;return}
-    par[id]={maison:r.querySelector('.jNat').value==='maison',projet:{budget:bud,echeance:valIn(r,'.jEch'),note:valIn(r,'.jNote')}}}
+    const o=r.querySelector('.jAvO'),av=o.dataset.touche||o.textContent!=='—'?+r.querySelector('.jAv').value:'';   // avancement : seulement s'il a été réglé
+    par[id]={maison:r.querySelector('.jNat').value==='maison',projet:{budget:bud,echeance:valIn(r,'.jEch'),note:valIn(r,'.jNote'),
+      debut:valIn(r,'.jDeb'),statut:r.querySelector('.jStat').value,avancement:av,responsable:valIn(r,'.jResp'),contact:valIn(r,'.jCont')}}}
   const biens=BIENS.map(b=>{const x={...b};
     if(par[b.id]){x.maison=par[b.id].maison;x.projet=par[b.id].projet;if(x.maison)choisirMaison(b.id)}
     else if(aProjet(b)){if(b.maison)x.projet={budget:0,echeance:'',note:''};else delete x.projet}   // projet retiré

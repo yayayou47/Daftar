@@ -115,8 +115,8 @@ function echeances(p,jusqua){
 }
 function prochaineEcheance(p){const l=echeances(p,iso(new Date(new Date().getFullYear()+2,0,1)));return l.find(d=>d>today)||''}
 function soldeAu(c,date){const rel=[...(c.releves||[])].filter(r=>r.date<=date).sort((a,b)=>a.date<b.date?-1:1).pop(),d0=rel?rel.date:'';
-  return (rel?rel.solde:0)+all.filter(e=>apresReleve(e,rel)&&e.date<=date).reduce((s,e)=>s+effet(e,c.id),0)}
-function montantProg(p,date){if(p.mode!=='interets')return p.montant;const c=CPT[p.compte];if(!c||c.taux==null)return 0;return Math.max(0,Math.round(soldeAu(c,date)*c.taux/100))}
+  return (rel?rel.solde:0)+all.filter(e=>apresReleve(e,rel)&&e.date<=date).reduce((s,e)=>s+effetD(e,c.id),0)}   // dans la devise du compte
+function montantProg(p,date){if(p.mode!=='interets')return p.montant;const c=CPT[p.compte];if(!c||c.taux==null)return 0;return Math.max(0,Math.round(soldeAu(c,date)*c.taux/100*(c.devise?devInfo(c.devise).taux||1:1)))}
 function aConfirmer(){const faites=new Set(all.filter(e=>e.prog).map(e=>e.prog+'|'+e.prog_date));
   return PROGS.flatMap(p=>echeances(p,today).filter(d=>!faites.has(p.id+'|'+d)&&!p.ignorees.includes(d)).map(d=>({p,date:d,montant:montantProg(p,d)})))}
 function majBandeauProg(){const l=ready?aConfirmer():[];$('progBandeau').hidden=!l.length;if(!l.length)return;
@@ -191,13 +191,28 @@ $('progSave').onclick=async()=>{
 /* ================= événements et types de revenus (Données et réglages) ================= */
 let evtDirty=false;
 const utiliseEvt=id=>all.some(e=>e.evenement===id),utiliseRev=id=>all.some(e=>e.nature==='revenu'&&catRev(e)===id);
-function evtRow(x){const used=x.id&&utiliseEvt(x.id);
-  return `<div class="evrow" data-id="${x.id||''}"><input class="eNom" value="${esc(x.nom||'')}" placeholder="Mariage Awa, Voyage Dakar…" aria-label="Nom de l'événement" maxlength="60">
-    <select class="eType" aria-label="Type">${Object.entries(TYPES_EVT).map(([k,v])=>`<option value="${k}"${k===(x.type||'autre')?' selected':''}>${v}</option>`).join('')}</select>
-    <input type="date" class="eDeb" value="${x.debut||''}" aria-label="Début"><input type="date" class="eFin" value="${x.fin||''}" aria-label="Fin">
-    <input class="eBud" inputmode="decimal" value="${x.budget?versSaisie(x.budget):''}" placeholder="budget" aria-label="Budget ${U_SAISIE()}">
-    <input class="eMots" value="${esc((x.mots||[]).join(', '))}" placeholder="mots-clés : mariage awa, dot…" aria-label="Mots-clés">
-    <button type="button" class="mini danger" data-x ${used?'disabled title="Événement utilisé : impossible à supprimer"':''} aria-label="Supprimer l'événement">✕</button></div>`}
+/* fiche d'un événement (04/12) : intitulés visibles, description et statut ; un événement sert aussi de PROJET SANS BIEN
+   (voyage, vacances, études) : ses dépenses sont exceptionnelles, suivies contre son budget (« + Dépense », dépensé / budget) */
+function evtRow(x){const used=x.id&&utiliseEvt(x.id),ch=(l,h,c='')=>`<label class="bChamp${c?' '+c:''}"><span class="bLab">${l}</span>${h}</label>`;
+  return `<div class="evrow evtrow" data-id="${x.id||''}">
+    <fieldset class="bGrp"><legend>L'événement ou le projet</legend>
+      ${ch('Nom',`<input class="eNom" value="${esc(x.nom||'')}" placeholder="Mariage Awa, Voyage Dakar, Études Zara…" maxlength="60">`,'bLarge')}
+      ${ch('Type',`<select class="eType">${Object.entries(TYPES_EVT).map(([k,v])=>`<option value="${k}"${k===(x.type||'autre')?' selected':''}>${v}</option>`).join('')}</select>`)}
+      ${ch('Statut',`<select class="eStat"><option value="">— non précisé —</option>${Object.entries(STATUTS_PJ).map(([k,v])=>`<option value="${k}"${x.statut===k?' selected':''}>${v}</option>`).join('')}</select>`)}
+      ${ch('Description',`<textarea class="eNote" rows="2" maxlength="300" placeholder="destination, établissement, ce qui est prévu…">${esc(x.note||'')}</textarea>`,'bLarge')}
+    </fieldset>
+    <fieldset class="bGrp"><legend>Budget et dates</legend>
+      ${ch(`Budget <span class="hint">(${U_SAISIE()})</span>`,`<input class="eBud" inputmode="decimal" value="${x.budget?versSaisie(x.budget):''}" placeholder="0 = non fixé">`)}
+      ${ch('Début',`<input type="date" class="eDeb" value="${x.debut||''}">`)}
+      ${ch('Fin',`<input type="date" class="eFin" value="${x.fin||''}">`)}
+    </fieldset>
+    <fieldset class="bGrp"><legend>Reconnaissance</legend>
+      ${ch('Mots-clés',`<input class="eMots" value="${esc((x.mots||[]).join(', '))}" placeholder="mariage awa, dot…">`,'bLarge')}
+    </fieldset>
+    <div class="bSup2"><button type="button" class="btn ghost small danger" data-x ${used?'disabled title="Événement utilisé : impossible à supprimer"':''}>✕ Supprimer</button></div></div>`}
+/* dépensé (dépenses rattachées, net des revenus rattachés non compris) face au budget */
+function etatEvt(id){const ops=all.filter(e=>e.evenement===id),dep=sum(ops.filter(e=>e.nature==='depense')),ent=sum(ops.filter(e=>e.nature==='revenu'));
+  const b=(EVT[id]||{}).budget||0;return {dep,ent,n:ops.length,budget:b,pc:b>0?dep/b*100:null}}
 function revRow(r){const used=r.id&&utiliseRev(r.id),autre=r.id==='autre';
   return `<div class="evrow" data-id="${r.id||''}"><input class="rNom" value="${esc(r.label||'')}" placeholder="Nom du type" aria-label="Nom du type de revenu" maxlength="60">
     <label class="chk"><input type="checkbox" class="rCour"${r.courant?' checked':''}> courant</label>
@@ -205,20 +220,31 @@ function revRow(r){const used=r.id&&utiliseRev(r.id),autre=r.id==='autre';
     <button type="button" class="mini danger" data-x ${used||autre?'disabled title="Type utilisé : impossible à supprimer"':''} aria-label="Supprimer le type">✕</button></div>`}
 function openEvt(){$('evtList').innerHTML=EVTS.length?EVTS.map(evtRow).join(''):'<div class="hint">Aucun événement pour l\'instant.</div>';$('revList').innerHTML=REVENUS.map(revRow).join('');evtDirty=false;
   fiches($('evtList'),resumeEvt,'evtSave',openEvt);fiches($('revList'),resumeRev,'revSave',openEvt);openProjet()}
-function resumeEvt(r){const d=valIn(r,'.eDeb'),f=valIn(r,'.eFin'),b=valIn(r,'.eBud'),m=valIn(r,'.eMots');
-  return `<b>★ ${esc(valIn(r,'.eNom')||'Nouvel événement')}</b> <span class="hint">${esc(selTxt(r.querySelector('.eType')))}${d?` · du ${dmy(d)}`:''}${f?` au ${dmy(f)}`:''}${b?` · budget ${mtS(b)}`:''}${m?` · ${esc(m)}`:''}</span>`}
+function resumeEvt(r){const d=valIn(r,'.eDeb'),f=valIn(r,'.eFin'),b=valIn(r,'.eBud'),m=valIn(r,'.eMots'),st=r.querySelector('.eStat').value,id=r.dataset.id,E=id&&EVT[id]?etatEvt(id):null;
+  return `<b>★ ${esc(valIn(r,'.eNom')||'Nouvel événement')}</b>${id?` <button type="button" class="btn ghost small" data-evdep="${esc(id)}">+ Dépense</button>`:''} <span class="hint">${esc(selTxt(r.querySelector('.eType')))}${st?` · ${STATUTS_PJ[st]}`:''}${d?` · du ${dmy(d)}`:''}${f?` au ${dmy(f)}`:''}${E&&E.dep?` · dépensé ${fmtM(E.dep)} ${U()}`:''}${b?`${E&&E.dep?' sur':' ·'} budget ${mtS(b)}${E&&E.pc!==null?` (${Math.round(E.pc)} %${E.pc>100?', dépassé':''})`:''}`:''}${m?` · ${esc(m)}`:''}</span>`}
 function resumeRev(r){const m=r.querySelector('.rMots');
   return `<b>${esc(valIn(r,'.rNom')||'Nouveau type')}</b> <span class="hint">${r.querySelector('.rCour').checked?'courant':'ponctuel'}${m&&m.value.trim()?` · ${esc(m.value.trim())}`:r.dataset.id==='autre'?' · revenus non reconnus':''}</span>`}
 const mots=v=>v.split(',').map(x=>x.trim()).filter(Boolean);
 ['evtList','revList'].forEach(id=>{$(id).addEventListener('input',()=>{evtDirty=true});
   $(id).addEventListener('click',ev=>{const b=ev.target.closest('[data-x]');if(!b||b.disabled)return;retirerLigne(b.closest('.evrow'),id==='evtList'?'Événement':'Type de revenu',()=>{evtDirty=true})})});
-$('evtAdd').onclick=()=>{const l=$('evtList');if(!l.querySelector('.evrow'))l.innerHTML='';l.insertAdjacentHTML('beforeend',evtRow({type:'mariage',debut:today}));ficher(l.lastElementChild,resumeEvt,true);l.lastElementChild.querySelector('.eNom').focus();evtDirty=true};
+function ajouterEvt(x){const l=$('evtList');if(!l.querySelector('.evrow'))l.innerHTML='';l.insertAdjacentHTML('beforeend',evtRow(x));ficher(l.lastElementChild,resumeEvt,true);
+  l.lastElementChild.scrollIntoView({block:'center'});l.lastElementChild.querySelector('.eNom').focus();evtDirty=true}
+$('evtAdd').onclick=()=>ajouterEvt({type:'mariage',debut:today});
+/* projet sans bien (04/12) : voyage, vacances, études… = un événement de type Projet, au statut « À l'étude » */
+$('pjAddLibre').onclick=()=>ajouterEvt({type:'projet',statut:'etude',debut:today});
+/* « + Dépense » d'un événement : Une opération réglée en dépense rattachée à l'événement (exceptionnelle) */
+function depenseEvt(id){if(!EVT[id])return;nouveauJour();resetForm();navEtape(()=>{saisieSeule=true;view='donnees';showTab('tOne');render()});
+  $('fNat').value='depense';touched.nat=true;majChamps();$('fEvt').value=id;touched.evt=true;majChamps();
+  const E=etatEvt(id);$('addMsg').textContent=`Dépense de « ${EVT[id].nom} » : exceptionnelle, hors dépenses courantes.${E.budget?` Déjà dépensé ${fmtC(E.dep)} FCFA sur un budget de ${fmtC(E.budget)} FCFA.`:''}`;
+  window.scrollTo({top:0,behavior:'instant'});$('fAmt').focus()}
+$('evtList').addEventListener('click',ev=>{const d=ev.target.closest('[data-evdep]');if(d){ev.stopPropagation();depenseEvt(d.dataset.evdep)}});
 $('revAdd').onclick=()=>{const l=$('revList'),a=l.querySelector('.evrow[data-id="autre"]');a.insertAdjacentHTML('beforebegin',revRow({courant:false}));ficher(a.previousElementSibling,resumeRev,true);a.previousElementSibling.querySelector('.rNom').focus();evtDirty=true};
 $('evtSave').onclick=async()=>{
   const pris=new Set(EVTS.map(x=>x.id)),out=[];
   for(const r of $('evtList').querySelectorAll('.evrow')){const nom=r.querySelector('.eNom').value.trim();if(!nom)continue;
     const b=r.querySelector('.eBud').value.trim(),bud=b?montantSaisi(b):0;if(!(bud>=0)){$('evtMsg').textContent=`Budget invalide pour ${nom}.`;return}
-    out.push({id:r.dataset.id||nouvelId(nom,pris),nom,type:r.querySelector('.eType').value,debut:r.querySelector('.eDeb').value,fin:r.querySelector('.eFin').value,budget:bud,mots:mots(r.querySelector('.eMots').value)})}
+    out.push({id:r.dataset.id||nouvelId(nom,pris),nom,type:r.querySelector('.eType').value,debut:r.querySelector('.eDeb').value,fin:r.querySelector('.eFin').value,budget:bud,mots:mots(r.querySelector('.eMots').value),
+      note:r.querySelector('.eNote').value.trim(),statut:r.querySelector('.eStat').value})}
   try{await api.params({evenements:out});evtDirty=false;await charger();$('evtMsg').textContent='Événements enregistrés.'}catch(e){$('evtMsg').textContent=e.message}
 };
 $('revSave').onclick=async()=>{
