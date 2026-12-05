@@ -74,7 +74,7 @@ class Parite(unittest.TestCase):
         js = node([])
         sortie = subprocess.run(["node", "-e", "global.window={};eval(require('fs').readFileSync(process.argv[1],'utf8'));"
                                  "const M=window.AppYaMoteur;process.stdout.write(JSON.stringify({p:M.POSTES_DEFAUT,c:M.COMPTES_DEFAUT,"
-                                 "r:M.REVENUS_DEFAUT,t:M.TYPES_EVENEMENT,d:M.DELAI_CORBEILLE,v:M.vide()}))",
+                                 "r:M.REVENUS_DEFAUT,t:M.TYPES_EVENEMENT,d:M.DELAI_CORBEILLE,v:M.vide(),s:M.STATUTS_PROJET,n:M.NATURES}))",
                                  os.path.join(RACINE, "app", "moteur.js")], capture_output=True, text=True, check=True).stdout
         m = json.loads(sortie)
         self.assertTrue(js["demo"]["operations"])
@@ -83,6 +83,8 @@ class Parite(unittest.TestCase):
         self.assertEqual(m["r"], serveur.REVENUS_DEFAUT)
         self.assertEqual(m["t"], list(serveur.TYPES_EVENEMENT))
         self.assertEqual(m["d"], serveur.DELAI_CORBEILLE)
+        self.assertEqual(m["s"], list(serveur.STATUTS_PROJET))   # statuts des projets et événements (05/12)
+        self.assertEqual(m["n"], list(serveur.NATURES))
         with tempfile.TemporaryDirectory() as t:
             ancien, serveur.FICHIER = serveur.FICHIER, os.path.join(t, "absent.json")
             try:
@@ -188,6 +190,12 @@ class Parite(unittest.TestCase):
             # événement = projet sans bien (04/12) : type « études », statut connu ou ignoré
             {"evenements": prm["evenements"] + [{"id": "etudes-zara", "nom": "Études Zara", "type": "etudes", "statut": "cours", "budget": 900000, "note": " licence "}]},
             {"evenements": [{**e, "statut": "fini"} for e in prm["evenements"]]},
+            # carburant d'un engin (05/12) : type connu ou ignoré, prix du litre positif (décimales), invalide refusé
+            {"biens": [{**b, "carburant": "gasoil", "prix_litre": 715.5} if b.get("vehicule") else b for b in prm["biens"]]},
+            {"biens": [{**b, "carburant": "diesel", "prix_litre": "700"} if b.get("vehicule") else b for b in prm["biens"]]},
+            {"biens": [{**b, "prix_litre": -5} if b.get("vehicule") else b for b in prm["biens"]]},
+            {"biens": [{**b, "prix_litre": "abc"} if b.get("vehicule") else b for b in prm["biens"]]},
+            {"biens": [{**b, "carburant": "essence", "prix_litre": 700} if not b.get("vehicule") else b for b in prm["biens"]]},
             # description d'un bien et suivi d'un projet (04/12) : textes coupés, statut connu, avancement 0–100 arrondi, dates
             {"biens": [{**b, "lieu": "  Koundoul,  quartier  Nord ", "vendeur": "Ali", "reference": "TF 1234", "note": "x" * 400} for b in prm["biens"]]},
             {"biens": [{**b, "projet": {"budget": 500000, "debut": "2026-01-10", "statut": "cours", "avancement": 12.5, "responsable": " Adam ", "contact": "66 00 00 00"}}
@@ -196,6 +204,9 @@ class Parite(unittest.TestCase):
               for v in (0, 100, 101, -1, "50", "abc", "  ", True, [50], 99.5)],
             {"biens": [{**b, "projet": {"statut": "fini", "debut": "10/01/2026"}} if b.get("maison") else b for b in prm["biens"]]},
             {"biens": [{**b, "projet": {"statut": "pause", "debut": ""}} if b.get("maison") else b for b in prm["biens"]]},
+            # achat payé en tranches (05/12) : échéance valide ou vide, objet vide, valeurs refusées, ignoré si faux ou vide
+            *[{"biens": [{**b, "tranches": t} for b in prm["biens"]]}
+              for t in ({"echeance": "2027-01-31"}, {"echeance": ""}, {}, {"echeance": "31/01/2027"}, "oui", [1], [], True, False, "", 0, None)],
             # foyers : membre ajouté, membre utilisé retiré (refus), identifiants en double, date invalide, foyer sans nom
             {"foyers": [{**prm["foyers"][0], "membres": prm["foyers"][0]["membres"] + [{"id": "ali", "nom": "Ali", "role": "enfant", "mots": ["ali"]}]},
                         {"id": "foyer2", "nom": "Foyer 2", "membres": []}]},

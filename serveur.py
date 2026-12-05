@@ -1280,6 +1280,16 @@ def nettoyer_fiche_bien(x, nom):
             raise ValueError("Échéance de la vente invalide pour %s." % nom)
         out["vente"] = {"date": vt["date"], "prix": montant_positif(vt.get("prix"), "Prix de vente de %s" % nom),
                         "acheteur": texte(vt.get("acheteur"), 60), "echeance": ech}
+    # achat payé en plusieurs tranches (05/12, demande de l'utilisateur) : le reste du prix d'achat (prix − achats notés au
+    # journal) est dû au vendeur ; sans ce champ, le paiement est en une seule tranche (rien n'est dû)
+    tr = x.get("tranches")
+    if tr not in (None, "", False, 0):   # comme le test de vérité de JS : {} et [] sont examinés
+        if not isinstance(tr, dict):
+            raise ValueError("Paiement en tranches invalide pour %s." % nom)
+        ech = str(tr.get("echeance") or "")
+        if ech and not RE_DATE.match(ech):
+            raise ValueError("Échéance du paiement de l'achat invalide pour %s." % nom)
+        out["tranches"] = {"echeance": ech}
     gps = texte(x.get("gps"), 60)
     if gps:
         m = RE_GPS.match(gps)
@@ -1379,6 +1389,11 @@ def nettoyer_biens(liste, d):
             biens[-1]["vehicule"] = True
             biens[-1]["engin"] = x.get("engin") if x.get("engin") in ENGINS else "voiture"
             biens[-1]["vidange"] = {"intervalle": km("intervalle", 3000) or 3000, "dernier": km("dernier"), "prochain": km("prochain")}
+            # carburant (2026-12-05) : type (essence par défaut) et prix du litre (700 FCFA par défaut, page) : litres calculés
+            if x.get("carburant") in ("essence", "gasoil", "autre"):
+                biens[-1]["carburant"] = x["carburant"]
+            if x.get("prix_litre") not in (None, "", 0):
+                biens[-1]["prix_litre"] = montant_positif(x.get("prix_litre"), "Prix du litre de %s" % nom)
         if x.get("maison") or x.get("projet"):
             # projet (budget, échéance, note) : toujours pour une maison ; pour tout autre bien s'il en a un (2026-11-27)
             pj = x.get("projet") or {}

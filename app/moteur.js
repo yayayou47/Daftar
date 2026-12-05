@@ -42,6 +42,7 @@
   // cession : vente d'un bien (01/12) ; dette / paiement : ce que vous devez et le remboursement d'un emprunt (02/12)
   const NATURES = ['depense', 'revenu', 'virement', 'pret', 'remboursement', 'investissement', 'cession', 'dette', 'paiement'];
   const RE_ID_DETTE = /^[A-Za-z0-9_-]{1,40}$/;
+  const STATUTS_PROJET = ['etude', 'cours', 'pause', 'termine'];   // projets et événements (04/12), comme serveur.py
   const RE_DOC_ID = /^[0-9a-f]{16}$/, RE_GPS = /^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/;
   const TYPES_COMPTE = ['especes', 'courant', 'epargne', 'carte', 'mobile', 'tiers'];   // tiers : compte géré pour quelqu'un d'autre
   const TYPES_BIEN = ['actif', 'passif'];
@@ -320,7 +321,7 @@
                   budget: montantPositif(x.budget || 0, 'Budget de ' + nom, true), mots: nettoyerMots(x.mots), note: texte(x.note, 300)};
       for (const k of ['debut', 'fin']) { const v = String(x[k] || ''); if (v && !RE_DATE.test(v)) erreur('Date invalide pour ' + nom + '.'); ev[k] = v; }
       if (ev.debut && ev.fin && ev.fin < ev.debut) erreur(nom + ' : la fin précède le début.');
-      if (['etude', 'cours', 'pause', 'termine'].includes(x.statut)) ev.statut = x.statut;   // projet sans bien (04/12)
+      if (STATUTS_PROJET.includes(x.statut)) ev.statut = x.statut;   // projet sans bien (04/12)
       out.push(ev);
     }
     const manquants = [...new Set(d.operations.map(o => o.evenement).filter(Boolean))].filter(e => !vus.has(e));
@@ -401,6 +402,14 @@
       if (ech && !RE_DATE.test(ech)) erreur('Échéance de la vente invalide pour ' + nom + '.');
       out.vente = {date: vt.date, prix: montantPositif(vt.prix, 'Prix de vente de ' + nom), acheteur: texte(vt.acheteur, 60), echeance: ech};
     }
+    // achat payé en plusieurs tranches (05/12) : reste du prix dû au vendeur (même règle que serveur.py)
+    const tr = x.tranches;
+    if (tr) {
+      if (typeof tr !== 'object' || Array.isArray(tr)) erreur('Paiement en tranches invalide pour ' + nom + '.');
+      const ech = String(tr.echeance || '');
+      if (ech && !RE_DATE.test(ech)) erreur("Échéance du paiement de l'achat invalide pour " + nom + '.');
+      out.tranches = {echeance: ech};
+    }
     const gps = texte(x.gps, 60);
     if (gps) {
       const m = gps.match(RE_GPS);
@@ -425,7 +434,7 @@
   function nettoyerSuiviProjet(pj, nom) {
     const out = {}, deb = String(pj.debut || '');
     if (deb) { if (!RE_DATE.test(deb)) erreur('Date de début du projet invalide pour ' + nom + '.'); out.debut = deb; }
-    if (['etude', 'cours', 'pause', 'termine'].includes(pj.statut)) out.statut = pj.statut;
+    if (STATUTS_PROJET.includes(pj.statut)) out.statut = pj.statut;
     if (pj.avancement !== undefined && pj.avancement !== null && String(pj.avancement).trim() !== '') {
       const a = Number(pj.avancement);
       if (!['number', 'string'].includes(typeof pj.avancement) || !Number.isFinite(a) || a < 0 || a > 100) erreur('Avancement du projet invalide pour ' + nom + ' (0 à 100 %).');
@@ -461,6 +470,8 @@
         b.vehicule = true;
         b.engin = ['voiture', 'moto', 'bus', 'camion', 'groupe', 'autre'].includes(x.engin) ? x.engin : 'voiture';
         b.vidange = {intervalle: km('intervalle', 3000) || 3000, dernier: km('dernier'), prochain: km('prochain')};
+        if (['essence', 'gasoil', 'autre'].includes(x.carburant)) b.carburant = x.carburant;   // carburant (05/12, même règle que serveur.py)
+        if (![undefined, null, '', 0].includes(x.prix_litre)) b.prix_litre = montantPositif(x.prix_litre, 'Prix du litre de ' + nom);
       }
       if (x.maison || x.projet) {
         // projet : toujours pour une maison ; pour tout autre bien s'il en a un (même règle que serveur.py)
@@ -691,5 +702,5 @@
     return d;
   }
 
-  window.AppYaMoteur = {fusionnerReglages, vide, purgerCorbeille, convertirVersementsTiers, DELAI_CORBEILLE, delaiCorbeille, mettreALaCorbeille, horsCorbeille, corbeille, etatCorbeille, resumeHistorique, nettoyer, vidangeAuto, regler, reclasser, marquer, verifierImport, POSTES_DEFAUT, COMPTES_DEFAUT, REVENUS_DEFAUT, TYPES_EVENEMENT};
+  window.AppYaMoteur = {fusionnerReglages, vide, purgerCorbeille, convertirVersementsTiers, DELAI_CORBEILLE, delaiCorbeille, mettreALaCorbeille, horsCorbeille, corbeille, etatCorbeille, resumeHistorique, nettoyer, vidangeAuto, regler, reclasser, marquer, verifierImport, POSTES_DEFAUT, STATUTS_PROJET, NATURES, COMPTES_DEFAUT, REVENUS_DEFAUT, TYPES_EVENEMENT};
 })();

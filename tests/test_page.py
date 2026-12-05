@@ -319,6 +319,40 @@ class Calculs(unittest.TestCase):
                  "return [s1.cout===s0.cout,s1.I===s0.I,n1===n0,s1.achatNote>0,s2.cout===s0.I+s1.achatNote,docOp(norm({date:'2020-01-01',montant:5,libelle:'a',nature:'investissement',bien:b.id,achat:true})).achat]})()")[0]
         self.assertEqual(r, [True, True, True, True, True, True])
 
+    def test_case_achat_selon_prix_de_la_fiche(self):
+        # 05/12 : « Achat du bien lui-même » cochable seulement si la fiche n'a pas de prix d'achat ; « Noter l'achat au
+        # journal » la garde cochée et figée
+        r = page("(()=>{const b=MAISON(),p=b.prix_achat;b.prix_achat=1000000;resetForm();$('fNat').value='investissement';$('fBien').value=b.id;"
+                 "$('fAchat').checked=true;majChamps();const a=[$('fAchat').disabled,$('fAchat').checked];"
+                 "achatFixe=b.id;majChamps();a.push($('fAchat').disabled,$('fAchat').checked);"
+                 "b.prix_achat=0;achatFixe='';majChamps();a.push($('fAchat').disabled);b.prix_achat=p;resetForm();return a})()")[0]
+        self.assertEqual(r, [True, False, True, True, False])
+
+    def test_achat_en_tranches(self):
+        # 05/12 : prix d'achat fixé, premier versement noté ; le reste est une dette envers le vendeur (en moins du
+        # patrimoine), payée par des investissements « achat » ; sans tranches, rien n'est dû
+        r = page("(()=>{const b=MAISON(),sv={...b};Object.assign(b,{prix_achat:1000000,vendeur:'Ali'});delete b.tranches;"
+                 "all=all.filter(e=>!(e.bien===b.id&&e.achat));const P0=patrimoine().det;b.tranches={echeance:'2020-01-01'};"
+                 "all.push(norm({id:'ach1',date:'2019-06-01',montant:400000,libelle:'achat',nature:'investissement',bien:b.id,compte:'especes',achat:true}));"
+                 "const d=dettes().find(x=>x.key==='achat:'+b.id),P1=patrimoine().det,cr=creditDe(all[all.length-1]);"
+                 "resetForm();$('fNat').value='investissement';$('fBien').value=b.id;majChamps();const libre=!$('fAchat').disabled;"
+                 "all.push(norm({id:'ach2',date:'2019-07-01',montant:600000,libelle:'tranche',nature:'investissement',bien:b.id,compte:'especes',achat:true}));"
+                 "const d2=dettes().find(x=>x.key==='achat:'+b.id),cout=etatBien(b).cout-etatBien(b).I;majChamps();const fige=$('fAchat').disabled;"
+                 "delete b.tranches;const sans=dettes().some(x=>x.achat);all=all.filter(e=>!e.id.startsWith('ach'));Object.keys(b).forEach(k=>delete b[k]);Object.assign(b,sv);resetForm();"
+                 "return [d.reste,d.nom,d.retard,P1-P0,cr&&cr.k,libre,d2.reste,cout,fige,sans]})()")[0]
+        self.assertEqual(r, [600000, "Ali", True, 600000, "dette", True, 0, 1000000, True, False])
+
+    def test_icones_des_biens_et_evenements(self):
+        # 05/12 : icône selon le type d'engin, puis le nom ou la sorte (maison, terrain), sinon maison / patrimoine ;
+        # chaque type d'événement a la sienne, et chaque icône existe dans la page
+        r = page("[iconeBien({maison:true,nom:'Terrain Ali'}),iconeBien({maison:true,nom:'Grande House 1'}),iconeBien({vehicule:true,engin:'moto',nom:'Yamaha'}),"
+                 "iconeBien({vehicule:true,engin:'voiture'}),iconeBien({nom:'Champ',sorte:''}),iconeBien({nom:'Or'}),iconeBien({maison:true,nom:'Domaine'}),"
+                 "Object.keys(TYPES_EVT).every(t=>ICONES_EVT[t]),[...Object.values(ICONES_EVT),...Object.values(ICONES_ENGIN),'i-terrain','i-house','i-patrimoine']]")[0]
+        self.assertEqual(r[:8], ["i-terrain", "i-house", "i-moto", "i-car", "i-terrain", "i-patrimoine", "i-house", True])
+        html = open(os.path.join(RACINE, "app", "index.html"), encoding="utf-8").read()
+        for ic in r[8]:
+            self.assertIn('<symbol id="%s"' % ic, html)
+
     def test_taux_d_epargne(self):
         # réel : entrées et dépenses courantes ET exceptionnelles ; prévisionnel (mois en cours) : courant seulement, dépenses
         # restantes estimées à la moyenne par jour des 12 derniers mois (le 01/12/2026, le rythme d'un seul jour donnait −326,7 %)
@@ -420,6 +454,38 @@ class Calculs(unittest.TestCase):
                  "return [s.dev,s.soldeDev,s.solde===Math.round(120*t),liq-P0===Math.round(120*t)-30000,fmtDev(120,'USD')]})()")[0]
         self.assertEqual(r[:4], ["USD", 120, True, True])
         self.assertIn("120", r[4])
+
+    def test_coller_devise_et_litres(self):
+        # Coller une liste (05/12) : marque de devise ($, €, USD) → montant converti au taux ; compte en devise → montant en
+        # devise gardé ; plein de carburant sans litres → litres = montant ÷ prix du litre (700 par défaut)
+        r = page("(()=>{const t=devInfo('USD').taux,te=devInfo('EUR').taux;setComptes(COMPTES.concat([{id:'usd',nom:'Dollars',type:'especes',devise:'USD',mots:['dollars'],releves:[]}]));"
+                 "const L=parseList('20$ taxi\\n15 EUR repas\\n12,5 taxi dollars\\n7000 carburant','2026-11-20','');"
+                 "const X=parseList('-30 courses\\n(250)','2026-11-21','usd');setComptes(COMPTES.filter(c=>c.id!=='usd'));"
+                 "return [L[0].devise,L[0].montant===Math.round(20*t),L[0].montant_devise,L[1].montant===Math.round(15*te),L[2].compte,L[2].montant_devise,"
+                 "L[3].vehicule?L[3].quantite:'pas engin',X[0].devise,X[0].montant_devise,X[0].montant===Math.round(30*t),X[1].solde]})()")[0]
+        self.assertEqual(r[0], "USD")
+        self.assertTrue(r[1]); self.assertEqual(r[2], 0)            # $ sur Espèces (FCFA) : converti, pas de montant en devise
+        self.assertTrue(r[3])
+        self.assertEqual((r[4], r[5]), ("usd", 12.5))                # « dollars » = le compte Dollars, en dollars
+        self.assertEqual(r[6], 10)                                   # 7 000 F ÷ 700 F/L
+        self.assertEqual((r[7], r[8], r[9], r[10]), ("USD", 30, True, 250))
+
+    def test_natures_identiques_au_serveur(self):
+        # revue du 05/12 : la page (NAT), le serveur et le moteur autonome connaissent les mêmes natures d'opération
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("serveur_nat", os.path.join(RACINE, "serveur.py"))
+        srv = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(srv)
+        self.assertEqual(sorted(page("Object.keys(NAT)")[0]), sorted(srv.NATURES))
+        self.assertEqual(sorted(page("Object.keys(TYPES_EVT)")[0]), sorted(srv.TYPES_EVENEMENT))
+
+    def test_remboursement_hors_entrees_courantes(self):
+        # règle du 05/12 : un remboursement de prêt n'est pas une entrée courante (ni solde du mois, ni taux d'épargne), mais
+        # il entre sur le compte (net, solde du compte)
+        r = page("(()=>{const it=monthItemsC(2026,9),f0=flux(it),e0=entreesEpargne(it);"
+                 "const x=norm({id:'rb9',date:'2026-10-15',montant:50000,libelle:'remb Ali',nature:'remboursement',personne:'Ali',compte:'especes'});"
+                 "const f1=flux(it.concat([x])),e1=entreesEpargne(it.concat([x]));return [f1.ent-f0.ent,f1.cour-f0.cour,f1.net-f0.net,f1.rem-f0.rem,e1.rev-e0.rev]})()")[0]
+        self.assertEqual(r, [0, 0, 50000, 50000, 0])
 
     def test_formulaire_sans_champ_en_commentaire(self):
         # 28/11 → 01/12 : un commentaire « // … » suivi, sur la même ligne, de cat_revenu, ponctuel, mois, evenement, tiers

@@ -4,6 +4,60 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.30 — 2026-12-05
+
+- Message d'annulation (« Annuler » en haut de l'écran) : 3 secondes au lieu de 5 (toujours en pause sous le doigt ou la souris).
+- Fiche d'un bien : bouton « Investir » à côté de Modifier / Vendre (Une opération pré-remplie : investissement dans ce
+  bien) ; le bouton « + Dépense » des projets sur un bien devient « Investir ».
+- Textes d'aide repliés : un paragraphe explicatif de plus de 2 lignes est coupé à 2 lignes avec un lien « Voir plus »
+  (« Voir moins » une fois ouvert), mesuré à l'écran : partout dans l'application, sans toucher aux messages d'état.
+- Icônes : chaque type d'événement a la sienne (mariage, baptême, circoncision, funérailles, fête, voyages, santé, études,
+  projet) ; un bien prend celle de son type (voiture, moto, bus, camion, groupe électrogène) ou de son nom (maison,
+  terrain…) : Mes biens, Patrimoine, Engins, Maison, réglages.
+- Achat et vente d'un bien en une ou plusieurs tranches : « Noter l'achat » (fiche du bien) fixe le prix d'achat, la date et le
+  vendeur, et choisit le paiement : en une seule tranche (par défaut, tout le prix noté au journal) ou en plusieurs tranches
+  (premier versement noté ; le reste est une dette envers le vendeur, dans Patrimoine › Dettes et en moins du patrimoine ;
+  « Payer une tranche » ouvre sa carte). « Vendre » a le même choix (une seule tranche par défaut). Le prix n'est compté
+  qu'une fois dans le coût de revient.
+- Une opération, investissement : la case « Achat du bien lui-même » n'est cochable que si la fiche du bien n'a pas de
+  prix d'achat (sinon l'opération est un frais ou des travaux) ; « Noter l'achat au journal » la garde cochée et figée.
+- Biens : sans estimation, la « Valeur actuelle » affiche le coût de revient (achat + investissements), qui était déjà
+  la valeur comptée dans le patrimoine ; avant, l'écran disait « non renseignée ».
+- Coller une liste et devises : une ligne sur un compte en devise est lue dans sa devise ; une marque dans la ligne ($, €,
+  ¥, USD, EUR…, « dollars », « euros ») fixe la devise de la ligne, convertie en francs CFA au taux de Parités. L'aperçu
+  montre le montant en devise et son équivalent, avec un choix de devise par ligne. Le mode « en milliers » ne vaut que
+  pour les francs CFA ; un solde « ( 250 ) » d'un compte en devise est dans sa devise.
+- Engins : type de carburant (essence par défaut, gasoil, autre) et prix du litre (700 FCFA par défaut, réglable) dans la
+  fiche de l'engin. Un plein saisi sans litres les calcule (montant ÷ prix du litre), modifiables ; même calcul dans
+  Coller une liste. Dans la vue Engins, les anciens pleins sans litres sont estimés (indiqué « dont … L estimés »), et
+  comptent dans la consommation ; le prix moyen du litre vient des pleins aux litres notés, sinon du prix réglé.
+
+- Tableaux en cartes sur téléphone : les tableaux larges (mois d'un engin, vidanges, travaux de la maison, tableau par mois
+  de l'année, prêts et dettes, Foyer, aperçu de Coller une liste, données des statistiques) se lisent comme un journal,
+  une carte par ligne (le mois ou la personne en titre, puis « intitulé : valeur », cases vides masquées), sans
+  défilement de côté. Prêts et dettes : 5 cartes, puis « Voir les N autres ». L'ordinateur garde les tableaux.
+- Fiche d'un bien : mots-clés d'investissement proposés selon son type (engin : moteur, jante, peinture, tôlerie,
+  carrosserie, boîte de transmission ; maison : ciment, brique, fer, toiture… ; terrain : clôture, bornage, forage…),
+  à toucher pour les ajouter.
+
+- Remboursements de prêts retirés des entrées courantes (règle de l'utilisateur, 05/12) : le prêt n'étant pas une sortie,
+  son remboursement n'est plus une entrée courante ; il ne compte plus dans le solde du mois / de l'année ni dans le taux
+  d'épargne (sept. 2026 : la seule entrée, 75 000 remboursés, donnait un solde de +75 000 et un taux de 100 %). Il entre
+  toujours sur le compte, dans le journal, les prêts et le solde des opérations (Statistiques) ; « Entrées courantes »
+  indique « hors … de prêts remboursés » ; l'export Excel a une colonne « Remboursements reçus ».
+- Revue générale (05/12) :
+  - garde-fous : une dette qui a des paiements ne se supprime plus (ils resteraient sans dette) ; un achat à crédit est
+    rattaché à Espèces et non au compte resté choisi dans le champ masqué ; le relevé bancaire (lu en francs CFA) refuse
+    un compte en devise ; le symbole d'une devise saisi dans Parités ne peut plus contenir de caractères HTML ;
+  - cohérence : l'export Excel reprend les montants en devise, l'échéance et la dette payée (Journal), la devise et le
+    solde en devise (Comptes), et une feuille Dettes ; la page, le serveur et le moteur autonome ont les mêmes natures
+    d'opération et les mêmes statuts de projet (vérifié par les tests) ;
+  - forme : le journal rappelle le montant en devise d'une opération (« · 20 $ ») ; la confirmation d'un virement montre
+    le montant reçu en devise ; la carte d'un compte en devise donne la date du taux (signalé s'il a plus d'un mois) ;
+    les projets sans bien apparaissent aussi dans la section Projets ; « 1 ligne » au singulier ;
+  - nettoyage : code mort de l'ancienne liste « Relevés » et de l'ancien formulaire de remboursement retiré ; les lignes
+    du Foyer ne sont plus traitées deux fois.
+
 ## 1.4.29 — 2026-12-04
 
 - Fiche d'un bien (Comptes et biens) : chaque champ a son intitulé visible, en groupes (le bien, achat, description, suivi

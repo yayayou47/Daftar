@@ -80,3 +80,4 @@ else if(MODE_AUTONOME)$('footTxt').textContent='Daftar · suivi financier, engin
 $('themeBtn').onclick=()=>{basculerTheme();render()};
 if(window.matchMedia){const mq=matchMedia('(prefers-color-scheme: dark)');const f=()=>{majThemeBtn();render()};mq.addEventListener?mq.addEventListener('change',f):mq.addListener(f)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&ready&&!editId){if(MODE_SYNC)synchroniser();else charger(true).then(majRappelSauvegarde)}});
+poserAides();   // textes d'aide repliés à 2 lignes (noyau.js)

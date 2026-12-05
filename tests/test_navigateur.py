@@ -47,13 +47,20 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
     // actions d'un bien (01/12) : PAS dans la liste de Mes biens ; dans sa fiche : « Modifier » (vue Maison) ouvre sa fiche
     // dans Comptes et biens ; « Vendre » (vue Engins) calcule reste et gain
     {document.getElementById('aBiens').click();await pause();if(!document.querySelector('#hubList [data-hmod],#hubList [data-hvend]'))vu.push('hubSansActions');
-     document.getElementById('aMai').click();await pause();const mb=document.querySelector('#maiActs [data-hmod]');
+     document.getElementById('aMai').click();await pause();
+     {const iv=document.querySelector('#maiActs [data-hinv]');if(iv){const id=iv.dataset.hinv;iv.click();await pause();if($('fNat').value==='investissement'&&$('fBien').value===id)vu.push('investir');resetForm()}
+      document.getElementById('aBiens').click();await pause();document.getElementById('aMai').click();await pause()}
+     const mb=document.querySelector('#maiActs [data-hmod]');
      if(mb){const id=mb.dataset.hmod;mb.click();await pause();await pause();
       const r=document.querySelector('#bienEdit .cbrow[data-id="'+id+'"]');if(view==='donnees'&&!document.getElementById('cbBox').hidden&&r&&r.classList.contains('edit'))vu.push('hubmod')}
      document.getElementById('aBiens').click();await pause();document.getElementById('aVeh').click();await pause();const vb=document.querySelector('#vehActs [data-hvend]');
-     if(vb){vb.click();await pause();const c=etatBien(BIEN[vb.dataset.hvend]).cout;$('vPrix').value=String(c+100000);$('vPercu').value='60000';majVente();
+     if(vb){vb.click();await pause();const c=etatBien(BIEN[vb.dataset.hvend]).cout;$('vPrix').value=String(c+100000);$('vMode').value='tranches';$('vPercu').value='60000';majVente();
        if(document.getElementById('dlgVente').open&&!document.getElementById('wVEch').hidden&&/Gain/.test($('vPV').textContent)&&$('vReste').value)vu.push('vente');
-       document.getElementById('dlgVente').close()}}
+       document.getElementById('dlgVente').close()}
+     // achat d'un bien (05/12) : une seule tranche par défaut (reste caché), en tranches : reste et échéance
+     const ab=document.querySelector('#vehActs [data-achat],#hubList [data-achat]')||(()=>{const b=BIENS.find(x=>!x.vente&&!etatBien(x).achatNote);if(!b)return null;const t=document.createElement('button');t.dataset.achat=b.id;document.body.appendChild(t);return t})();
+     if(ab){ab.click();await pause();const d=document.getElementById('dlgAchat');$('aPrix').value='500000';majAchatDlg();const une=$('wAReste').hidden;
+       $('aMode').value='tranches';$('aPaye').value='200000';majAchatDlg();if(d.open&&une&&!$('wAEch').hidden&&/300/.test($('aReste').value))vu.push('achat');d.close()}}
     // Foyer : bouton à côté de la période ; il garde le mois (vue Mois) ou l'année (vue Année) ; un second appui revient
     document.getElementById('aFin').click();await pause();document.getElementById('vMois').click();await pause();
     document.getElementById('foyBtn').click();await pause();if(view==='foyer'&&foyMode==='mois')vu.push('foyMois');
@@ -76,7 +83,7 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
        el.dispatchEvent(new TouchEvent('touchend',{touches:[],changedTouches:[T(x1)],bubbles:true}));await pause()};
      await geste(300,100);const m1=cur.y*12+cur.m;await geste(100,300);const m2=cur.y*12+cur.m;
      if(m1===m0+1&&m2===m0)vu.push('balayage')}
-    // projet : « + Dépense » ouvre Une opération en investissement dans le bien du projet
+    // projet : « Investir » ouvre Une opération en investissement dans le bien du projet
     {const pj=BIENS.find(x=>x.projet&&x.projet.budget);if(pj){depenseProjet(pj.id);await pause();if($('fNat').value==='investissement'&&$('fBien').value===pj.id)vu.push('pjdep');resetForm()}}
     // repères de vidange : dans Engins, pour l'engin affiché
     document.getElementById('aVeh').click();await pause();document.getElementById('vidModif').click();await pause();
@@ -107,6 +114,11 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
      document.getElementById('editCancel').click();await pause();await pause();const r2=view==='patrimoine'&&!!carteCompte;await bk();
      const r3=view==='patrimoine'&&!carteCompte;
      diag.push('retour : '+JSON.stringify({r1,r2,r3}));if(r1&&r2&&r3)vu.push('retourTel')}
+    // carburant (05/12) : litres = montant ÷ prix du litre de l'engin (700 F par défaut), tant qu'ils ne sont pas tapés
+    {document.getElementById('aSaisir').click();await pause();const l=$('fLib');l.value='carburant';l.dispatchEvent(new Event('input'));await pause();
+     $('fAmt').value=SAISIE_K?'14':'14000';$('fAmt').dispatchEvent(new Event('input'));await pause();
+     const v=BIEN[$('fVeh').value]||VEH(),att=String(Math.round(14000/prixLitre(v)*100)/100).replace('.',',');
+     diag.push('litres : '+JSON.stringify({q:$('fQty').value,att,cat:$('fCatV').value}));if(!$('wVeh').hidden&&$('fQty').value===att)vu.push('litres');resetForm()}
     // projet sans bien (04/12) : un événement de type Projet ; « + Dépense » d'un événement : dépense rattachée à l'événement
     {document.getElementById('aDon').click();await pause();document.getElementById('tEvt').click();await pause();
      document.getElementById('pjAddLibre').click();await pause();const r=[...document.querySelectorAll('#evtList .evrow')].pop();
@@ -287,7 +299,7 @@ class Navigateur(unittest.TestCase):
         if not autonome:   # corbeille et retour par type : mode ordinateur seulement (voir le parcours)
             for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel"):
                 self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b.get("diag")))
-        for etape in ("hubSansActions", "vente", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "histCompte"):
+        for etape in ("hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "histCompte", "litres"):
             self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b_diag))
 
     def test_ordinateur(self):

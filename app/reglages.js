@@ -78,6 +78,8 @@ $('relFichier').onchange=async ev=>{const f=ev.target.files[0];REL=null;renderRe
     $('relMsg').textContent=`${relLu.lignes.length} opérations lues (${dmy(relLu.du)} → ${dmy(relLu.au)}). Vérifiez le compte, puis « Analyser ».`}
   catch(e){$('relMsg').textContent='Lecture impossible : '+(e.message||e)}};
 $('relGo').onclick=()=>{if(!relLu){$('relMsg').textContent="Choisissez d'abord le fichier du relevé.";return}
+  // garde-fou (revue du 05/12) : un relevé est lu en francs CFA ; un compte en devise se compare par son historique
+  if(enDevise($('relCpt').value)){$('relMsg').textContent=`${nomCpt($('relCpt').value)} est tenu en ${devCpt($('relCpt').value)} : le relevé bancaire n'est lu qu'en francs CFA. Notez ses soldes dans Patrimoine (Historique du compte).`;return}
   REL=comparerReleve(relLu,$('relCpt').value,$('relDepuis').value||relLu.du);renderReleve();
   $('relMsg').textContent=`${REL.ok.length} déjà notées · ${REL.corr.length} à corriger · ${REL.ajout.length} à ajouter · ${REL.absents.length} à vérifier.`};
 $('relRes').addEventListener('change',ev=>{const t=ev.target;if(!REL)return;
@@ -197,7 +199,7 @@ function evtRow(x){const used=x.id&&utiliseEvt(x.id),ch=(l,h,c='')=>`<label clas
   return `<div class="evrow evtrow" data-id="${x.id||''}">
     <fieldset class="bGrp"><legend>L'événement ou le projet</legend>
       ${ch('Nom',`<input class="eNom" value="${esc(x.nom||'')}" placeholder="Mariage Awa, Voyage Dakar, Études Zara…" maxlength="60">`,'bLarge')}
-      ${ch('Type',`<select class="eType">${Object.entries(TYPES_EVT).map(([k,v])=>`<option value="${k}"${k===(x.type||'autre')?' selected':''}>${v}</option>`).join('')}</select>`)}
+      ${ch(`Type <span class="eIco">${icnB(iconeEvt(x.type||'autre'),'bico')}</span>`,`<select class="eType">${Object.entries(TYPES_EVT).map(([k,v])=>`<option value="${k}"${k===(x.type||'autre')?' selected':''}>${v}</option>`).join('')}</select>`)}
       ${ch('Statut',`<select class="eStat"><option value="">— non précisé —</option>${Object.entries(STATUTS_PJ).map(([k,v])=>`<option value="${k}"${x.statut===k?' selected':''}>${v}</option>`).join('')}</select>`)}
       ${ch('Description',`<textarea class="eNote" rows="2" maxlength="300" placeholder="destination, établissement, ce qui est prévu…">${esc(x.note||'')}</textarea>`,'bLarge')}
     </fieldset>
@@ -221,11 +223,12 @@ function revRow(r){const used=r.id&&utiliseRev(r.id),autre=r.id==='autre';
 function openEvt(){$('evtList').innerHTML=EVTS.length?EVTS.map(evtRow).join(''):'<div class="hint">Aucun événement pour l\'instant.</div>';$('revList').innerHTML=REVENUS.map(revRow).join('');evtDirty=false;
   fiches($('evtList'),resumeEvt,'evtSave',openEvt);fiches($('revList'),resumeRev,'revSave',openEvt);openProjet()}
 function resumeEvt(r){const d=valIn(r,'.eDeb'),f=valIn(r,'.eFin'),b=valIn(r,'.eBud'),m=valIn(r,'.eMots'),st=r.querySelector('.eStat').value,id=r.dataset.id,E=id&&EVT[id]?etatEvt(id):null;
-  return `<b>★ ${esc(valIn(r,'.eNom')||'Nouvel événement')}</b>${id?` <button type="button" class="btn ghost small" data-evdep="${esc(id)}">+ Dépense</button>`:''} <span class="hint">${esc(selTxt(r.querySelector('.eType')))}${st?` · ${STATUTS_PJ[st]}`:''}${d?` · du ${dmy(d)}`:''}${f?` au ${dmy(f)}`:''}${E&&E.dep?` · dépensé ${fmtM(E.dep)} ${U()}`:''}${b?`${E&&E.dep?' sur':' ·'} budget ${mtS(b)}${E&&E.pc!==null?` (${Math.round(E.pc)} %${E.pc>100?', dépassé':''})`:''}`:''}${m?` · ${esc(m)}`:''}</span>`}
+  return `<b>${icnB(iconeEvt(r.querySelector('.eType').value),'bico')} ${esc(valIn(r,'.eNom')||'Nouvel événement')}</b>${id?` <button type="button" class="btn ghost small" data-evdep="${esc(id)}">+ Dépense</button>`:''} <span class="hint">${esc(selTxt(r.querySelector('.eType')))}${st?` · ${STATUTS_PJ[st]}`:''}${d?` · du ${dmy(d)}`:''}${f?` au ${dmy(f)}`:''}${E&&E.dep?` · dépensé ${fmtM(E.dep)} ${U()}`:''}${b?`${E&&E.dep?' sur':' ·'} budget ${mtS(b)}${E&&E.pc!==null?` (${Math.round(E.pc)} %${E.pc>100?', dépassé':''})`:''}`:''}${m?` · ${esc(m)}`:''}</span>`}
 function resumeRev(r){const m=r.querySelector('.rMots');
   return `<b>${esc(valIn(r,'.rNom')||'Nouveau type')}</b> <span class="hint">${r.querySelector('.rCour').checked?'courant':'ponctuel'}${m&&m.value.trim()?` · ${esc(m.value.trim())}`:r.dataset.id==='autre'?' · revenus non reconnus':''}</span>`}
 const mots=v=>v.split(',').map(x=>x.trim()).filter(Boolean);
 ['evtList','revList'].forEach(id=>{$(id).addEventListener('input',()=>{evtDirty=true});
+  $(id).addEventListener('change',ev=>{if(!ev.target.classList.contains('eType'))return;const i=ev.target.closest('.evrow').querySelector('.eIco');if(i)i.innerHTML=icnB(iconeEvt(ev.target.value),'bico')});
   $(id).addEventListener('click',ev=>{const b=ev.target.closest('[data-x]');if(!b||b.disabled)return;retirerLigne(b.closest('.evrow'),id==='evtList'?'Événement':'Type de revenu',()=>{evtDirty=true})})});
 function ajouterEvt(x){const l=$('evtList');if(!l.querySelector('.evrow'))l.innerHTML='';l.insertAdjacentHTML('beforeend',evtRow(x));ficher(l.lastElementChild,resumeEvt,true);
   l.lastElementChild.scrollIntoView({block:'center'});l.lastElementChild.querySelector('.eNom').focus();evtDirty=true}

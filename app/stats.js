@@ -99,7 +99,7 @@ function svgBarresH(w,items,aria){
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${g}</svg>`;
 }
 /* tableau « Voir les données » */
-const tableDonnees=(tetes,lignes)=>`<details class="vdonnees"><summary>Voir les données</summary><div class="tbl"><table><thead><tr>${tetes.map(t=>`<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>${lignes.map(l=>`<tr>${l.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+const tableDonnees=(tetes,lignes)=>`<details class="vdonnees"><summary>Voir les données</summary><div class="tbl cartes"><table><thead><tr>${tetes.map(t=>`<th>${esc(t)}</th>`).join('')}</tr></thead><tbody>${lignes.map(l=>`<tr>${l.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
 const figure=(id,titre,sous,legende)=>`<figure class="scard" id="${id}"><figcaption><b>${titre}</b>${sous?`<span class="hint">${sous}</span>`:''}</figcaption>${legende||''}<div class="plot"></div><div class="vd"></div></figure>`;
 const legendeHTML=items=>`<div class="slegende">${items.map(x=>`<span><i class="lk ${x.cls}" aria-hidden="true"></i>${esc(x.lab)}</span>`).join('')}</div>`;
 
@@ -368,21 +368,24 @@ function periodeFinanciere(){const v=vueFin;
 }
 function feuillesFinancier(X){
   const P=periodeFinanciere(),items=sorted(P.items),F=[];
-  F.push(['Journal',feuille(X,[["Date","Nature","Montant (CFA)","Libellé","Poste / type de revenu","Courant ou exceptionnel","Dont ponctuel (CFA)","Pour","Événement","Compte","Vers","Personne","Bien","Remarque"]].concat(items.map(e=>[serial(e.date),NAT[e.nature].l,e.montant,e.libelle,
+  F.push(['Journal',feuille(X,[["Date","Nature","Montant (CFA)","Libellé","Poste / type de revenu","Courant ou exceptionnel","Dont ponctuel (CFA)","Pour","Événement","Compte","Vers","Personne","Bien","Remarque","Montant en devise","Échéance","Dette payée"]].concat(items.map(e=>[serial(e.date),NAT[e.nature].l,e.montant,e.libelle,
     e.nature==='depense'?(CAT[e.categorie]||CAT.autre).label:e.nature==='revenu'?(REV[catRev(e)]||{label:''}).label:null,(e.nature==='depense'||e.nature==='revenu')?(estExc(e)?'exceptionnel':partPonct(e)?`courant, dont ponctuel (${(REV[e.cat_ponctuel]||{label:'Autre revenu'}).label})`:'courant'):null,partPonct(e)||null,e.nature==='depense'&&FOYERS.length?textePour(e):null,
-    e.evenement?(EVT[e.evenement]||{}).nom||e.evenement:null,nomCpt(e.compte),e.vers?nomCpt(e.vers):null,e.personne||null,e.bien?(BIEN[e.bien]||{}).nom:null,e.remarque||null])),
-    [11,18,14,34,22,24,14,20,18,14,14,18,18,24],{A:'dd/mm/yyyy',C:'#,##0',G:'#,##0'},true)]);
+    e.evenement?(EVT[e.evenement]||{}).nom||e.evenement:null,nomCpt(e.compte),e.vers?nomCpt(e.vers):null,e.personne||null,e.bien?(BIEN[e.bien]||{}).nom:null,e.remarque||null,
+    e.montant_devise?`${e.montant_devise} ${devCpt(e.compte)}`:e.montant_vers?`${e.montant_vers} ${devCpt(e.vers)} reçus`:null,e.echeance?dmy(e.echeance):null,
+    e.dette?((all.find(x=>x.id===e.dette)||{}).personne||'dette supprimée'):null])),
+    [11,18,14,34,22,24,14,20,18,14,14,18,18,24,16,12,18],{A:'dd/mm/yyyy',C:'#,##0',G:'#,##0'},true)]);
   const bp=byCat(items),tp=sum(deps(items));
   F.push(['Par poste',feuille(X,[["Poste","Montant (CFA)","Part","Budget mensuel (CFA)"]].concat(CATS.filter(c=>bp[c.id]).sort((a,b)=>bp[b.id]-bp[a.id]).map(c=>[c.label,bp[c.id],tp?bp[c.id]/tp:0,budgets[c.id]||null]),[["Total",tp,1,null]]),
     [18,15,9,20],{B:'#,##0',C:'0.0%',D:'#,##0'})]);
   const used=CATS.filter(c=>deps(all).some(e=>e.categorie===c.id)),mois=[...new Set(allP().map(e=>e.date.slice(0,7)))].sort(),ba=byCat(all),fa=flux(all);
-  F.push(['Récap mensuel',feuille(X,[["Mois",...used.map(c=>c.label),"Dépenses courantes","Dépenses exceptionnelles","Entrées courantes","Revenus ponctuels","Investissements","Prêts","Solde"]].concat(mois.map(m=>{const it=all.filter(e=>e.date.startsWith(m)),b=byCat(it),f=flux(it);
-    return [moisLong(m),...used.map(c=>b[c.id]||0),f.dep,f.exc,f.ent,f.entX,f.inv,f.pre,f.net]}),[["Total",...used.map(c=>ba[c.id]||0),fa.dep,fa.exc,fa.ent,fa.entX,fa.inv,fa.pre,fa.net]]),[16].concat(used.map(()=>14),[13,13,13,13,15,12,13]))]);
+  F.push(['Récap mensuel',feuille(X,[["Mois",...used.map(c=>c.label),"Dépenses courantes","Dépenses exceptionnelles","Entrées courantes","Revenus ponctuels","Investissements","Prêts","Remboursements reçus","Solde"]].concat(mois.map(m=>{const it=all.filter(e=>e.date.startsWith(m)),b=byCat(it),f=flux(it);
+    return [moisLong(m),...used.map(c=>b[c.id]||0),f.dep,f.exc,f.ent,f.entX,f.inv,f.pre,f.rem,f.net]}),[["Total",...used.map(c=>ba[c.id]||0),fa.dep,fa.exc,fa.ent,fa.entX,fa.inv,fa.pre,fa.rem,fa.net]]),[16].concat(used.map(()=>14),[13,13,13,13,15,12,14,13]))]);
   const evx=EVTS.filter(x=>all.some(e=>e.evenement===x.id));
   if(evx.length)F.push(['Événements',feuille(X,[["Événement","Type","Début","Fin","Dépenses","Revenus","Net","Budget"]].concat(evx.map(x=>{const it=all.filter(e=>e.evenement===x.id),d=sum(it.filter(e=>e.nature==='depense')),r=sum(it.filter(e=>e.nature==='revenu'));
     return [x.nom,TYPES_EVT[x.type]||'',x.debut?dmy(x.debut):null,x.fin?dmy(x.fin):null,d,r,r-d,x.budget||null]})),[24,16,11,11,13,13,13,13],{E:'#,##0',F:'#,##0',G:'#,##0',H:'#,##0'})]);
-  F.push(['Comptes',feuille(X,[["Compte","Type","Solde (CFA)","Dernier relevé","Solde du relevé"]].concat(COMPTES.map(c=>{const s=etatCompte(c);return [c.nom,TYPES_CPT[c.type]||'',s.solde,s.last?dmy(s.last.date):null,s.last?s.last.solde:null]})),[18,16,14,14,14],{C:'#,##0',E:'#,##0'})]);
+  F.push(['Comptes',feuille(X,[["Compte","Type","Devise","Solde (CFA, taux actuel)","Solde dans sa devise","Dernier relevé","Solde du relevé (dans sa devise)"]].concat(COMPTES.map(c=>{const s=etatCompte(c);return [c.nom,TYPES_CPT[c.type]||'',s.dev,s.solde,s.soldeDev,s.last?dmy(s.last.date):null,s.last?s.last.solde:null]})),[18,16,8,16,14,14,16],{D:'#,##0'})]);
   F.push(['Prêts',feuille(X,[["Personne","Prêté","Remboursé","Reste dû","Échéance"]].concat(creances().map(c=>[c.nom,c.prete,c.rembourse,c.reste,c.echeance?dmy(c.echeance):null])),[20,12,12,12,12],{B:'#,##0',C:'#,##0',D:'#,##0'})]);
+  {const dd=dettes();if(dd.length)F.push(['Dettes',feuille(X,[["Créancier","Objet","Nature","Dû","Payé","Reste dû","Depuis","Échéance"]].concat(dd.map(x=>[x.nom,x.libelle,x.achat?'achat en tranches':x.recu?'emprunt':'achat à crédit',x.du,x.paye,x.reste,dmy(x.premier),x.echeance?dmy(x.echeance):null])),[20,22,14,12,12,12,10,10],{D:'#,##0',E:'#,##0',F:'#,##0'})])}
   F.push(['Biens',feuille(X,[["Bien","Type","Date d'achat","Prix d'achat","Investissements","Coût de revient","Valeur actuelle","Plus/moins-value","Taux annuel"]].concat(BIENS.map(b=>{const s=etatBien(b);return [b.nom,b.type,b.date_achat?dmy(b.date_achat):null,b.prix_achat,s.I,s.cout,s.V,s.pv,s.taux]})),
     [22,8,12,13,15,15,15,16,11],{D:'#,##0',E:'#,##0',F:'#,##0',G:'#,##0',H:'#,##0',I:'0.0%'})]);
   return {feuilles:F,nom:`suivi-financier_${P.nom}`};

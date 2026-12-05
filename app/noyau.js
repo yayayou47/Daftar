@@ -37,10 +37,10 @@ let BIENS=[], BIEN={};
 function setBiens(b){
   BIENS=(Array.isArray(b)?b:[]).map(x=>({id:x.id,nom:x.nom,type:x.type==='passif'?'passif':'actif',date_achat:x.date_achat||'',prix_achat:+x.prix_achat||0,poste:x.poste||'',mots:Array.isArray(x.mots)?x.mots:[],estimations:Array.isArray(x.estimations)?x.estimations:[],...(x.sorte?{sorte:String(x.sorte)}:{}),
     // fiche (2026-12-01) : vente (date, prix, acheteur, échéance du reste dû), position GPS, superficie et dimensions, documents scannés
-    ...(x.vente?{vente:x.vente}:{}),...(x.gps?{gps:x.gps}:{}),...(x.superficie?{superficie:+x.superficie}:{}),...(x.longueur?{longueur:+x.longueur}:{}),...(x.largeur?{largeur:+x.largeur}:{}),
+    ...(x.vente?{vente:x.vente}:{}),...(x.tranches?{tranches:x.tranches}:{}),...(x.gps?{gps:x.gps}:{}),...(x.superficie?{superficie:+x.superficie}:{}),...(x.longueur?{longueur:+x.longueur}:{}),...(x.largeur?{largeur:+x.largeur}:{}),
     // description (04/12) : lieu, vendeur, référence, note — gardés ici, sinon perdus à la prochaine sauvegarde des biens
     ...(x.lieu?{lieu:String(x.lieu)}:{}),...(x.vendeur?{vendeur:String(x.vendeur)}:{}),...(x.reference?{reference:String(x.reference)}:{}),...(x.note?{note:String(x.note)}:{}),
-    documents:Array.isArray(x.documents)?x.documents:[],vehicule:!!x.vehicule,engin:x.engin||'voiture',vidange:x.vidange||null,maison:!!x.maison,projet:x.projet||null}));
+    documents:Array.isArray(x.documents)?x.documents:[],...(x.carburant?{carburant:x.carburant}:{}),...(x.prix_litre?{prix_litre:+x.prix_litre}:{}),vehicule:!!x.vehicule,engin:x.engin||'voiture',vidange:x.vidange||null,maison:!!x.maison,projet:x.projet||null}));
   BIEN=Object.fromEntries(BIENS.map(b=>[b.id,b]));
 }
 /* Courant / exceptionnel : types de revenus (courants ou ponctuels) et événements (mariage, voyage…) ; une dépense ou un
@@ -88,6 +88,19 @@ function guessPour(lib){const L=normTxt(lib);return MEMBRES().filter(m=>[m.nom,.
 let PROGS=[];
 function setProgrammees(l){PROGS=(Array.isArray(l)?l:[]).map(x=>({...x,ignorees:Array.isArray(x.ignorees)?x.ignorees:[],actif:x.actif!==false,periode:+x.periode||1,jour:+x.jour||1,montant:+x.montant||0}))}
 const PERIODES={1:'chaque mois',2:'tous les 2 mois',3:'chaque trimestre',6:'chaque semestre',12:'chaque année'};
+/* icônes (05/12, demande de l'utilisateur) : une par type d'événement ; un bien prend celle de son type (engin), sinon
+   celle que suggère son nom ou sa sorte (maison, terrain…), sinon maison pour un bien « Maison », sinon patrimoine */
+const ICONES_EVT={mariage:'i-anneaux',bapteme:'i-bebe',circoncision:'i-cadeau',funerailles:'i-fleur',fete:'i-fete','voyage-tourisme':'i-avion',
+  'voyage-mission':'i-valise','voyage-vacances':'i-parasol',sante:'i-sante',etudes:'i-diplome',projet:'i-chantier',autre:'i-etoile'};
+const ICONES_ENGIN={voiture:'i-car',moto:'i-moto',bus:'i-bus',camion:'i-camion',groupe:'i-groupe',autre:'i-car'};
+const iconeEvt=t=>ICONES_EVT[t]||'i-etoile';
+function iconeBien(b){if(!b)return 'i-patrimoine';if(b.vehicule)return ICONES_ENGIN[b.engin]||'i-car';
+  const t=' '+normTxt(`${b.nom||''} ${b.sorte||''}`)+' ';
+  if(/ (maison|house|villa|appartement|immeuble|batiment|logement|chambre|studio)/.test(t))return 'i-house';
+  if(/ (terrain|parcelle|champ|ferme|verger|jardin|lot)/.test(t))return 'i-terrain';
+  if(/ (moto|voiture|camion|bus) /.test(t))return ICONES_ENGIN[t.match(/ (moto|voiture|camion|bus) /)[1]];
+  return b.maison?'i-house':'i-patrimoine'}
+const icnB=(n,c='')=>`<svg class="ic${c?' '+c:''}" aria-hidden="true" focusable="false"><use href="#${n}"/></svg>`;
 const TYPES_EVT={mariage:'Mariage',bapteme:'Baptême',circoncision:'Circoncision',funerailles:'Funérailles',fete:'Fête','voyage-tourisme':'Voyage (tourisme)','voyage-mission':'Voyage (mission)','voyage-vacances':'Voyage (vacances)',sante:'Santé',etudes:'Études',projet:'Projet',autre:'Autre'};
 /* Nature d'une opération : s = sens sur le compte (+1 entrée, −1 sortie, 0 virement) */
 const VERSION_APP=DAFTAR_VERSION.nom+' '+DAFTAR_VERSION.numero;   // nom et numéro : app/version.js (seul endroit)
@@ -130,6 +143,7 @@ const $=id=>document.getElementById(id);
 const doux=()=>window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const nLignes=n=>`${n} ligne${n>1?'s':''}`;   // « 1 ligne », « 2 lignes » (revue du 05/12)
 const dmy=s=>s?`${s.slice(8)}/${s.slice(5,7)}/${s.slice(2,4)}`:'';
 /* Devises d'affichage : taux = francs CFA pour 1 unité. Les données restent en francs CFA. */
 const DEVISES_DEFAUT=[{code:'XAF',nom:'Franc CFA',symbole:'FCFA',taux:1},{code:'EUR',nom:'Euro',symbole:'€',taux:655,maj:'2026-11-12'},
@@ -513,10 +527,12 @@ const deps=a=>a.filter(e=>e.nature==='depense'&&!e.evenement&&perso(e));      //
 const depsExc=a=>a.filter(e=>e.nature==='depense'&&e.evenement&&perso(e));    // dépenses exceptionnelles (rattachées à un événement)
 const ofNat=(a,...n)=>sum(a.filter(e=>n.includes(e.nature)));
 function byCat(items){const r={};deps(items).forEach(e=>r[e.categorie]=(r[e.categorie]||0)+e.montant);return r}
-/* Flux d'une période : entrées (revenus + remboursements) − sorties (dépenses + investissements + prêts) ; les virements sont neutres */
-/* ent = entrées courantes (revenus courants + remboursements), entX = revenus exceptionnels ; dep = dépenses courantes,
+/* Flux d'une période : entrées − sorties ; les virements sont neutres.
+   ent = entrées courantes = revenus courants SEULEMENT (règle de l'utilisateur, 2026-12-05 : un remboursement de prêt n'est
+   pas une entrée courante, puisque le prêt n'était pas une sortie ; sept. 2026, seule entrée = 75 000 remboursés : solde
+   +75 000 et taux d'épargne 100 %) ; rem = remboursements reçus (dans net seulement) ; entX = revenus exceptionnels ; dep = dépenses courantes,
    exc = dépenses exceptionnelles ; net compte TOUT (aucune opération n'échappe au solde) */
-function flux(items){items=items.filter(perso);const ent=sumF(items,revCour)+ofNat(items,'remboursement'),entX=sumF(items,revExc),
+function flux(items){items=items.filter(perso);const ent=sumF(items,revCour),rem=ofNat(items,'remboursement'),entX=sumF(items,revExc),
   dep=sum(deps(items)),exc=sum(depsExc(items)),inv=ofNat(items,'investissement'),pre=ofNat(items,'pret'),ces=ofNat(items,'cession'),
   emp=sum(items.filter(e=>e.nature==='dette'&&e.recu)),rde=ofNat(items,'paiement');
   // cour = « Solde du mois / de l'année » (règle de l'utilisateur, 01/12, 2e version) : entrées courantes et exceptionnelles
@@ -524,7 +540,13 @@ function flux(items){items=items.filter(perso);const ent=sumF(items,revCour)+ofN
   // toutes sorties (variation des comptes, vue Statistiques)
   // ces = argent reçu de la vente de biens (01/12) : ni revenu ni entrée courante, mais il entre sur les comptes (net)
   // emp / rde (02/12) : argent emprunté reçu, emprunts remboursés : ni revenu ni dépense, mais ils passent par les comptes (net)
-  return {ent,entX,dep,exc,inv,pre,ces,emp,rde,cour:ent+entX-dep-exc,net:ent+entX+ces+emp-dep-exc-inv-pre-rde}}
+  return {ent,entX,dep,exc,inv,pre,rem,ces,emp,rde,cour:ent+entX-dep-exc,net:ent+entX+rem+ces+emp-dep-exc-inv-pre-rde}}
+/* Carburant d'un engin (2026-12-05, demande de l'utilisateur) : type (essence par défaut, gasoil, autre) et prix du litre
+   (700 FCFA par défaut, réglable dans sa fiche) ; un plein sans quantité notée vaut montant ÷ prix du litre (litres calculés
+   à la saisie, estimés dans les statistiques pour les anciens pleins). */
+const PRIX_LITRE_DEFAUT=700,CARBURANTS={essence:'Essence',gasoil:'Gasoil',autre:'Autre'};
+const prixLitre=v=>v&&v.prix_litre>0?v.prix_litre:PRIX_LITRE_DEFAUT;
+const litresDe=(montant,v)=>Math.round(montant/prixLitre(v)*100)/100;
 /* Devise d'un compte (2026-12-04, demande de l'utilisateur) : un compte peut être tenu en dollars, en euros…, indépendamment
    de la devise d'affichage. Ses relevés et les montants saisis sur lui sont dans sa devise (« montant_devise » de
    l'opération, « montant_vers » pour le compte destinataire d'un virement) ; « montant » reste en francs CFA, au taux du jour
@@ -537,7 +559,7 @@ function effetD(e,cid){if(!enDevise(cid))return effet(e,cid);const t=devInfo(dev
   if(e.nature==='virement')return (e.vers===cid?(e.montant_vers||(e.compte===cid?0:e.montant/t)):0)-(e.compte===cid?(e.montant_devise||e.montant/t):0);
   return e.compte===cid?sens(e)*(e.montant_devise||e.montant/t):0}
 /* montant dans la devise d'un compte : 2 décimales, symbole de la devise */
-const fmtDev=(v,code)=>{const d=devInfo(code);return `${v.toLocaleString('fr-FR',{minimumFractionDigits:Math.abs(v)<1e5&&!Number.isInteger(Math.round(v*100)/100)?2:0,maximumFractionDigits:2})} ${d.symbole||code}`};
+const fmtDev=(v,code)=>{const d=devInfo(code);return `${v.toLocaleString('fr-FR',{minimumFractionDigits:Math.abs(v)<1e5&&!Number.isInteger(Math.round(v*100)/100)?2:0,maximumFractionDigits:2})} ${String(d.symbole||code).replace(/[<>&"']/g,'')}`};   // symbole saisi dans Parités : sans caractère HTML (revue du 05/12)
 /* Effet d'une opération sur le solde d'un compte */
 function effet(e,cid){
   if(e.nature==='virement')return (e.vers===cid?e.montant:0)-(e.compte===cid?e.montant:0);return e.compte===cid?sens(e)*e.montant:0}
@@ -584,7 +606,16 @@ function dettes(){
   const paye={},der={};for(const e of all)if(e.dette){paye[e.dette]=(paye[e.dette]||0)+e.montant;if(!der[e.dette]||e.date>der[e.dette])der[e.dette]=e.date}
   return all.filter(e=>e.nature==='dette').map(e=>{const p=paye[e.id]||0,reste=e.montant-p;
     return {id:e.id,key:e.id,filtre:'d:'+e.id,nom:e.personne,libelle:e.libelle,du:e.montant,paye:p,reste,recu:e.recu,categorie:e.categorie,compte:e.compte,
-      premier:e.date,dernier:der[e.id]&&der[e.id]>e.date?der[e.id]:e.date,echeance:e.echeance,retard:reste>0&&!!e.echeance&&e.echeance<today}})}
+      premier:e.date,dernier:der[e.id]&&der[e.id]>e.date?der[e.id]:e.date,echeance:e.echeance,retard:reste>0&&!!e.echeance&&e.echeance<today}})
+    .concat(BIENS.filter(b=>b.tranches).map(b=>{const a=etatAchat(b);
+      return {id:'achat:'+b.id,key:'achat:'+b.id,achat:b.id,filtre:'b:'+b.id,nom:b.vendeur||'Vendeur',libelle:`achat de ${b.nom}`,du:a.prix,paye:a.paye,reste:a.reste,
+        recu:false,compte:a.compte,premier:a.debut,dernier:a.dernier||a.debut,echeance:b.tranches.echeance||'',retard:a.reste>0&&!!b.tranches.echeance&&b.tranches.echeance<today}}))}
+/* achat payé en plusieurs tranches (05/12, demande de l'utilisateur) : prix fixé dans la fiche (prix_achat), versements =
+   investissements « achat » du bien ; le reste est dû au vendeur (dans dettes(), donc en moins du patrimoine). Sans
+   b.tranches, le paiement est en une seule tranche : rien n'est dû. */
+function etatAchat(b){const ops=all.filter(e=>e.nature==='investissement'&&e.achat&&e.bien===b.id).sort((x,y)=>x.date<y.date?-1:1),paye=sum(ops);
+  const prix=b.prix_achat||paye,dern=ops[ops.length-1];
+  return {prix,paye,reste:b.tranches?prix-paye:0,n:ops.length,debut:b.date_achat||(ops[0]||{}).date||today,dernier:dern?dern.date:'',compte:dern?dern.compte:''}}
 function personneConnue(nom){const k=normTxt(nom);if(!k)return nom;const cs=creances();const ex=cs.find(c=>c.key===k);if(ex)return ex.nom;
   const m=cs.filter(c=>c.key.startsWith(k+' ')||k.startsWith(c.key+' '));return m.length===1?m[0].nom:nom}
 /* Bien : coût de revient = prix d'achat + investissements ; la valeur actuelle (estimée à la main) donne la plus- ou moins-value
@@ -673,6 +704,45 @@ function guessOp(lib){
   return r;
 }
 
+/* ================= tableaux en cartes (2026-12-05, demande de l'utilisateur) =================
+   Sur téléphone, un tableau large (.tbl.cartes : mois d'un engin, vidanges, travaux, tableau de l'année, prêts et dettes,
+   Foyer, aperçu de Coller une liste, données des statistiques) se lit comme un journal : une carte par ligne, la 1re case en
+   titre, puis « intitulé : valeur » ; les cases vides (« – ») sont masquées. Les intitulés viennent de l'en-tête : posés
+   ici sur chaque case (data-l), à chaque nouveau contenu (observateur), sans toucher aux fonctions de rendu. */
+function poserIntitules(t){const ths=[...t.querySelectorAll('thead tr:last-child th')].map(th=>th.textContent.trim());if(!ths.length)return;
+  for(const tr of t.querySelectorAll('tbody tr')){let i=0;for(const td of tr.children){const n=+(td.getAttribute('colspan')||1);
+    if(n===1&&ths[i]!==undefined)td.dataset.l=ths[i];const v=td.textContent.trim();td.classList.toggle('vide',i>0&&(v===''||v==='–'||v==='-')&&!td.querySelector('input,select,button'));i+=n}}}
+function intitulesTableaux(racine=document){racine.querySelectorAll('.tbl.cartes table').forEach(poserIntitules)}
+if(typeof MutationObserver!=='undefined'){let prevu=false;
+  new MutationObserver(()=>{if(prevu)return;prevu=true;queueMicrotask(()=>{prevu=false;intitulesTableaux()})}).observe(document.documentElement,{childList:true,subtree:true})}
+/* textes d'aide repliés (05/12, demande de l'utilisateur) : un paragraphe explicatif (.hint) de plus de 2 lignes est coupé à
+   2 lignes, suivi d'un lien « Voir plus » (« Voir moins » une fois ouvert). Mesuré à l'écran (ResizeObserver : à l'affichage
+   d'un panneau, au changement de largeur ou de texte) : un texte court n'a pas de lien. Exclus : messages d'état ([role],
+   [aria-live]), textes déjà dans un « Comment ça marche ? » (details.aide), textes dans un intitulé, une case de tableau, un bouton, une étiquette. */
+const SEL_AIDE='p.hint,div.hint,span.hint';
+const HORS_AIDE='label,.label,th,td,summary,button,h1,h2,h3,legend,.kv,.tag,.fres,.voirplus,.plier .hint,details.aide';
+function estAide(el){if(el.closest('[role=status],[role=alert],[aria-live]')||el.closest(HORS_AIDE)||el.closest('#exportMenu'))return false;
+  if(el.tagName!=='SPAN')return true;const pd=getComputedStyle(el.parentElement).display;
+  return getComputedStyle(el).display!=='inline'||/flex|grid/.test(pd)}
+function majAide(el){if(!el.isConnected||el.classList.contains('ouvert'))return;
+  let b=el.nextElementSibling;if(b&&!b.classList.contains('voirplus'))b=null;
+  if(!el.offsetHeight)return;
+  const depasse=el.scrollHeight>el.clientHeight+2;
+  if(depasse&&!b){b=document.createElement('button');b.type='button';b.className='linkbtn voirplus';b.setAttribute('aria-expanded','false');b.textContent='Voir plus';el.after(b)}
+  else if(!depasse&&b)b.remove()}
+// le lien est posé hors du rappel du ResizeObserver (sinon « ResizeObserver loop completed with undelivered notifications »)
+const aideAMesurer=new Set();let aideMesure=0;
+const roAide=typeof ResizeObserver!=='undefined'?new ResizeObserver(es=>{for(const x of es)aideAMesurer.add(x.target);
+  if(!aideMesure)aideMesure=setTimeout(()=>{aideMesure=0;const l=[...aideAMesurer];aideAMesurer.clear();l.forEach(majAide)},0)}):null;
+function poserAides(racine=document){if(!roAide)return;
+  racine.querySelectorAll(SEL_AIDE).forEach(el=>{if(el.dataset.aide)return;if(el.tagName==='SPAN'&&!el.getClientRects().length)return;   // span caché : sa mise en page n'est pas connue, décidé à son affichage
+    el.dataset.aide='1';if(!estAide(el))return;el.classList.add('plier');roAide.observe(el)})}
+document.addEventListener('click',ev=>{const b=ev.target.closest('.voirplus');if(!b)return;const el=b.previousElementSibling;if(!el)return;
+  const o=!el.classList.contains('ouvert');el.classList.toggle('ouvert',o);b.setAttribute('aria-expanded',o);b.textContent=o?'Voir moins':'Voir plus'});
+if(typeof MutationObserver!=='undefined'&&roAide){let prevu=false;const touches=new Set();
+  new MutationObserver(ms=>{for(const m of ms){const t=m.target.nodeType===1?m.target:m.target.parentElement;const a=t&&t.closest('.plier');if(a)touches.add(a)}
+    if(prevu)return;prevu=true;setTimeout(()=>{prevu=false;poserAides();touches.forEach(majAide);touches.clear()},30)})
+    .observe(document.documentElement,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','open']})}
 /* ================= bouton retour ================= */
 /* Chaque changement de rubrique, de vue ou d'onglet de Données et réglages est une étape de l'historique du navigateur :
    le bouton retour (téléphone, navigateur, APK via @capacitor/app) ramène à l'étape précédente au lieu de fermer Daftar.

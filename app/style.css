@@ -28,7 +28,7 @@ dialog.confirm{border:1px solid var(--line);border-radius:14px;padding:18px 20px
 .toast .btn{background:#f2b93f;color:#1a1a1a;border:0;padding:8.4px 16.8px;font-weight:700;flex:none}
 .toast .mini{background:transparent;color:inherit;border:0;flex:none;font-size:1.1em}
 .toast::after{content:"";position:absolute;left:0;bottom:0;height:4.2px;width:100%;background:#f2b93f;transform-origin:left}
-.toast.court::after{animation:toastTemps var(--duree,5s) linear forwards}
+.toast.court::after{animation:toastTemps var(--duree,3s) linear forwards}
 .toast.pause::after{animation-play-state:paused}
 @keyframes toastTemps{from{transform:scaleX(1)}to{transform:scaleX(0)}}
 @media (prefers-reduced-motion:no-preference){.toast:not([hidden]){animation:toastArrive .2s ease-out}}
@@ -644,7 +644,6 @@ main.wrap>header{position:sticky;top:0;z-index:41;background:var(--bg);margin:-8
 .pourList[hidden]{display:none}.pourList .check{padding:7px 2px;display:flex;align-items:center;gap:8px}
 /* tableaux larges (.tbl.fige) : la ligne des titres et la première colonne restent visibles en défilant, sur téléphone
    comme sur ordinateur (demande du 28/11) ; le tableau défile dans son cadre (hauteur limitée) */
-.relhist{flex:1 1 100%;min-width:0}.relhist .tbl{margin-top:6px}.relhist td,.relhist th{white-space:nowrap}
 .relact{text-align:right}.relact .btn{margin-right:6px}
 .tbl.fige{max-height:70vh;overflow:auto;overscroll-behavior:contain}
 .tbl.fige thead th{position:sticky;top:0;z-index:2;background:var(--surface);box-shadow:inset 0 -1px 0 var(--line)}
@@ -670,7 +669,6 @@ main.wrap>header{position:sticky;top:0;z-index:41;background:var(--bg);margin:-8
 }
 /* Prêts et ventes à crédit (2026-12-02) : 5 lignes visibles (hauteur posée par cinqLignes), formulaire de remboursement sous la ligne */
 .pretstbl{max-height:calc(6 * 2.9em)}
-.pretstbl tr.pretrem td{position:static;background:var(--surface);white-space:normal}
 .pretform{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end;padding:4px 0}
 .pretform .field{flex:1 1 140px;min-width:0;margin:0}
 .pretform .pretact{display:flex;flex-wrap:wrap;gap:8px;flex:1 1 100%}
@@ -679,9 +677,6 @@ main.wrap>header{position:sticky;top:0;z-index:41;background:var(--bg);margin:-8
 .pretshist{margin-top:10px}.pretshist>summary{cursor:pointer;color:var(--muted);padding:4px 0}
 .pretshist .tbl{margin-top:6px}
 .tbl.fige.pretstbl tr.sel td{background:var(--accent-soft)}
-.pretstbl tr.pretrem td{padding-top:0}
-.pretstbl{container-type:inline-size}
-.pretform{position:sticky;left:10px;box-sizing:border-box;width:calc(100cqw - 22px)}
 /* tableau des prêts et des dettes (02/12) : la colonne du nom ne dépasse pas le tiers de l'écran ; la date (et l'objet d'une
    dette) passent sous le nom */
 .pretstbl td.pqui{white-space:normal;text-align:left;min-width:6.3em;max-width:33vw;width:33%;overflow-wrap:anywhere;line-height:1.25}
@@ -762,3 +757,37 @@ i.hpt{display:inline-block;width:9px;height:9px;border-radius:50%;background:var
 .hcourbe .hit{fill:transparent}.hcourbe .hit:focus-visible{outline:none;stroke:var(--accent);stroke-width:2}
 .hper button{padding:4.2px 10.5px;font-size:.8rem}
 .hcourbe .val{paint-order:stroke;stroke:var(--surface);stroke-width:4px;stroke-linejoin:round}
+/* tableaux en cartes sur téléphone (05/12) : une carte par ligne, comme le journal ; plus de défilement de côté */
+@media (max-width:567px){
+  .tbl.cartes{overflow:visible!important;max-height:none!important;border:0;border-radius:0}
+  .tbl.cartes table,.tbl.cartes tbody{display:block;width:100%}
+  .tbl.cartes thead{display:none}
+  .tbl.cartes tr{display:grid;grid-template-columns:1fr 1fr;gap:2.1px 14.7px;border:1px solid var(--line);border-radius:10.5px;padding:8.4px 10.5px;margin:0 0 8.4px;background:var(--surface)}
+  .tbl.cartes td,.tbl.fige.cartes td,.tbl.fige.cartes td:first-child,.tbl.fige.cartes tr.tot td{position:static;display:flex;justify-content:space-between;align-items:baseline;gap:8.4px;border:0;padding:2.1px 0;white-space:normal;text-align:right;background:transparent;box-shadow:none;min-width:0}
+  .tbl.cartes td::before{content:attr(data-l);color:var(--muted);font-family:var(--f-body);font-size:.76rem;text-align:left;flex:0 1 auto}
+  .tbl.cartes td:first-child{grid-column:1/-1;justify-content:flex-start;font-weight:700;font-size:.95rem;text-align:left;font-family:var(--f-body);border-bottom:1px solid var(--line);padding-bottom:4.2px;margin-bottom:2.1px}
+  .tbl.cartes td:first-child::before{display:none}
+  .tbl.cartes td.vide{display:none}
+  .tbl.cartes td[colspan]{grid-column:1/-1;justify-content:center}
+  .tbl.cartes tr.tot{background:var(--accent-soft)}
+  .tbl.cartes tr.sel,.tbl.cartes tr.click:hover{outline:2px solid var(--accent);outline-offset:-1px}
+  .tbl.cartes tr.solde td{color:var(--muted)}
+  .tbl.cartes td select,.tbl.cartes td input:not([type=checkbox]){max-width:60%}
+  .pretshist .tbl.cartes{margin-top:6.3px}
+}
+.plus5{display:none}
+@media (max-width:567px){.plus5{display:inline-flex;margin:0 0 8.4px}.pretstbl.cartes:not(.tout) tbody tr.click:nth-child(n+6){display:none}}
+@media (max-width:567px){
+  .pretstbl.cartes td.pqui{max-width:none;width:auto;display:flex;flex-wrap:wrap;align-items:baseline;gap:2.1px 8.4px}
+  .pretstbl.cartes td.pqui .pnom{display:inline;font-size:1rem}
+  .pretstbl.cartes td.pqui .pdet{display:inline}
+}
+.tbl.cartes td.vide{display:none!important}
+.bSugg{display:flex;flex-wrap:wrap;gap:6.3px;align-items:center}.bSugg:empty{display:none}
+
+/* textes d'aide repliés à 2 lignes (05/12) : noyau.js, poserAides / majAide */
+.plier:not(.ouvert){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+.plier.ouvert{display:block}
+.voirplus{display:block;flex-basis:100%;grid-column:1/-1;justify-self:start;align-self:flex-start;margin:2px 0 6px;font-size:.92em}
+.ic.bico{color:var(--accent)}   /* icône d'un bien ou d'un événement (05/12) */
+.dash .ic.bico{color:inherit}

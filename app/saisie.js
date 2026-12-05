@@ -57,7 +57,27 @@ $('fPour').addEventListener('change',ev=>{const c=ev.target;if(c.type!=='checkbo
   else if(c.dataset.enfants!==undefined){const E=FOYER[fo].membres.filter(m=>m.role==='enfant').map(m=>m.id);pourSel=c.checked?E:[fo]}
   else{let mb=pourEffectif().filter(x=>MEMBRE[x]);mb=c.checked?mb.concat([c.dataset.m]):mb.filter(x=>x!==c.dataset.m);pourSel=mb.length?mb:[fo]}
   touched.pour=true;renderPour()});
+/* carburant (05/12) : litres = montant ÷ prix du litre de l'engin, tant que la quantité n'est pas tapée à la main */
+function majLitres(v){const h=$('fQtyHint');if(!h)return;
+  if(!v||$('fCatV').value!=='carburant'||$('fUnit').value!=='L'){h.textContent='';return}
+  const m=amtVal(),p=prixLitre(v);
+  if(!touched.qty){$('fQty').value=m>0?String(litresDe(m,v)).replace('.',','):'';h.textContent=m>0?`calculé : ${fmtC(m)} ÷ ${String(p).replace('.',',')} F/L (${CARBURANTS[v.carburant||'essence'].toLowerCase()}) · modifiable`:`prix du litre : ${String(p).replace('.',',')} F (fiche de l'engin)`}
+  else h.textContent=num($('fQty').value)>0&&m>0?`soit ${fmtC(Math.round(m/num($('fQty').value)))} F/L`:''}
 let detteLien='';   // dépense ou paiement modifié qui paie une dette (02/12) : le lien est gardé
+/* case « Achat du bien lui-même » (05/12, règle de l'utilisateur) : cochable seulement si la fiche du bien n'a pas de prix
+   d'achat ; sinon le prix est déjà dans le coût de revient et l'opération est un frais ou des travaux. Exceptions : un achat en
+   tranches avec un reste à payer ; une opération d'achat qu'on modifie (achatFixe = id du bien) : coché, figé. */
+var achatFixe='';  // var : majChamps s'exécute au chargement, avant cette ligne
+function majAchat(n){const c=$('fAchat'),h=$('fAchatHint'),b=n==='investissement'?BIEN[$('fBien').value]:null;
+  if(!b){c.disabled=false;h.textContent='';return}
+  // achat en tranches avec un reste à payer (05/12) : la case reste libre, pour noter une tranche
+  const tr=b.tranches?etatAchat(b):null;
+  if(tr&&tr.reste>0){c.disabled=false;h.textContent=`Achat en tranches : reste à payer ${fmtC(tr.reste)} FCFA${b.vendeur?' à '+b.vendeur:''}. Cochez pour noter une tranche.`;return}
+  if(b.prix_achat>0){c.disabled=true;c.checked=achatFixe===b.id;
+    h.textContent=c.checked?`Achat au prix de la fiche (${fmtC(b.prix_achat)} FCFA) : compté une seule fois dans le coût de revient.`
+      :`Le prix d'achat (${fmtC(b.prix_achat)} FCFA) est déjà dans la fiche du bien : cette opération est un frais ou des travaux.`;return}
+  c.disabled=false;const deja=etatBien(b).achatNote;
+  h.textContent=deja&&!(editId&&c.checked)?`Achat déjà noté : ${fmtC(deja)} FCFA. Cocher ajoute un versement au prix d'achat.`:''}
 function majChamps(){
   const n=$('fNat').value;
   $('wPour').hidden=!(n==='depense'&&foyerActif()&&!estTiers($('fCpt').value));renderPour();
@@ -66,6 +86,7 @@ function majChamps(){
   $('wCat').hidden=!(n==='depense'||(n==='dette'&&!recu));$('wVers').hidden=n!=='virement';$('wPers').hidden=!(n==='pret'||n==='remboursement'||n==='dette');
   $('wEch').hidden=!(n==='pret'||n==='dette');$('wRecu').hidden=n!=='dette';$('fCpt').closest('.field').hidden=n==='dette'&&!recu;
   $('fPersLab').textContent=n==='dette'?'À qui (personne ou entité)':'Personne';$('fCatLab').textContent=n==='dette'?'Poste de la dépense au paiement':'Poste';$('wBien').hidden=!(n==='investissement'||n==='cession');$('wAchat').hidden=n!=='investissement';
+  majAchat(n);
   {// vente d'un bien : encaissement (comptant ou échéance d'un reste dû), avec le reste dû avant et après (01/12)
    const b=BIEN[$('fBien').value],vs=n==='cession'&&b&&b.vente?etatVente(b):null,m=cfa($('fAmt').value);
    $('fBienHint').textContent=n!=='cession'?'':!b?'':!b.vente?"Ce bien n'a pas de vente enregistrée : « Vendre » sur sa carte (Mes biens) fixe le prix et le reste dû.":
@@ -94,6 +115,7 @@ function majChamps(){
   if(ctx&&!sansEngin){const k=kmNow(v),km=num($('fKm').value),vd=vidangeDe(v);$('fKmLab').textContent=`Compteur (${UK(v)})`;$('fKmHint').textContent=k?`Dernier relevé (${v.nom}) : ${nb(k)} ${UK(v)}`:'';
     const vid=$('fCatV').value==='entretien'&&isVidange({libelle:$('fLib').value})&&km>0;$('vidBox').hidden=!vid;
     if(vid){if(!touched.vidnext)$('fVidNext').value=Math.round(km+vd.intervalle);$('fVidU').textContent=UK(v);$('fVidInt').textContent=`(compteur + intervalle de ${nb(vd.intervalle)}, modifiable)`}}
+  majLitres(ctx&&!sansEngin?v:null);
   $('fCptLab').textContent={revenu:'Reçu sur',remboursement:'Reçu sur',virement:'Depuis le compte',dette:'Reçu sur'}[n]||'Payé avec';
   majDevise();   // devise du compte choisi (04/12) ; l'aide du montant suit au changement de champ
   // « Emprunt remboursé » : seulement en modifiant un paiement existant (il se note depuis Patrimoine › Dettes)
@@ -164,7 +186,8 @@ function majDevise(){const d=devSaisie(),D=devInfo(d);
   if(dv){const Dv=devInfo(devCpt(v)),m=amtVal();$('fMVLab').textContent=`Montant reçu sur ${nomCpt(v)} (en ${Dv.code})`;$('fMV').placeholder=m>0?String(Math.round(m/(Dv.taux||1)*100)/100).replace('.',','):''}}
 function amtHint(){majDevise();const v=amtVal(),d=devSaisie();
   $('fAmtHint').textContent=v>0?(d==='XAF'?`= ${fmtC(v)} FCFA`:`≈ ${fmtC(v)} FCFA au taux de ${String(devInfo(d).taux).replace('.',',')} FCFA pour 1 ${d}`)+(amtNeg()?' · sortie':''):($('fAmt').value.trim()?'Montant non reconnu':d==='XAF'?AMT_HINT():`Montant en ${d}, par exemple 12,50`)}
-$('fAmt').addEventListener('input',()=>{amtHint();if($('fNat').value==='cession')majChamps();if(amtNeg()&&!touched.nat&&['revenu','remboursement'].includes($('fNat').value)){$('fNat').value='depense';majChamps()}});
+$('fQty').addEventListener('input',()=>{touched.qty=!!$('fQty').value.trim();majChamps()});
+$('fAmt').addEventListener('input',()=>{amtHint();if(!$('wVeh').hidden)majChamps();if($('fNat').value==='cession')majChamps();if(amtNeg()&&!touched.nat&&['revenu','remboursement'].includes($('fNat').value)){$('fNat').value='depense';majChamps()}});
 ['input','change','compositionend'].forEach(t=>$('fLib').addEventListener(t,deviner));   // claviers de téléphone : la saisie prédictive n'émet pas toujours « input »
 [['fNat','nat'],['fCpt','cpt'],['fCat','cat'],['fVers','vers'],['fBien','bien'],['fPers','pers'],['fRecu','recu'],['fCatV','catv'],['fCatM','catm'],['fCatR','rev'],['fEvt','evt'],['fVeh','veh']].forEach(([i,k])=>$(i).addEventListener(i==='fPers'?'input':'change',()=>{touched[k]=true;majChamps();amtHint()}));
 $('fKm').addEventListener('input',majChamps);
@@ -239,13 +262,13 @@ majClavier();
 function majAbrege(){$('abregeK').checked=ABREGE;$('abregeKInfo').textContent=ABREGE?'Activé : les grands montants des cartes sont abrégés (K = milliers, M = millions) ; le montant exact apparaît en survolant le chiffre. Le journal et les tableaux restent en entier.':'Désactivé : les cartes affichent les montants en entier.'}
 $('abregeK').addEventListener('change',()=>{ABREGE=$('abregeK').checked;lsSet('daftar-abrege',ABREGE?'1':'0');majAbrege();render();status(ABREGE?'Montants abrégés dans les cartes.':'Montants en entier dans les cartes.')});
 majAbrege();
-function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fAchat').checked=false;$('fRecu').checked=false;detteLien='';$('fMV').value='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
+function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fAchat').checked=false;achatFixe='';$('fRecu').checked=false;detteLien='';$('fMV').value='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
 /* fenêtre de confirmation : résumé lisible de l'opération avant l'enregistrement (Échap ou « Modifier » = annuler) */
 /* ================= annuler : message en bas de l'écran, 10 secondes ================= */
 let toastT=null,HIST=null;
-/* demande du 02/12 : en haut de l'écran, mis en valeur, 5 secondes (barre qui se vide) ; le temps s'arrête tant que le doigt
+/* demande du 02/12 : en haut de l'écran, mis en valeur, 3 secondes depuis le 05/12, demande de l'utilisateur (barre qui se vide) ; le temps s'arrête tant que le doigt
    ou la souris est dessus, ou que le bouton a le focus ; pour toute saisie, modification et suppression */
-const DUREE_TOAST=5000;
+const DUREE_TOAST=3000;
 function annulable(msg,annuler){
   clearTimeout(toastT);const T=$('toast');$('toastTxt').textContent=msg;$('toastBtn').hidden=!annuler;T.hidden=false;
   T.classList.remove('court');void T.offsetWidth;T.classList.add('court');T.style.setProperty('--duree',DUREE_TOAST+'ms');
@@ -304,6 +327,7 @@ function confirmerOp(doc,opt={}){
   else if(doc.nature==='dette')lignes.push(doc.recu?['Emprunt',`reçu sur ${nomCpt(doc.compte)} ; remboursé plus tard sans compter comme une dépense`]:['Achat à crédit',"rien n'est payé maintenant : la dette est inscrite et compte en moins dans le patrimoine ; payée plus tard depuis Patrimoine › Dettes, elle deviendra une dépense"+(CAT[doc.categorie]?` (${CAT[doc.categorie].label})`:'')]);
   else lignes.push([{revenu:'Reçu sur',remboursement:'Reçu sur'}[doc.nature]||'Payé avec',nomCpt(doc.compte)]);
   if(doc.nature==='depense')lignes.push(['Poste',(CAT[doc.categorie]||{}).label||doc.categorie]);
+  if(doc.montant_vers&&enDevise(doc.vers))lignes.push([`Reçu sur ${nomCpt(doc.vers)}`,fmtDev(doc.montant_vers,devCpt(doc.vers))]);
   if(doc.dette){const x=all.find(y=>y.id===doc.dette);if(x)lignes.push(['Paie la dette',`${x.personne} · ${x.libelle}`])}
   if(doc.cat_revenu){const r=REV[doc.cat_revenu]||{label:doc.cat_revenu};lignes.push(['Type de revenu',`${r.label} (${r.courant?'courant':'ponctuel'})`])}
   if(doc.ponctuel){const p=REV[doc.cat_ponctuel]||{label:'Autre revenu'};lignes.push(['Dont ponctuel',`${fmtC(doc.ponctuel)} FCFA ${p.label.toLowerCase()} · courant : ${fmtC(doc.montant-doc.ponctuel)} FCFA`])}
@@ -346,14 +370,14 @@ function startEdit(id){
   const e=all.find(x=>x.id===id);if(!e)return;
   navEtape(()=>{editId=id;saisieSeule=false;if(view!=='donnees'){retourVue=view;retourY=window.scrollY;view='donnees';editEtape=true}showTab('tOne')});
   $('fDate').value=e.date;$('fAmt').value=e.montant_devise&&enDevise(e.compte)?String(e.montant_devise).replace('.',','):versSaisie(e.montant);$('fMV').value=e.montant_vers?String(e.montant_vers).replace('.',','):'';$('fLib').value=e.libelle;$('fNat').value=e.nature;$('fCpt').value=e.compte;
-  $('fCat').value=e.categorie||'autre';$('fVers').value=e.vers;$('fPers').value=e.personne;$('fEch').value=e.echeance;$('fBien').value=e.bien;$('fAchat').checked=!!e.achat;$('fRecu').checked=!!e.recu;detteLien=e.dette||'';$('fRem').value=e.remarque;
+  $('fCat').value=e.categorie||'autre';$('fVers').value=e.vers;$('fPers').value=e.personne;$('fEch').value=e.echeance;$('fBien').value=e.bien;$('fAchat').checked=!!e.achat;achatFixe=e.achat?e.bien:'';$('fRecu').checked=!!e.recu;detteLien=e.dette||'';$('fRem').value=e.remarque;
   $('fCatM').value=e.cat_maison||guessCatM(e.libelle);$('fCatV').value=e.cat_vehicule||guessCatV(e.libelle);$('fKm').value=e.km||'';$('fQty').value=e.quantite?String(e.quantite).replace('.',','):'';$('fUnit').value=e.unite==='u'?'u':'L';$('fVid').checked=false;
   $('fCatR').value=e.nature==='revenu'?catRev(e):'autre';$('fEvt').value=e.evenement||'';
   pourSel=e.pour&&e.pour.length?e.pour.slice():null;pourAuto=null;
   $('fMoisR').innerHTML=e.mois?`<option value="${e.mois}"></option>`:'';$('fMoisR').value=e.nature==='revenu'&&e.mois?e.mois:'';   // gardé par majChamps
   $('fPonct').value=e.nature==='revenu'&&e.ponctuel?versSaisie(e.ponctuel):'';if(e.cat_ponctuel&&REV[e.cat_ponctuel])$('fCatP').value=e.cat_ponctuel;
   $('fVeh').value=e.vehicule&&BIEN[e.vehicule]?e.vehicule:'';
-  touched={nat:1,cpt:1,cat:1,vers:1,pers:1,recu:1,bien:1,catv:1,catm:1,rev:1,evt:1,veh:1,pour:1};majChamps();
+  touched={qty:e.quantite>0?1:0,nat:1,cpt:1,cat:1,vers:1,pers:1,recu:1,bien:1,catv:1,catm:1,rev:1,evt:1,veh:1,pour:1};majChamps();
   $('editBar').hidden=false;$('editWhat').textContent=`${e.libelle}, ${fmtC(e.montant)} FCFA`;
   $('addBtn').textContent='Enregistrer les modifications';$('addMsg').textContent='';amtHint();render();
   window.scrollTo({top:0,behavior:doux()});
@@ -402,7 +426,9 @@ $('oneForm').addEventListener('submit',async ev=>{
   $('addBtn').disabled=true;
   try{
     const old=editId?all.find(x=>x.id===editId):null;
-    const doc=docOp({date:$('fDate').value,montant,libelle,nature,compte:$('fCpt').value,categorie:$('fCat').value,vers:$('fVers').value,
+    // achat à crédit (dette sans argent reçu) : aucun compte ne bouge ; rattaché à Espèces, jamais au compte resté choisi
+    // dans le champ masqué (il empêcherait ensuite de supprimer ce compte) — revue du 05/12
+    const doc=docOp({date:$('fDate').value,montant,libelle,nature,compte:nature==='dette'&&!$('fRecu').checked?'especes':$('fCpt').value,categorie:$('fCat').value,vers:$('fVers').value,
       personne:nature==='pret'||nature==='remboursement'?personneConnue($('fPers').value.trim()):nature==='dette'?$('fPers').value.trim():'',
       recu:nature==='dette'&&$('fRecu').checked,dette:detteLien,montant_devise:amtDev()||0,montant_vers:montantVers()||0,echeance:$('fEch').value,bien:$('fBien').value,
       vehicule:vehChoisi,cat_maison:$('wMai').hidden?'':$('fCatM').value,cat_vehicule:$('fCatV').value,km,quantite:qte,unite:$('fUnit').value,
@@ -431,6 +457,8 @@ async function clicJournal(ev){
   const b=ev.target.closest('.del');
   if(b){ev.stopPropagation();
     if(!b.classList.contains('armed')){desarmer();b.classList.add('armed');b.textContent='Supprimer ?';b.dataset.lab=b.getAttribute('aria-label');b.setAttribute('aria-label','Confirmer : '+b.dataset.lab.toLowerCase());return}
+    {const e0=all.find(x=>x.id===b.dataset.del),np=e0&&e0.nature==='dette'?all.filter(x=>x.dette===e0.id).length:0;   // garde-fou (revue du 05/12)
+     if(np){desarmer();status(`Cette dette a ${np} paiement${np>1?'s':''} noté${np>1?'s':''} : supprimez-les d'abord (journal filtré sur la dette), sinon ils resteraient sans dette.`,true);return}}
     b.disabled=true;
     try{const id=b.dataset.del,e=all.find(x=>x.id===id);await api.del(id);if(editId===id)resetForm();else render();
       if(e)annulable(`« ${e.libelle} » mise à la corbeille.`,async()=>{await api.retablir(e);render()})}catch(e){status(e.message||'La suppression a échoué.',true);b.disabled=false}
@@ -451,8 +479,24 @@ function montantLibelle(txt){
   let am=line.match(new RegExp('^'+RE_MONTANT+'\\.?\\s*(.*)$')),pre='';
   if(!am){const m2=line.match(new RegExp('^([^\\d\\s]+)\\s+'+RE_MONTANT+'\\.?\\s*(.*)$'));if(m2){pre=m2[1];am=[m2[0],m2[2],m2[3]]}}
   if(!am)return null;
-  return {montant:cfa(am[1]),libelle:((pre?pre+' ':'')+am[2]).replace(/\s+(le|du)\s*$/i,'').replace(/\s+/g,' ').trim()||'(sans libellé)'};
+  return {montant:cfa(am[1]),brut:num(am[1]),libelle:((pre?pre+' ':'')+am[2]).replace(/\s+(le|du)\s*$/i,'').replace(/\s+/g,' ').trim()||'(sans libellé)'};
 }
+/* Coller une liste et devises (05/12, demande de l'utilisateur) : une ligne sur un compte en devise est lue dans SA devise ;
+   une marque dans la ligne ($, €, ¥, USD, EUR… ou « dollars », « euros ») fixe la devise de la ligne. Le montant en francs
+   CFA vient du taux de Parités ; « montant_devise » est gardé quand la devise est celle du compte. Le mode « en milliers »
+   ne vaut que pour les francs CFA. Choix modifiable ligne par ligne dans l'aperçu. */
+const SYMB_DEV={'$':'USD','€':'EUR','¥':'CNY'},MOTS_DEV={dollar:'USD',dollars:'USD',euro:'EUR',euros:'EUR',yuan:'CNY',yuans:'CNY',fcfa:'XAF',cfa:'XAF',xaf:'XAF'};
+function deviseMarquee(line){let code='';
+  line=line.replace(/(\d)\s*([$€¥])|([$€¥])\s*(?=\d)/,(m0,d,s1,s2)=>{code=SYMB_DEV[s1||s2];return d?d+' ':' '});
+  if(!code)line=line.replace(/(\d)\s*([A-Z]{3})\b/,(m0,d,c)=>{if(DEVISES.some(x=>x.code===c)){code=c;return d+' '}return m0});
+  if(!code){const w=normTxt(line).split(/\s+/).find(x=>MOTS_DEV[x]);if(w)code=MOTS_DEV[w]}   // le mot reste (il peut désigner un compte)
+  return {code,line}}
+/* montant en francs CFA (et en devise du compte) d'une ligne collée, selon sa devise ; litres d'un plein calculés */
+function appliquerDevise(e){if(e.type||e.brut===undefined)return e;const d=e.devise||'XAF';
+  if(d==='XAF'){e.montant=e.montantXAF;e.montant_devise=0}
+  else{const t=devInfo(d).taux||1,b=Math.round(e.brut*100)/100;e.montant=Math.round(b*t);e.montant_devise=d===devCpt(e.compte)?b:0}
+  if(e.vehicule&&e.cat_vehicule==='carburant'&&(!e.quantite||e.qteCalc)&&e.montant>0){e.quantite=litresDe(e.montant,BIEN[e.vehicule]);e.unite='L';e.qteCalc=true}
+  return e}
 function parseList(text,fallback,impose){
   const out=[];let date=fallback;let py=null,pm=null;const X=impose?CPT[impose]:null,pris=new Set();
   const an=y=>{y=+y;return y<100?y+2000:y};
@@ -466,7 +510,8 @@ function parseList(text,fallback,impose){
     if(dm){let d=+dm[1],m=+dm[2],y=an(dm[3]);
       if(py&&m===pm&&y!==py)y=py; // coquille d'année
       date=`${y}-${pad(m)}-${pad(d)}`;py=y;pm=m;line=line.replace(dm[0],' ')}
-    if(X){const r=ligneCompte(line,neg,date,X,pris);out.push(...r);continue}
+    const dvm=deviseMarquee(line);line=dvm.line;const marque=dvm.code;
+    if(X){const r=ligneCompte(line,neg,date,X,pris);r.forEach(e=>{if(!e.type&&e.brut!==undefined){e.marque=marque;e.devise=marque||devCpt(e.compte)}});out.push(...r);continue}
     // véhicule : « 35,7L » et « 110882km », ou l'ancienne forme du carnet « (35,71) » = litres, « (106183) » = km.
     // Ces lectures ne valent que si la ligne concerne le véhicule : « 8 huile 5l » (foyer) garde son texte, et un
     // petit entier entre parenthèses (« (458) ») reste un cumul ignoré.
@@ -483,19 +528,19 @@ function parseList(text,fallback,impose){
     if(!g.vehicule&&km&&kmEcrit&&VEHS().length&&g.nature==='depense'){const v=enginDe(r.libelle,g.categorie,'');g={...g,categorie:v.poste||g.categorie,vehicule:v.id,cat_vehicule:guessCatV(r.libelle)}}
     if(!g.vehicule){km=0;qte=0;unite='';r=montantLibelle(line);if(!r)continue;g=guessOp(r.libelle)}
     if(!(r.montant>0))continue;
-    out.push({date,montant:r.montant,libelle:r.libelle,...g,echeance:g.nature==='pret'?ech:'',km,quantite:qte,unite:qte?(unite||'L'):''});
+    out.push({date,montant:r.montant,montantXAF:r.montant,brut:r.brut,marque,devise:marque||devCpt(g.compte),libelle:r.libelle,...g,echeance:g.nature==='pret'?ech:'',km,quantite:qte,unite:qte?(unite||'L'):''});
   }
-  return out;
+  return out.map(appliquerDevise);
 }
 /* « Lignes d'un seul compte » : − = dépense de ce compte, sans signe = entrée ; « ( −244 000 ) » = solde du compte ce jour-là.
    Sur le compte d'un tiers, toute entrée (dont votre part, « prt Ali ») est un revenu de ce compte ; votre propre dépense
    se note à part (méthode de l'utilisateur, 2026-12-01 : plus de « Versé au compte de »). */
 function ligneCompte(line,neg,date,X,pris){
   const out=[];
-  line=line.replace(/\(\s*([-−+]?)\s*(\d{1,3}(?:[\s\u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)\s*\)/,(m0,sg,v)=>{const m=cfa(v);
+  line=line.replace(/\(\s*([-−+]?)\s*(\d{1,3}(?:[\s\u00a0\u202f]\d{3})+|\d+(?:[.,]\d+)?)\s*\)/,(m0,sg,v)=>{const m=enDevise(X.id)?Math.round(num(v)*100)/100:cfa(v);   // compte en devise : solde dans sa devise
     if(m>0||v.trim()==='0')out.push({type:'releve',compte:X.id,date,solde:(sg==='-'||sg==='−'?-1:1)*(m||0),garder:true});return ' '});
   const r=montantLibelle(line);if(!r||!(r.montant>0))return out;
-  const L=normTxt(r.libelle),base={date,montant:r.montant,libelle:r.libelle,vers:'',personne:'',bien:'',evenement:'',vehicule:'',km:0,quantite:0,unite:'',echeance:'',garder:true};
+  const L=normTxt(r.libelle),base={date,montant:r.montant,montantXAF:r.montant,brut:r.brut,libelle:r.libelle,vers:'',personne:'',bien:'',evenement:'',vehicule:'',km:0,quantite:0,unite:'',echeance:'',garder:true};
   if(neg){out.unshift({...base,nature:'depense',compte:X.id,categorie:guessCat(r.libelle)});return out}
   if(X.type==='tiers'){out.unshift({...base,nature:'revenu',compte:X.id,cat_revenu:guessCatR(r.libelle)});return out}
   const g=guessOp(r.libelle);out.unshift({...base,...g,compte:X.id,vers:g.nature==='virement'&&g.vers!==X.id?g.vers:'',nature:g.nature==='virement'&&(!g.vers||g.vers===X.id)?'revenu':g.nature,date,montant:r.montant,libelle:r.libelle,garder:true});
@@ -520,7 +565,7 @@ function pvDetailBase(e,i){
 function pvRender(){
   const garde=(e,i)=>`<input type="checkbox" data-i="${i}" data-k="garder"${e.garder?' checked':''} aria-label="Garder la ligne ${i+1}">`;
   $('pvBody').innerHTML=parsed.map((e,i)=>e.type==='releve'?`<tr class="solde"><td>${dmy(e.date)}</td><td class="${e.solde<0?'warn':''}">${fmt(e.solde)}</td><td style="text-align:left;font-family:var(--f-body)">Solde noté</td><td colspan="2">${esc(nomCpt(e.compte))}</td><td style="text-align:left">${garde(e,i)}</td></tr>`
-    :`<tr><td>${garde(e,i)} ${dmy(e.date)}</td><td>${fmt(e.montant)}</td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${esc(e.libelle)}</td><td><select data-i="${i}" data-k="nature" aria-label="Nature, ligne ${i+1}">${optsNat(e.nature)}</select></td><td><select data-i="${i}" data-k="compte" aria-label="Compte, ligne ${i+1}">${optsComptes(e.compte)}</select></td><td style="text-align:left">${pvDetail(e,i)}${e.tiers?` <span class="hint">→ versé au compte ${esc(nomCpt(e.tiers))}${e.note?` (« ${esc(e.note)} »)`:''}</span>`:''}</td></tr>`).join('');
+    :`<tr><td>${garde(e,i)} ${dmy(e.date)}</td><td>${(e.devise||'XAF')==='XAF'?fmt(e.montant):`${esc(fmtDev(e.brut,e.devise))}<br><span class="hint">≈ ${fmt(e.montant)}</span>`}<br><select class="pvdev" data-i="${i}" data-k="devise" aria-label="Devise, ligne ${i+1}">${['XAF',...DEVISES.map(d=>d.code).filter(c=>c!=='XAF')].map(c=>`<option value="${c}"${c===(e.devise||'XAF')?' selected':''}>${c==='XAF'?'FCFA':esc(c)}</option>`).join('')}</select></td><td style="text-align:left;font-family:var(--f-body);white-space:normal">${esc(e.libelle)}</td><td><select data-i="${i}" data-k="nature" aria-label="Nature, ligne ${i+1}">${optsNat(e.nature)}</select></td><td><select data-i="${i}" data-k="compte" aria-label="Compte, ligne ${i+1}">${optsComptes(e.compte)}</select></td><td style="text-align:left">${pvDetail(e,i)}${e.tiers?` <span class="hint">→ versé au compte ${esc(nomCpt(e.tiers))}${e.note?` (« ${esc(e.note)} »)`:''}</span>`:''}</td></tr>`).join('');
   const ops=parsed.filter(e=>e.garder&&!e.type),n=parsed.filter(e=>e.garder).length,f=flux(ops);
   $('importBtn').textContent=`Importer ${n} ligne${n>1?'s':''}`;
   $('pvMsg').textContent=`Dépenses ${fmt(f.dep)} · entrées ${fmt(f.ent)} · investi ${fmt(f.inv)} · prêté ${fmt(f.pre)} ${U()}`;
@@ -542,6 +587,8 @@ $('pvBody').addEventListener('change',ev=>{const s=ev.target.closest('[data-i]')
     e.cat_maison=e.nature==='investissement'&&BIEN[e.bien]&&BIEN[e.bien].maison?(e.cat_maison||guessCatM(e.libelle)):'';
     if((e.nature==='investissement'||e.nature==='cession')&&!e.bien&&BIENS.length)e.bien=g.bien||BIENS[0].id}
   if(k==='compte'&&e.nature==='virement'&&e.vers===e.compte)e.vers=COMPTES.find(c=>c.id!==e.compte).id;
+  if(k==='compte'&&!e.marque)e.devise=devCpt(e.compte);   // sans marque, la devise suit le compte
+  if(k==='devise')e.marque=e.devise;appliquerDevise(e);
   if(k!=='personne')pvRender()});
 $('importBtn').onclick=async()=>{
   if(!ready||!parsed.length)return;
@@ -688,7 +735,6 @@ $('libTbl').addEventListener('change',async ev=>{
 
 /* ================= comptes et biens ================= */
 let cbDirty=false;
-function utilisesCpt(){const s=new Set();all.forEach(e=>{s.add(e.compte);if(e.vers)s.add(e.vers)});return s}
 const finCorb=c=>addJ(c.supprime,DELAI_CORB);
 function renderCorb(){
   $('cptCorb').innerHTML=CORB.length?`<h4 class="cbsec">Comptes supprimés <span class="hint">rétablissables ${DELAI_CORB} jours, puis effacés pour de bon avec leurs opérations</span></h4>`+
@@ -733,6 +779,20 @@ function optionsTypeBien(b){const so=b.sorte||'';
     `<option value="maison"${b.maison?' selected':''}>Maison</option>`}
 /* fiche d'un bien (04/12, demande de l'utilisateur) : chaque champ a son intitulé visible, en groupes (le bien, l'achat,
    description, suivi des dépenses, terrain) ; champs ajoutés : lieu, vendeur, référence, note */
+/* mots-clés d'investissement proposés selon le type du bien (05/12, demande de l'utilisateur) : ce qui AJOUTE de la valeur
+   au bien (pas l'entretien courant, qui reste une dépense du poste) ; touchés, ils s'ajoutent au champ */
+function roleBien(b){return b.vehicule?'v:'+(b.engin||'voiture'):b.maison?'maison':b.sorte?'s:'+b.sorte:''}
+function motsInvType(ro){
+  if(ro==='v:groupe')return ['moteur','alternateur','révision complète','abri'];
+  if(ro.startsWith('v:'))return ['moteur','jante','peinture','tôlerie','carrosserie','boîte de transmission'];
+  if(ro==='maison')return ['ciment','brique','fer','sable','gravier','toiture','carrelage','plomberie','électricité','peinture','forage'];
+  const so=normTxt(ro.slice(2));
+  if(/terrain|champ|parcelle|jardin|verger/.test(so)||!ro)return ['clôture','bornage','forage','arrosage','plantation','titre foncier'];
+  if(/betail|troupeau|elevage/.test(so))return ['enclos','abreuvoir','vaccin'];
+  return ['aménagement','agrandissement','rénovation']}
+function htmlSugg(ro,deja){const d=new Set((deja||[]).map(normTxt)),l=motsInvType(ro).filter(m=>!d.has(normTxt(m)));
+  return l.length?`<span class="hint">Proposés pour ce type :</span> ${l.map(m=>`<button type="button" class="chip" data-mot="${esc(m)}">+ ${esc(m)}</button>`).join(' ')}`:''}
+function majSugg(r){const ro=r.querySelector('.bRole').value,i=r.querySelector('.bMots');i.placeholder=motsInvType(ro).slice(0,3).join(', ')+'…';r.querySelector('.bSugg').innerHTML=htmlSugg(ro,listeMots(i.value))}
 const champ=(l,html,cls='')=>`<label class="bChamp${cls?' '+cls:''}"><span class="bLab">${l}</span>${html}</label>`;
 function bienRow(b){const used=all.some(e=>(e.nature==='investissement'||e.nature==='cession')&&e.bien===b.id),neuf=!b.id;
   const paie=achatNoteDe(b.id)?'':champ("Paiement du prix d'achat",`<select class="bPaie"><option value="">Bien déjà possédé : prix ajouté au patrimoine seulement</option>${MES().filter(c=>!c.supprime).map(c=>`<option value="${c.id}">Payé depuis ${esc(c.nom)} : noté au journal</option>`).join('')}</select>`,'bLarge');
@@ -756,7 +816,13 @@ function bienRow(b){const used=all.some(e=>(e.nature==='investissement'||e.natur
     </fieldset>
     <fieldset class="bGrp"><legend>Suivi des dépenses</legend>
       ${champ("Poste des frais d'usage",`<select class="bPoste"><option value="">— pas de frais d'usage —</option>${CATS.filter(c=>c.id!=='autre').map(c=>`<option value="${c.id}"${c.id===b.poste?' selected':''}>${esc(c.label)}</option>`).join('')}</select>`)}
-      ${champ("Mots-clés d'investissement",`<input class="bMots" value="${esc((b.mots||[]).join(', '))}" placeholder="ciment, brique, forage…">`)}
+      ${champ("Mots-clés d'investissement",`<input class="bMots" value="${esc((b.mots||[]).join(', '))}" placeholder="${esc(motsInvType(roleBien(b)).slice(0,3).join(', '))}…">`,'bLarge')}
+      <div class="bSugg bLarge">${htmlSugg(roleBien(b),b.mots||[])}</div>
+    </fieldset>
+    <fieldset class="bGrp bCarb"${b.vehicule?'':' hidden'}><legend>Carburant</legend>
+      ${champ('Type de carburant',`<select class="bCarbT">${Object.entries(CARBURANTS).map(([k,l])=>`<option value="${k}"${(b.carburant||'essence')===k?' selected':''}>${l}</option>`).join('')}</select>`)}
+      ${champ('Prix du litre <span class="hint">(FCFA)</span>',`<input class="bPL" inputmode="decimal" value="${String(b.prix_litre||PRIX_LITRE_DEFAUT).replace('.',',')}">`)}
+      <p class="hint bLarge" style="margin:0">Un plein noté sans litres est calculé : montant ÷ prix du litre.</p>
     </fieldset>
     <fieldset class="bGrp bMai"${b.maison?'':' hidden'}><legend>Terrain</legend>
       <label class="bChamp bLarge"><span class="bLab">Position GPS (latitude, longitude)</span><span class="bGpsL"><input class="bGps" value="${esc(b.gps||'')}" placeholder="12.1348, 15.0557" inputmode="decimal"><button type="button" class="btn ghost small" data-gps>Ma position</button></span></label>
@@ -770,7 +836,8 @@ function openCB(){$('cptEdit').innerHTML=COMPTES.filter(c=>c.type!=='tiers').map
 function resumeCpt(r){const t=r.querySelector('.cType').value,tx=valIn(r,'.cTaux'),m=valIn(r,'.cMots'),dv=r.querySelector('.cDev').value;
   return `<i class="pdot" style="background:${r.querySelector('.cCoul').value}" aria-hidden="true"></i><b>${esc(valIn(r,'.cNom')||'Nouveau compte')}</b> <span class="hint">${esc(selTxt(r.querySelector('.cType')))}${dv&&dv!=='XAF'?` · en ${esc(dv)}`:''}${t==='tiers'&&valIn(r,'.cTit')?` · ${esc(valIn(r,'.cTit'))}`:''}${m?` · ${esc(m)}`:''}${tx?` · ${esc(tx)} % tous les ${esc(valIn(r,'.cPer')||'12')} mois`:''}</span>`}
 function resumeBien(r){const ro=r.querySelector('.bRole').value,p=valIn(r,'.bPrix'),d=valIn(r,'.bDate'),po=r.querySelector('.bPoste').value,pa=r.querySelector('.bPaie');
-  return `<b>${esc(valIn(r,'.bNom')||'Nouveau bien')}</b> <span class="hint">${valIn(r,'.bLieu')?esc(valIn(r,'.bLieu'))+' · ':''}${ro.startsWith('v:')?esc(ENGINS[ro.slice(2)]||'Engin'):ro==='maison'?'Maison':ro.startsWith('s:')?esc(ro.slice(2)):'Bien simple'} · ${esc(selTxt(r.querySelector('.bType')))}${d?` · acheté le ${dmy(d)}`:''}${p?` · ${mtS(p)}`:''}${po?` · frais : ${esc(selTxt(r.querySelector('.bPoste')))}`:''}${pa&&pa.value&&p?` · payé depuis ${esc(nomCpt(pa.value))}, noté au journal`:''}${achatNoteDe(r.dataset.id)?' · achat noté au journal':''}</span>`}
+  const ico=iconeBien({nom:valIn(r,'.bNom'),vehicule:ro.startsWith('v:'),engin:ro.slice(2),maison:ro==='maison',sorte:ro.startsWith('s:')?ro.slice(2):''});
+  return `<b>${icnB(ico,'bico')} ${esc(valIn(r,'.bNom')||'Nouveau bien')}</b> <span class="hint">${valIn(r,'.bLieu')?esc(valIn(r,'.bLieu'))+' · ':''}${ro.startsWith('v:')?esc(ENGINS[ro.slice(2)]||'Engin'):ro==='maison'?'Maison':ro.startsWith('s:')?esc(ro.slice(2)):'Bien simple'} · ${esc(selTxt(r.querySelector('.bType')))}${d?` · acheté le ${dmy(d)}`:''}${p?` · ${mtS(p)}`:''}${po?` · frais : ${esc(selTxt(r.querySelector('.bPoste')))}`:''}${pa&&pa.value&&p?` · payé depuis ${esc(nomCpt(pa.value))}, noté au journal`:''}${achatNoteDe(r.dataset.id)?' · achat noté au journal':''}</span>`}
 $('cbBox').addEventListener('input',()=>{cbDirty=true});
 $('cbBox').addEventListener('change',ev=>{if(ev.target.classList.contains('cType'))ev.target.closest('.cbrow').querySelector('.cTiers').hidden=ev.target.value!=='tiers'});
 $('bienEdit').addEventListener('click',ev=>{const t=ev.target.closest('[data-ntype],[data-ntypeok]');if(!t)return;const w=t.closest('.bRoleW'),n=w.querySelector('.bNType');
@@ -779,7 +846,9 @@ $('bienEdit').addEventListener('click',ev=>{const t=ev.target.closest('[data-nty
   SORTES_AJOUTEES.add(nom);const sel=w.querySelector('.bRole');   // proposé aussi aux autres biens de la liste
   $('bienEdit').querySelectorAll('.bRole').forEach(x=>{const v=x.value;x.innerHTML=optionsTypeBien({});x.value=[...x.options].some(o=>o.value===v)?v:''});
   sel.value='s:'+nom;n.hidden=true;n.querySelector('input').value='';w.querySelector('[data-ntype]').hidden=false;cbDirty=true;sel.focus()});
-$('bienEdit').addEventListener('change',ev=>{if(ev.target.classList.contains('bRole'))ev.target.closest('.cbrow').querySelector('.bMai').hidden=ev.target.value!=='maison'});
+$('bienEdit').addEventListener('change',ev=>{if(ev.target.classList.contains('bRole')){const r=ev.target.closest('.cbrow');r.querySelector('.bMai').hidden=ev.target.value!=='maison';r.querySelector('.bCarb').hidden=!ev.target.value.startsWith('v:');majSugg(r)}});
+$('bienEdit').addEventListener('click',ev=>{const c=ev.target.closest('[data-mot]');if(!c)return;const r=c.closest('.cbrow'),i=r.querySelector('.bMots'),l=listeMots(i.value);
+  if(!l.map(normTxt).includes(normTxt(c.dataset.mot)))i.value=l.concat([c.dataset.mot]).join(', ');cbDirty=true;majSale();majSugg(r)});
 $('bienEdit').addEventListener('click',ev=>{const g=ev.target.closest('[data-gps]');if(!g)return;const inp=g.closest('.bMai').querySelector('.bGps');
   if(!navigator.geolocation){inp.placeholder='position indisponible ici';return}g.disabled=true;g.textContent='Recherche…';
   navigator.geolocation.getCurrentPosition(p=>{inp.value=`${p.coords.latitude.toFixed(6)}, ${p.coords.longitude.toFixed(6)}`;cbDirty=true;g.disabled=false;g.textContent='Ma position'},
@@ -827,7 +896,9 @@ $('saveBien').onclick=async()=>{
       lieu:r.querySelector('.bLieu').value.trim(),vendeur:r.querySelector('.bVend').value.trim(),reference:r.querySelector('.bRef').value.trim(),note:r.querySelector('.bNote').value.trim(),...(old&&old.projet?{projet:old.projet}:{}),
       ...(old&&old.vente?{vente:old.vente}:{}),documents:old?old.documents||[]:[],   // vente et documents se gèrent ailleurs (carte, fiche Maison)
       ...(()=>{const ro=r.querySelector('.bRole').value;
-        if(ro.startsWith('v:'))return {vehicule:true,engin:ro.slice(2),vidange:(old&&old.vidange)||{intervalle:INTERVALLE_DEFAUT(ro.slice(2)),dernier:0,prochain:0}};
+        if(ro.startsWith('v:')){const pl=num(r.querySelector('.bPL').value);   // carburant (05/12)
+          return {vehicule:true,engin:ro.slice(2),vidange:(old&&old.vidange)||{intervalle:INTERVALLE_DEFAUT(ro.slice(2)),dernier:0,prochain:0},
+            carburant:r.querySelector('.bCarbT').value,...(pl>0?{prix_litre:Math.round(pl*100)/100}:{})}}
         if(ro==='maison'){   // fiche du terrain (01/12) : GPS, superficie (sinon longueur × largeur), dimensions
           const nb2=c=>{const v=num(r.querySelector(c).value);return v>0?Math.round(v*100)/100:0},lo=nb2('.bLong'),la=nb2('.bLarg');
           return {maison:true,projet:(old&&old.projet)||{budget:0,echeance:'',note:''},gps:r.querySelector('.bGps').value.trim(),superficie:nb2('.bSup')||(lo&&la?Math.round(lo*la*100)/100:0),longueur:lo,largeur:la}}

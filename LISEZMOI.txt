@@ -114,7 +114,15 @@ page et revient dès qu'on s'arrête :
     « Encaisser » et « Annuler la vente ». « Ajouter un bien » en crée un
     (engin, maison, terrain… : le type se choisit dans la fiche). La barre
     Tous | Engins | Maison passe de l'un à l'autre.
-  - Vendre un bien : prix de vente, date, acheteur, montant perçu et compte
+  - Noter l'achat d'un bien (bouton de sa fiche, tant qu'aucun achat n'est
+    noté) : prix d'achat, date, vendeur, compte, et paiement en une seule
+    tranche (par défaut : tout le prix est noté au journal) ou en plusieurs
+    tranches (premier versement noté ; le reste est une dette envers le
+    vendeur, dans Patrimoine › Dettes, en moins du patrimoine ; « Payer une
+    tranche » dans la fiche du bien). Le prix n'est compté qu'une fois dans le
+    coût de revient.
+  - Vendre un bien : prix de vente, date, acheteur, paiement en une seule
+    tranche (par défaut) ou en plusieurs (premier versement), compte
     qui le reçoit ; le montant restant et le gain ou la perte (prix − coût
     de revient) se calculent seuls. Le montant perçu est noté au journal
     (« Vente d'un bien ») ; le reste dû devient une créance sur l'acheteur
@@ -183,6 +191,9 @@ type de revenu, événement, engin) puis un résumé à confirmer.
     emprunt 200000 Adam              dette : argent reçu sur un compte
     50000 ciment maison              investissement dans le bien « maison »
     25000 carburant 35,7L 110882km   dépense du véhicule : 35,7 litres, compteur
+    7000 carburant                   litres calculés : 7 000 ÷ prix du litre
+                                     (700 F par défaut, fiche de l'engin)
+    20$ taxi                         20 dollars, convertis au taux de Parités
     17000 vidange huile 110818km     entretien ; met à jour le repère de vidange
     12000 pharmacie                  dépense payée en espèces
 
@@ -291,7 +302,9 @@ la répartition par poste et le journal.
     journées ne la tirent pas vers le haut.
   - Solde du mois (ou de l'année) = entrées − dépenses, courantes ET
     exceptionnelles (revenus ponctuels, dépenses d'événements). L'investi,
-    le prêté et les ventes de biens n'y entrent pas. La variation réelle
+    le prêté, les remboursements de prêts reçus (le prêt n'était pas une
+    sortie) et les ventes de biens n'y entrent pas, ni dans le taux
+    d'épargne. La variation réelle
     de vos comptes (toutes entrées − toutes sorties) est dans Statistiques
     (« Solde des opérations »).
   - Taux d'épargne réel = (entrées − dépenses) / entrées, courantes et
@@ -487,7 +500,7 @@ est celle de l'ordinateur : il faut la liaison pour la voir.
 Ajouter, modifier ou supprimer une opération (aussi un lot collé, un
 remboursement, un paiement), retirer un compte, un bien, un événement, un
 type de revenu, une opération programmée ou une devise, ou enregistrer un
-réglage, affiche « Annuler » en haut de l'écran pendant 5 secondes (le
+réglage, affiche « Annuler » en haut de l'écran pendant 3 secondes (le
 temps s'arrête tant que le doigt ou la souris est dessus).
 Données et réglages › Sauvegarde et retour › Retour en arrière montre le
 dernier changement de réglages. « Rétablir… » propose chaque type de
