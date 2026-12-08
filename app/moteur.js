@@ -210,6 +210,18 @@
       if (!ids(d, 'biens').has(doc.bien)) erreur(nature === 'investissement' ? "Choisissez le bien concerné par l'investissement." : 'Choisissez le bien vendu.');
       out.bien = doc.bien;
       if (doc.achat === true && nature === 'investissement') out.achat = true;   // achat du bien lui-même (même règle que serveur.py)
+      else if (nature === 'investissement' && ![undefined, null, ''].includes(doc.projet)) {
+        // projet du bien (06/12, même règle que serveur.py) : sans projet, l'investissement ne compte pour aucun projet (07/12)
+        const b = ((d.parametres || {}).biens || []).find(x => x.id === out.bien) || {};
+        if (!projetsDe(b).map(p => p.id).includes(doc.projet)) erreur('Projet inconnu pour ce bien : ' + doc.projet);
+        out.projet = doc.projet;
+        if (![undefined, null, ''].includes(doc.contrat)) {
+          // paiement d'un contrat du projet (07/12, même règle que serveur.py)
+          const pj = projetsDe(b).find(p => p.id === doc.projet);
+          if (!(pj.contrats || []).filter(c => c && typeof c === 'object').map(c => c.id).includes(doc.contrat)) erreur('Contrat inconnu pour ce projet : ' + doc.contrat);
+          out.contrat = doc.contrat;
+        }
+      }
     }
     if ((nature === 'depense' || nature === 'paiement') && ![undefined, null, ''].includes(doc.dette)) {
       if (!RE_ID_DETTE.test(String(doc.dette))) erreur('Dette inconnue : ' + doc.dette);
@@ -322,6 +334,8 @@
       for (const k of ['debut', 'fin']) { const v = String(x[k] || ''); if (v && !RE_DATE.test(v)) erreur('Date invalide pour ' + nom + '.'); ev[k] = v; }
       if (ev.debut && ev.fin && ev.fin < ev.debut) erreur(nom + ' : la fin précède le début.');
       if (STATUTS_PROJET.includes(x.statut)) ev.statut = x.statut;   // projet sans bien (04/12)
+      const taches = nettoyerTaches(x.taches, nom);
+      if (taches.length) ev.taches = taches;   // ce qui reste à faire (06/12), comme un projet sur un bien
       out.push(ev);
     }
     const manquants = [...new Set(d.operations.map(o => o.evenement).filter(Boolean))].filter(e => !vus.has(e));
@@ -443,6 +457,53 @@
     for (const [k, n] of [['responsable', 60], ['contact', 40]]) { const v = texte(pj[k], n); if (v) out[k] = v; }
     return out;
   }
+  // projets d'un bien (06/12, même règle que projets_de de serveur.py) : liste « projets » ; l'ancien « projet » = projet « p1 »
+  function projetsDe(b) {
+    if (Array.isArray(b.projets)) return b.projets;
+    const pj = b.projet;
+    if (pj && typeof pj === 'object' && !Array.isArray(pj) && (!b.maison || pj.budget || pj.echeance || pj.note
+        || ['debut', 'statut', 'avancement', 'responsable', 'contact'].some(k => ![undefined, null, ''].includes(pj[k])))) return [{...pj, id: 'p1'}];
+    return [];
+  }
+  // contrats d'un projet (07/12, même règle que serveur.py) : [{id, nom, montant, contact}]
+  function nettoyerContrats(liste, nom) {
+    if ([undefined, null, ''].includes(liste)) return [];
+    if (!Array.isArray(liste) || liste.length > 50) erreur('Liste des contrats invalide pour ' + nom + '.');
+    const out = [], vus = new Set();
+    for (const c of liste) {
+      if (!c || typeof c !== 'object' || Array.isArray(c)) erreur('Contrat invalide pour ' + nom + '.');
+      const cid = String(c.id || '').trim();
+      if (!RE_ID.test(cid) || vus.has(cid)) erreur('Identifiant de contrat invalide pour ' + nom + ' : ' + cid);
+      vus.add(cid);
+      const n = texte(c.nom, 60);
+      if (!n) erreur("Un contrat de " + nom + " n'a pas de nom.");
+      const y = {id: cid, nom: n, montant: montantPositif(c.montant, 'Montant du contrat « ' + n + ' »')};
+      const ct = texte(c.contact, 40);
+      if (ct) y.contact = ct;
+      out.push(y);
+    }
+    return out;
+  }
+  // ce qui reste à faire dans un projet (06/12, même règle que serveur.py)
+  function nettoyerTaches(liste, nom) {
+    if ([undefined, null, ''].includes(liste)) return [];
+    if (!Array.isArray(liste) || liste.length > 300) erreur('Liste des tâches invalide pour ' + nom + '.');
+    const out = [], vus = new Set();
+    for (const t of liste) {
+      if (!t || typeof t !== 'object' || Array.isArray(t)) erreur('Tâche invalide pour ' + nom + '.');
+      const tid = String(t.id || '').trim();
+      if (!RE_ID.test(tid) || vus.has(tid)) erreur('Identifiant de tâche invalide pour ' + nom + ' : ' + tid);
+      vus.add(tid);
+      const tx = texte(t.texte, 120);
+      if (!tx) erreur("Une tâche de " + nom + " n'a pas de texte.");
+      const y = {id: tid, texte: tx, fait: t.fait === true};
+      const fd = String(t.date_fait || '');
+      if (y.fait && RE_DATE.test(fd)) y.date_fait = fd;
+      if (![undefined, null, '', 0, false].includes(t.cout)) y.cout = montantPositif(t.cout, 'Coût de la tâche « ' + tx + ' »');
+      out.push(y);
+    }
+    return out;
+  }
   function nettoyerBiens(liste, d) {
     const out = [], vus = new Set(), postes = idsPostes(d);
     for (const x of liste || []) {
@@ -473,13 +534,29 @@
         if (['essence', 'gasoil', 'autre'].includes(x.carburant)) b.carburant = x.carburant;   // carburant (05/12, même règle que serveur.py)
         if (![undefined, null, '', 0].includes(x.prix_litre)) b.prix_litre = montantPositif(x.prix_litre, 'Prix du litre de ' + nom);
       }
-      if (x.maison || x.projet) {
-        // projet : toujours pour une maison ; pour tout autre bien s'il en a un (même règle que serveur.py)
-        const pj = x.projet || {}, ech = String(pj.echeance || '');
+      if (x.maison) b.maison = true;
+      const projets = [], pids = new Set();
+      for (const pj of projetsDe(x)) {
+        if (!pj || typeof pj !== 'object' || Array.isArray(pj)) erreur('Projet invalide pour ' + nom + '.');
+        const pid = String(pj.id || '').trim();
+        if (!RE_ID.test(pid) || pids.has(pid)) erreur('Identifiant de projet invalide pour ' + nom + ' : ' + pid);
+        pids.add(pid);
+        const ech = String(pj.echeance || '');
         if (ech && !RE_DATE.test(ech)) erreur('Échéance du projet invalide pour ' + nom + '.');
-        if (x.maison) b.maison = true;
-        b.projet = {budget: montantPositif(pj.budget || 0, 'Budget du projet', true), echeance: ech, note: texte(pj.note, 300), ...nettoyerSuiviProjet(pj, nom)};
+        const p = {id: pid, nom: texte(pj.nom, 60), budget: montantPositif(pj.budget || 0, 'Budget du projet', true), echeance: ech, note: texte(pj.note, 300), ...nettoyerSuiviProjet(pj, nom)};
+        const taches = nettoyerTaches(pj.taches, nom);
+        if (taches.length) p.taches = taches;
+        const contrats = nettoyerContrats(pj.contrats, nom);
+        if (contrats.length) p.contrats = contrats;
+        const cids = new Set(contrats.map(c => c.id));
+        const payes = [...new Set(d.operations.filter(o => o.nature === 'investissement' && o.bien === bid && o.projet === pid && o.contrat).map(o => o.contrat))].filter(c => !cids.has(c)).sort();
+        if (payes.length) erreur('Impossible de retirer un contrat de ' + nom + ' qui a des paiements : ' + payes.join(', '));
+        projets.push(p);
       }
+      if (projets.length > 50) erreur('Trop de projets pour ' + nom + ' (50 au plus).');
+      if (projets.length) b.projets = projets;
+      const orphelins = [...new Set(d.operations.filter(o => o.nature === 'investissement' && o.bien === bid && o.projet).map(o => o.projet))].filter(p => !pids.has(p)).sort();
+      if (orphelins.length) erreur('Impossible de retirer un projet de ' + nom + ' qui a des investissements : ' + orphelins.join(', '));
       out.push(b);
     }
     const manquants = [...new Set(d.operations.filter(o => o.nature === 'investissement' || o.nature === 'cession').map(o => o.bien)

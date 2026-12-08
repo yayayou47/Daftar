@@ -34,13 +34,20 @@ const MES=()=>COMPTES.filter(c=>c.type!=='tiers'),TIERS=()=>COMPTES.filter(c=>c.
 const perso=e=>!estTiers(e.compte);
 const allP=()=>all.filter(perso);
 let BIENS=[], BIEN={};
+/* projets d'un bien (06/12, demande de l'utilisateur : plusieurs projets nommés par bien, ex. la maçonnerie d'une maison à
+   part ; chacun a son suivi et ce qui reste à faire) : liste « projets ». L'ancien « projet » (un seul) = projet « p1 » ; celui,
+   vide, qu'une maison gardait toujours ne compte pas (même règle que projets_de de serveur.py et projetsDe de moteur.js) */
+function projetsDe(x){if(Array.isArray(x.projets))return x.projets.filter(p=>p&&p.id);const pj=x.projet;
+  if(pj&&typeof pj==='object'&&(!x.maison||pj.budget||pj.echeance||pj.note||['debut','statut','avancement','responsable','contact'].some(k=>![undefined,null,''].includes(pj[k]))))return [{...pj,id:'p1'}];
+  return []}
 function setBiens(b){
   BIENS=(Array.isArray(b)?b:[]).map(x=>({id:x.id,nom:x.nom,type:x.type==='passif'?'passif':'actif',date_achat:x.date_achat||'',prix_achat:+x.prix_achat||0,poste:x.poste||'',mots:Array.isArray(x.mots)?x.mots:[],estimations:Array.isArray(x.estimations)?x.estimations:[],...(x.sorte?{sorte:String(x.sorte)}:{}),
     // fiche (2026-12-01) : vente (date, prix, acheteur, échéance du reste dû), position GPS, superficie et dimensions, documents scannés
     ...(x.vente?{vente:x.vente}:{}),...(x.tranches?{tranches:x.tranches}:{}),...(x.gps?{gps:x.gps}:{}),...(x.superficie?{superficie:+x.superficie}:{}),...(x.longueur?{longueur:+x.longueur}:{}),...(x.largeur?{largeur:+x.largeur}:{}),
     // description (04/12) : lieu, vendeur, référence, note — gardés ici, sinon perdus à la prochaine sauvegarde des biens
     ...(x.lieu?{lieu:String(x.lieu)}:{}),...(x.vendeur?{vendeur:String(x.vendeur)}:{}),...(x.reference?{reference:String(x.reference)}:{}),...(x.note?{note:String(x.note)}:{}),
-    documents:Array.isArray(x.documents)?x.documents:[],...(x.carburant?{carburant:x.carburant}:{}),...(x.prix_litre?{prix_litre:+x.prix_litre}:{}),vehicule:!!x.vehicule,engin:x.engin||'voiture',vidange:x.vidange||null,maison:!!x.maison,projet:x.projet||null}));
+    documents:Array.isArray(x.documents)?x.documents:[],...(x.carburant?{carburant:x.carburant}:{}),...(x.prix_litre?{prix_litre:+x.prix_litre}:{}),vehicule:!!x.vehicule,engin:x.engin||'voiture',vidange:x.vidange||null,maison:!!x.maison,
+    projets:projetsDe(x).map(p=>({nom:'',budget:0,echeance:'',note:'',...p,taches:Array.isArray(p.taches)?p.taches:[],contrats:Array.isArray(p.contrats)?p.contrats:[]}))}));
   BIEN=Object.fromEntries(BIENS.map(b=>[b.id,b]));
 }
 /* Courant / exceptionnel : types de revenus (courants ou ponctuels) et événements (mariage, voyage…) ; une dépense ou un
@@ -55,7 +62,7 @@ function setRevenus(r){
 setRevenus();
 let EVTS=[], EVT={};
 function setEvenements(l){
-  EVTS=(Array.isArray(l)?l:[]).map(x=>({id:x.id,nom:x.nom,type:x.type||'autre',debut:x.debut||'',fin:x.fin||'',budget:+x.budget||0,mots:Array.isArray(x.mots)?x.mots:[],note:x.note||'',...(x.statut?{statut:x.statut}:{})}));
+  EVTS=(Array.isArray(l)?l:[]).map(x=>({id:x.id,nom:x.nom,type:x.type||'autre',debut:x.debut||'',fin:x.fin||'',budget:+x.budget||0,mots:Array.isArray(x.mots)?x.mots:[],note:x.note||'',...(x.statut?{statut:x.statut}:{}),taches:Array.isArray(x.taches)?x.taches:[]}));
   EVT=Object.fromEntries(EVTS.map(x=>[x.id,x]));
 }
 /* Foyers (2026-11-27, demande de l'utilisateur) : un ou plusieurs foyers, chacun avec ses membres (épouse, enfants…).
@@ -173,7 +180,7 @@ const MOIS=['janv.','févr.','mars','avr.','mai','juin','juil.','août','sept.',
 /* Saisie des montants. Par défaut : le vrai montant en francs CFA (10000 = 10 000 FCFA).
    Option (Données et réglages › Saisie, propre à chaque appareil) : en milliers, 10 → 10 000 CFA,
    2,65 → 2 650 ; dans ce mode, un nombre de 10 000 ou plus reste un montant complet (25000 → 25 000). */
-var navCle='',navRetour=false,navPret=false,menuReglages=false,carteCredit=null,carteCompte=null;   // carteCompte (04/12) : id du compte dont l'historique est ouvert
+var navCle='',navRetour=false,navPret=false,menuReglages=false,carteCredit=null,carteCompte=null,carteProjet=null;   // carteCompte (04/12) : id du compte dont l'historique est ouvert ; carteProjet (06/12) : clé du projet dont la carte est ouverte (Mes biens)
    // carteCredit (03/12) : {k, key} de la carte d'un prêt / d'une dette ouverte dans Patrimoine
    // menuReglages : Données et réglages montre son MENU (≡), pas une page   // bouton retour (voir « bouton retour ») ; var : lisibles dès le premier affichage
 let saisieSeule=false;   // vrai quand Données et réglages a été ouvert par le bouton « Saisir »
@@ -441,7 +448,7 @@ $('syncBtn').onclick=async()=>{
 };
 
 const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:String(x.date||''),montant:+x.montant||0,libelle:String(x.libelle||''),nature:n,
-  compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',achat:n==='investissement'&&x.achat===true,
+  compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',achat:n==='investissement'&&x.achat===true,contrat:n==='investissement'&&x.projet&&x.contrat?String(x.contrat):'',projet:n==='investissement'&&x.projet?String(x.projet):'',
   recu:n==='dette'&&x.recu===true,dette:(n==='depense'||n==='paiement')?String(x.dette||''):'',
   categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):n==='dette'&&CAT[x.categorie]?x.categorie:'',remarque:String(x.remarque||''),cree:String(x.cree||''),
   montant_devise:+x.montant_devise||0,montant_vers:n==='virement'?+x.montant_vers||0:0,
@@ -748,7 +755,7 @@ if(typeof MutationObserver!=='undefined'&&roAide){let prevu=false;const touches=
    le bouton retour (téléphone, navigateur, APK via @capacitor/app) ramène à l'étape précédente au lieu de fermer Daftar.
    Une fenêtre ouverte (confirmation, engin…) se ferme d'abord. Seul le premier écran laisse sortir de l'application. */
 function ongletActif(){const t=tabs.find(([tt])=>$(tt).getAttribute('aria-selected')==='true');return t?t[0]:'tOne'}
-function etatNav(){return {v:view,t:view==='donnees'?ongletActif():'',s:view==='donnees'&&saisieSeule?1:0,m:view==='donnees'&&!saisieSeule&&menuReglages?1:0,c:view==='patrimoine'&&carteCredit?carteCredit.k+'|'+carteCredit.key:'',h:view==='patrimoine'&&carteCompte?carteCompte:''}}
+function etatNav(){return {v:view,t:view==='donnees'?ongletActif():'',s:view==='donnees'&&saisieSeule?1:0,m:view==='donnees'&&!saisieSeule&&menuReglages?1:0,c:view==='patrimoine'&&carteCredit?carteCredit.k+'|'+carteCredit.key:'',h:view==='patrimoine'&&carteCompte?carteCompte:'',j:view==='biens'&&carteProjet?carteProjet:''}}
 /* plusieurs changements (vue + onglet) = une seule étape de l'historique */
 function navEtape(fn){const r=navRetour;navRetour=true;try{fn()}finally{navRetour=r;navNoter()}}
 /* appelée par render() et showTab() ; ignore les affichages faits pendant le chargement du script (navPret) */
@@ -770,7 +777,7 @@ addEventListener('popstate',ev=>{
   if(ouv.length){ouv.forEach(d=>d.close());try{history.pushState(etatNav(),'')}catch(e){note('historique (bouton retour)',e)}return}   // retour = fermer la fenêtre
   if(!retourPop&&fermerOuvertDansPage()){render();if(typeof renderPour==='function')renderPour();try{history.pushState(etatNav(),'')}catch(e){note('historique (bouton retour)',e)}return}
   const st=ev.state;if(!st||!st.v)return;
-  navRetour=true;try{if(st.v!=='donnees'&&editId)resetForm();view=st.v;saisieSeule=!!st.s;menuReglages=!!st.m;carteCredit=st.c?{k:st.c.slice(0,st.c.indexOf('|')),key:st.c.slice(st.c.indexOf('|')+1)}:null;carteCompte=st.h||null;if(st.t)showTab(st.t,false,true);render();
+  navRetour=true;try{if(st.v!=='donnees'&&editId)resetForm();view=st.v;saisieSeule=!!st.s;menuReglages=!!st.m;carteCredit=st.c?{k:st.c.slice(0,st.c.indexOf('|')),key:st.c.slice(st.c.indexOf('|')+1)}:null;carteCompte=st.h||null;carteProjet=st.j||null;if(st.t)showTab(st.t,false,true);render();
     if(retourPop){const y=retourPop.y;retourPop=null;let n=0;const caler=()=>{window.scrollTo({top:y,behavior:'instant'});if(++n<5&&Math.abs(window.scrollY-y)>4)requestAnimationFrame(caler)};requestAnimationFrame(caler)}
     else window.scrollTo(0,0)}finally{navRetour=false}
   navCle=JSON.stringify(etatNav())});

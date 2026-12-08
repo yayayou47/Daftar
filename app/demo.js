@@ -34,7 +34,16 @@
       {id: 'groupe', nom: 'Groupe électrogène 5 kVA', type: 'passif', date_achat: D0, prix_achat: 900000, poste: 'foyer', mots: [], estimations: [],
        vehicule: true, engin: 'groupe', vidange: {intervalle: 250, dernier: 0, prochain: 0}},
       {id: 'villa', nom: 'Villa (construction)', type: 'actif', date_achat: D0, prix_achat: 3000000, poste: '', mots: ['ciment', 'brique', 'fer', 'sable', 'maçon', 'fondation', 'dalle', 'tôle', 'villa'], estimations: [],
-       maison: true, projet: {budget: 18000000, echeance: iso(new Date(fin.getFullYear() + 1, 11, 31)), note: 'Villa 4 pièces, clôture, forage'}},
+       maison: true, projets: [   // plusieurs projets sur un bien, avec ce qui reste à faire (06/12)
+         {id: 'construction', nom: 'Construction', budget: 15000000, echeance: iso(new Date(fin.getFullYear() + 1, 11, 31)), note: 'Villa 4 pièces', statut: 'cours', avancement: 40,
+          taches: [{id: 't1', texte: 'Fondations', fait: true}, {id: 't2', texte: 'Élévation des murs', fait: true}, {id: 't3', texte: 'Dalle', fait: false, cout: 2500000},
+                   {id: 't4', texte: 'Toiture', fait: false, cout: 1800000}, {id: 't5', texte: 'Électricité et plomberie', fait: false}]},
+         {id: 'cloture', nom: 'Clôture et forage', budget: 3000000, note: 'Mur de clôture, portail, forage', statut: 'etude',
+          taches: [{id: 't6', texte: 'Devis du forage', fait: false}, {id: 't7', texte: 'Mur de clôture', fait: false, cout: 1200000}]},
+         // 07/12 : une chambre (matériaux) et le contrat de son maçon, payé par tranches (180 000 après réduction)
+         {id: 'chambre', nom: 'Chambre', budget: 1500000, note: 'Chambre en plus, côté cour', statut: 'cours', responsable: 'Adam Issa', contact: '66 00 00 00',
+          contrats: [{id: 'macon', nom: 'Maçon Adam Issa', montant: 450000, contact: '66 00 00 00'}, {id: 'menuisier', nom: 'Menuisier, porte et fenêtre', montant: 300000}],
+          taches: [{id: 't8', texte: 'Briques', fait: true}, {id: 't9', texte: 'Ciment et fer', fait: false, cout: 250000}, {id: 't10', texte: 'Porte et fenêtre', fait: false, cout: 200000}]}]},
     ];
     const ev = (id, nom, type, k, mots, budget) => { const a = new Date(debut); a.setMonth(a.getMonth() + k); const b = new Date(a); b.setDate(b.getDate() + 6);
       return {id, nom, type, debut: iso(a), fin: iso(b), budget, mots, note: ''}; };
@@ -114,7 +123,7 @@
       // maison : travaux à partir de la 2e année
       if (k >= 12 && jour === 18 && solde.banque > 450000) {
         const lib = pick(['ciment villa', 'brique villa', 'fer à béton villa', 'sable villa', 'main d\'oeuvre maçon villa', 'tôle villa']);
-        op({date, montant: arr(entre(150000, 400000), 5000), libelle: lib, nature: 'investissement', compte: 'banque', bien: 'villa'});
+        op({date, montant: arr(entre(150000, 400000), 5000), libelle: lib, nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'construction'});
       }
       // événements (exceptionnels)
       for (const e of P.evenements) if (date === e.debut) {
@@ -130,6 +139,10 @@
     op({date: jourK(7, 2), montant: 50000, libelle: 'remb Ali', nature: 'remboursement', compte: 'banque', personne: 'Ali'});
     op({date: jourK(20, 9), montant: 200000, libelle: 'prêt Fatimé', nature: 'pret', compte: 'banque', personne: 'Fatimé', echeance: jourK(40, 30)});
     op({date: jourK(26, 3), montant: 100000, libelle: 'remb Fatimé', nature: 'remboursement', compte: 'banque', personne: 'Fatimé'});
+    // chambre de la villa (07/12) : briques et deux tranches du contrat du maçon, dans le même projet
+    op({date: jourK(30, 6), montant: 300000, libelle: 'brique chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre'});
+    op({date: jourK(30, 20), montant: 175000, libelle: 'tranche 1 maçon chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre', contrat: 'macon'});
+    op({date: jourK(32, 5), montant: 125000, libelle: 'tranche 2 maçon chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre', contrat: 'macon'});
     // relevés de solde (fin de trimestre) : la banque confirme les soldes calculés
     for (let k = 3; ; k += 3) { const r = jourK(k, 0); if (r > aujourdhui) break;
       for (const c of P.comptes) if (c.id !== 'especes') c.releves.push({date: r, solde: 0, _calcul: true}); }
@@ -152,7 +165,7 @@
   function reduire(d, f) {
     const r = v => Math.round(v * f), P = d.parametres;
     for (const c of P.comptes) for (const x of c.releves) x.solde = r(x.solde);
-    for (const b of P.biens) { b.prix_achat = r(b.prix_achat); if (b.projet) b.projet.budget = r(b.projet.budget); }
+    for (const b of P.biens) { b.prix_achat = r(b.prix_achat); for (const p of b.projets || []) { p.budget = r(p.budget); for (const c of p.contrats || []) c.montant = r(c.montant); for (const t of p.taches || []) if (t.cout) t.cout = r(t.cout); } }
     for (const e of P.evenements) if (e.budget) e.budget = r(e.budget);
     for (const p of P.programmees) if (p.montant) p.montant = r(p.montant);
     for (const o of d.operations) { o.montant = r(o.montant); if (o.quantite) o.quantite = Math.round(o.quantite * f * 10) / 10; }

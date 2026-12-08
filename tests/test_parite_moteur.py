@@ -143,6 +143,15 @@ class Parite(unittest.TestCase):
             {"pour": ["foyer1", "adam"]}, {"pour": ["inconnu"]}, {"nature": "revenu", "pour": ["adam"]},
             {"pour": ["moi"]}, {"pour": ["moi", "adam"]}, {"pour": ["moi", "moi"]}, {"pour": ["aucun"]}, {"pour": ["aucun", "foyer1"]},
             {"prog": "frais-banque", "prog_date": "2026-11-30"}, {"cree": "2026-11-20T08:00:00Z"}, {"cree": "n'importe quoi"},
+            # projet d'un investissement (06/12) : projet du bien, inconnu, vide, sur un autre bien, avec un achat (ignoré), hors investissement
+            {"nature": "investissement", "bien": "villa", "projet": "cloture"}, {"nature": "investissement", "bien": "villa", "projet": "inconnu"},
+            {"nature": "investissement", "bien": "villa", "projet": ""}, {"nature": "investissement", "bien": "villa", "projet": 5},
+            {"nature": "investissement", "bien": "corolla", "projet": "cloture"}, {"nature": "investissement", "bien": "villa", "achat": True, "projet": "cloture"},
+            {"projet": "cloture"},
+            # paiement d'un contrat (07/12) : contrat du projet choisi seulement
+            {"nature": "investissement", "bien": "villa", "projet": "chambre", "contrat": "macon"}, {"nature": "investissement", "bien": "villa", "projet": "chambre", "contrat": "inconnu"},
+            {"nature": "investissement", "bien": "villa", "projet": "cloture", "contrat": "macon"}, {"nature": "investissement", "bien": "villa", "contrat": "macon"},
+            {"nature": "depense", "projet": "chambre", "contrat": "macon"}, {"nature": "investissement", "bien": "villa", "projet": "chambre", "contrat": ""},
         ]
         docs = [{**base, **v} for v in variantes]
         appels = [{"fn": "nettoyer", "args": [doc, PARTAGE]} for doc in docs]
@@ -184,6 +193,20 @@ class Parite(unittest.TestCase):
                                        "projet": {"budget": 500000, "echeance": "2027-06-30", "note": "clôture"}}]},
             {"biens": prm["biens"] + [{"id": "champ", "nom": "Champ", "type": "actif", "mots": [], "projet": {"echeance": "demain"}}]},
             {"biens": [{**b, "maison": False, "projet": None} if b["id"] == "villa" else b for b in prm["biens"]]},
+            # plusieurs projets nommés par bien et ce qui reste à faire (06/12) : tâches (coût estimé, date de fin), identifiants
+            # en double, tâche sans texte, liste invalide, ancien « projet » (= projet « p1 ») à côté d'une liste
+            {"biens": [{**b, "projets": [{"id": "gros-oeuvre", "nom": "  Gros  œuvre ", "budget": 9000000, "statut": "cours", "taches": [
+                {"id": "t1", "texte": " Dalle ", "fait": False, "cout": 2500000}, {"id": "t2", "texte": "Murs", "fait": True, "date_fait": "2026-11-02"},
+                {"id": "t3", "texte": "Toit", "fait": "oui", "date_fait": "2026-11-02", "cout": 0}, {"id": "t4", "texte": "Porte", "cout": "150000"}]},
+                {"id": "maconnerie", "nom": "Maçonnerie", "budget": "4000000", "taches": []}]} if b.get("maison") else b for b in prm["biens"]]},
+            *[{"biens": [{**b, "projets": l} if b.get("maison") else b for b in prm["biens"]]} for l in (
+                [{"id": "a", "nom": "A"}, {"id": "a", "nom": "B"}], [{"id": "Mauvais id", "nom": "A"}], ["texte"], [],
+                [{"id": "a", "taches": [{"id": "t1", "texte": "  "}]}], [{"id": "a", "taches": [{"id": "t1", "texte": "x"}, {"id": "t1", "texte": "y"}]}],
+                [{"id": "a", "taches": "dalle"}], [{"id": "a", "taches": [{"id": "t1", "texte": "x", "cout": -5}]}], [{"id": "a", "echeance": "bientôt"}])],
+            {"biens": [{**b, "projets": {"id": "a"}, "projet": {"budget": 100}} if b.get("maison") else b for b in prm["biens"]]},
+            {"biens": [{**{k: v for k, v in b.items() if k != "projets"}, "projet": {"budget": 0, "echeance": "", "note": ""}} if b.get("maison") else b for b in prm["biens"]]},
+            {"evenements": [{**e, "taches": [{"id": "t1", "texte": "Billets", "fait": True}]} for e in prm["evenements"]]},
+            {"evenements": [{**e, "taches": [{"id": "t1"}]} for e in prm["evenements"]]},
             # type choisi par l'utilisateur (sorte) : gardé pour un bien simple, ignoré pour une maison ou un engin
             {"biens": prm["biens"] + [{"id": "champ", "nom": "Champ", "type": "actif", "mots": [], "sorte": "  Terrain   agricole "}]},
             {"biens": [{**b, "sorte": "Terrain"} for b in prm["biens"]]},
@@ -204,6 +227,12 @@ class Parite(unittest.TestCase):
               for v in (0, 100, 101, -1, "50", "abc", "  ", True, [50], 99.5)],
             {"biens": [{**b, "projet": {"statut": "fini", "debut": "10/01/2026"}} if b.get("maison") else b for b in prm["biens"]]},
             {"biens": [{**b, "projet": {"statut": "pause", "debut": ""}} if b.get("maison") else b for b in prm["biens"]]},
+            # contrats d'un projet (07/12) : nom requis, montant positif, ids uniques, contact facultatif
+            *[{"biens": [{**b, "projets": [{"id": "p1", "nom": "Chambre", "contrats": v}]} if b.get("maison") else b for b in prm["biens"]]}
+              for v in ([{"id": "macon", "nom": " Maçon ", "montant": "180000", "contact": "66"}], [{"id": "m", "nom": "", "montant": 5}],
+                        [{"id": "m", "nom": "A", "montant": 0}], [{"id": "m", "nom": "A", "montant": -5}], [{"id": "m", "nom": "A", "montant": "abc"}],
+                        [{"id": "m", "nom": "A", "montant": 5}, {"id": "m", "nom": "B", "montant": 6}], [{"id": "", "nom": "A", "montant": 5}],
+                        ["x"], "oui", [], None, "", [{"id": "m", "nom": "A", "montant": 12.5}])],
             # achat payé en tranches (05/12) : échéance valide ou vide, objet vide, valeurs refusées, ignoré si faux ou vide
             *[{"biens": [{**b, "tranches": t} for b in prm["biens"]]}
               for t in ({"echeance": "2027-01-31"}, {"echeance": ""}, {}, {"echeance": "31/01/2027"}, "oui", [1], [], True, False, "", 0, None)],
@@ -224,6 +253,38 @@ class Parite(unittest.TestCase):
         ]
         appels = [{"fn": "regler", "args": [CARNET, c]} for c in corps]
         attendu = [py(serveur.regler, copy.deepcopy(self.demo), copy.deepcopy(c)) for c in corps]
+        self.comparer(appels, attendu, "regler")
+
+    def test_projet_retire_avec_investissements(self):
+        # un projet qui porte des investissements ne peut pas être retiré (06/12) ; sans eux, il peut l'être
+        d = copy.deepcopy(self.demo)
+        for o in d["operations"]:
+            if o.get("bien") == "villa":
+                o.pop("projet", None)
+                o.pop("contrat", None)
+        op = next(o for o in d["operations"] if o.get("nature") == "investissement" and o.get("bien") == "villa")
+        op["projet"] = "cloture"
+        villa = lambda ps: [{**b, "projets": ps} if b["id"] == "villa" else b for b in d["parametres"]["biens"]]
+        pj = next(b for b in d["parametres"]["biens"] if b["id"] == "villa")["projets"]
+        corps = [{"biens": villa(pj[:1])}, {"biens": villa(pj[1:])}, {"biens": villa(pj[::-1])}]
+        appels = [{"fn": "regler", "args": [d, c]} for c in corps]
+        attendu = [py(serveur.regler, copy.deepcopy(d), copy.deepcopy(c)) for c in corps]
+        self.assertIn("erreur", attendu[0])
+        self.assertNotIn("erreur", attendu[1])
+        self.comparer(appels, attendu, "regler")
+
+    def test_contrat_retire_avec_paiements(self):
+        # un contrat payé ne peut pas être retiré (07/12) ; l'autre (aucun paiement) peut l'être
+        d = copy.deepcopy(self.demo)
+        villa = next(b for b in d["parametres"]["biens"] if b["id"] == "villa")
+        sans = lambda cid: [{**b, "projets": [{**p, "contrats": [c for c in p.get("contrats", []) if c["id"] != cid]} for p in b["projets"]]}
+                            if b["id"] == "villa" else b for b in d["parametres"]["biens"]]
+        corps = [{"biens": sans("macon")}, {"biens": sans("menuisier")}]
+        appels = [{"fn": "regler", "args": [d, c]} for c in corps]
+        attendu = [py(serveur.regler, copy.deepcopy(d), copy.deepcopy(c)) for c in corps]
+        self.assertIn("erreur", attendu[0])
+        self.assertNotIn("erreur", attendu[1])
+        self.assertTrue(villa)
         self.comparer(appels, attendu, "regler")
 
     def test_retablir_par_type(self):

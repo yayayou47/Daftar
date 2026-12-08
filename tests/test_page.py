@@ -342,6 +342,40 @@ class Calculs(unittest.TestCase):
                  "return [d.reste,d.nom,d.retard,P1-P0,cr&&cr.k,libre,d2.reste,cout,fige,sans]})()")[0]
         self.assertEqual(r, [600000, "Ali", True, 600000, "dette", True, 0, 1000000, True, False])
 
+    def test_plusieurs_projets_par_bien(self):
+        # 06/12 : un bien a plusieurs projets nommés ; depuis le 07/12 un investissement sans projet ne compte pour aucun (« — aucun
+        # projet — » par défaut) ; le champ Projet de Une opération reconnaît le nom du projet dans le libellé ; tâches et filtre du journal
+        r = page("(()=>{const b=MAISON(),I=etatBien(b).I,c0=projetParCle('b:'+b.id+':construction'),k0=projetParCle('b:'+b.id+':cloture');"
+                 "all.push(norm({id:'pj1',date:'2026-11-02',montant:70000,libelle:'parpaings clôture',nature:'investissement',bien:b.id,compte:'especes',projet:'cloture'}));"
+                 "const c1=projetParCle('b:'+b.id+':construction'),k1=projetParCle('b:'+b.id+':cloture'),nf=all.filter(e=>filtreOk(e,'j:'+b.id+':cloture')).length;"
+                 "resetForm();$('fNat').value='investissement';$('fBien').value=b.id;majChamps();const vis=!$('wProjet').hidden,v0=$('fProjet').value;"
+                 "$('fLib').value='ciment pour la clôture';deviner();const v1=$('fProjet').value;"
+                 "achatFixe=b.id;majChamps();const cache=$('fAchat').checked&&$('wProjet').hidden;"
+                 "const d=docOp({date:'2026-11-03',montant:5,libelle:'x',nature:'investissement',compte:'especes',bien:b.id,projet:'cloture'});"
+                 "all=all.filter(e=>e.id!=='pj1');resetForm();const T=etatTaches(c0.pj.taches);"
+                 "const autres=['chambre'].reduce((a,p)=>a+projetParCle('b:'+b.id+':'+p).dep,0);"
+                 "return [c0.dep+autres===I,k0.dep,c1.dep+autres===I,k1.dep,nf,vis,v0,v1,cache,d.projet,T.n,T.faites,tousProjets().some(P=>P.k==='b:'+b.id+':cloture'),"
+                 "projetsDe({maison:true,projet:{budget:0,echeance:'',note:''}}).length,projetsDe({projet:{budget:5}})[0].id]})()")[0]
+        self.assertEqual(r, [True, 0, True, 70000, 1, True, "", "cloture", True, "cloture", 5, 2, True, 0, "p1"])
+
+    def test_contrats_payes_par_tranches(self):
+        # 07/12 : le projet Chambre de la démo a deux contrats (maçon 180 000, menuisier 120 000) ; payé = paiements qui
+        # désignent le contrat (les briques comptent dans le dépensé du projet, pas au maçon) ; « Payer » choisit le contrat et
+        # numérote le libellé ; journal du projet avec cumul ; la carte du bien montre ses projets en cours ; un investissement
+        # sans projet n'est à aucun projet
+        r = page("(()=>{window.scrollTo=window.scrollTo||(()=>{});const b=MAISON(),k='b:'+b.id+':chambre',P=projetParCle(k),C=etatContrats(P);carteProjet=k;view='biens';renderCarteProjet();"
+                 "const h=$('projetCorps').innerHTML;depenseProjet(b.id,'chambre','macon');const lib=$('fLib').value,pv=$('fProjet').value,cv=$('fContrat').value,ch=$('fContratHint').textContent;"
+                 "const d=docOp({date:'2026-11-03',montant:5,libelle:'x',nature:'investissement',compte:'especes',bien:b.id,projet:'chambre',contrat:'menuisier'});"
+                 "resetForm();$('fNat').value='investissement';$('fBien').value=b.id;touched.nat=true;touched.bien=true;$('fLib').value='menuisier chambre';deviner();majChamps();const cite=$('fContrat').value;"
+                 "const pc=pjCartes(b,true),seul={...b,projets:[b.projets[0]]};BIEN[b.id]=seul;resetForm();$('fNat').value='investissement';$('fBien').value=b.id;majChamps();"
+                 "const vis1=!$('wProjet').hidden,v1=$('fProjet').value,cvis=$('wContrat').hidden;BIEN[b.id]=b;resetForm();carteProjet=null;"
+                 "const sans=enProjet({nature:'investissement',bien:b.id},b,'construction');"
+                 "return [C.map(x=>[x.c.id,x.c.montant,x.paye,x.reste]),P.dep,P.ops.length,/reste <span title=.180.000/.test(resumeProjetTxt(P)),(h.match(/data-pjc=/g)||[]).length,"
+                 "(h.match(/data-pjop=/g)||[]).length,h.includes('cumul 240'),h.includes('Maçon Adam Issa'),lib,pv,cv,ch.includes('60'),d.contrat,cite,pc.includes(k),vis1,v1,cvis,sans]})()")[0]
+        self.assertEqual(r[0], [["macon", 180000, 120000, 60000], ["menuisier", 120000, 0, 120000]])
+        self.assertEqual(r[1:], [240000, 3, True, 2, 3, True, True, "tranche 3 Maçon Adam Issa", "chambre", "macon", True, "menuisier", "menuisier",
+                                 True, True, "", True, False])
+
     def test_icones_des_biens_et_evenements(self):
         # 05/12 : icône selon le type d'engin, puis le nom ou la sorte (maison, terrain), sinon maison / patrimoine ;
         # chaque type d'événement a la sienne, et chaque icône existe dans la page
@@ -352,6 +386,12 @@ class Calculs(unittest.TestCase):
         html = open(os.path.join(RACINE, "app", "index.html"), encoding="utf-8").read()
         for ic in r[8]:
             self.assertIn('<symbol id="%s"' % ic, html)
+        # toute icône appelée par les scripts de la page (icn('i-…'), icnB('i-…')) existe (07/12 : icônes des rubriques d'un projet)
+        import re
+        for f in ("noyau.js", "vues.js", "saisie.js", "stats.js", "reglages.js", "demarrage.js"):
+            src = open(os.path.join(RACINE, "app", f), encoding="utf-8").read()
+            for ic in set(re.findall(r"icnB?\('(i-[\w-]+)'", src)):
+                self.assertIn('<symbol id="%s"' % ic, html, "%s : %s" % (f, ic))
 
     def test_taux_d_epargne(self):
         # réel : entrées et dépenses courantes ET exceptionnelles ; prévisionnel (mois en cours) : courant seulement, dépenses

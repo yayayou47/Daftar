@@ -58,7 +58,7 @@ dialog.confirm{border:1px solid var(--line);border-radius:14px;padding:18px 20px
 .vpv{display:block;font-weight:650;padding:6px 0}
 .fichekv .kv a{color:var(--accent)}
 .docajout{flex-wrap:wrap}.docajout select{width:auto}.docajout .btn{display:inline-flex;align-items:center;gap:6px}
-#addEngin,#hubBien{display:inline-flex;align-items:center;gap:6px}
+#addEngin,#hubBien,#hubProjet{display:inline-flex;align-items:center;gap:6px}
 .savbtns{display:flex;gap:6px;flex:none}@media (max-width:567px){.savbtns{flex-direction:column;align-items:stretch}}
 #corbList .btn.armed{color:var(--warn);border-color:var(--warn);font-weight:600}
 .histrow{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px}
@@ -715,8 +715,43 @@ span.jcredit.tagc{padding:2.1px 8.4px;font-size:.74rem;margin-top:-2.1px}
 .csous{font-size:.95rem;margin:16.8px 0 6.3px}
 .cops{list-style:none;margin:0;padding:0}.cops li{display:grid;grid-template-columns:auto 1fr auto;gap:10.5px;padding:6.3px 0;border-bottom:1px dashed var(--line)}
 .cops li b{font-family:var(--f-num)}
-#creditPanel>.retmenu,#cptHistPanel>.retmenu{display:flex;align-items:center;gap:12px;margin:0 0 8.4px;flex-wrap:wrap}
-#creditTitre:focus{outline:none}
+#creditPanel>.retmenu,#cptHistPanel>.retmenu,#projetPanel>.retmenu{display:flex;align-items:center;gap:12px;margin:0 0 8.4px;flex-wrap:wrap}
+#creditTitre:focus,#projetTitre:focus{outline:none}
+/* carte d'un projet (06/12) : suivi, ce qui reste à faire */
+.pbar.trop span{background:var(--warn)}
+#projetPanel .cstat{display:flex;flex-wrap:wrap;gap:6.3px;align-items:center;margin:4.2px 0 10.5px}
+#projetPanel .pavance{margin-bottom:8.4px}
+.pjacts{gap:8.4px;margin:8.4px 0 4.2px}.pjacts .btn,#maiPerspTxt .btn{display:inline-flex;align-items:center;gap:5.25px}
+.ptaches{list-style:none;margin:0;padding:0}
+.ptache{display:flex;align-items:flex-start;gap:8.4px;padding:6.3px 0;border-bottom:1px dashed var(--line)}
+.ptache .check{flex:1;display:flex;gap:8.4px;align-items:flex-start;cursor:pointer;margin:0}
+.ptache .check input{width:1.2em;height:1.2em;margin-top:.15em;flex:none}
+.ptache.fait .check>span{text-decoration:line-through;color:var(--muted)}
+.ptform{display:flex;flex-wrap:wrap;gap:8.4px;margin:10.5px 0 4.2px}
+.ptform #tTexte{flex:3 1 14em}.ptform #tCout{flex:1 1 8em}.ptform .ptmsg{flex:1 1 100%;margin:0}
+.pfaites{margin-top:10.5px}.pfaites summary{cursor:pointer;color:var(--muted)}
+.pjcartes{display:grid;gap:8.4px;margin:6.3px 0 8.4px}
+.pjcarte{display:grid;grid-template-columns:1fr auto;gap:2.1px 8.4px;text-align:left;padding:10.5px 12.6px;border:1px solid var(--line);border-radius:10.5px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.pjcarte>b,.pjcarte>.hint,.pjcarte>.pbar{grid-column:1}.pjcarte>.chev{grid-column:2;grid-row:1/span 3;align-self:center;color:var(--muted)}
+.pjcarte>.pbar{display:block;margin-top:4.2px}
+.pjcarte:hover{border-color:var(--accent)}
+/* projets en cours sous la carte d'un bien (07/12) */
+.hubcard.avecpj{flex-direction:column;align-items:stretch}
+.hubcard.avecpj>.pjcartes{margin:0 4.2px 4.2px}.hubcard .pjcarte{padding:8.4px 10.5px;background:var(--bg)}
+.pjcarte>b .ic{width:1em;height:1em;vertical-align:-.12em;color:var(--accent)}
+/* journal d'un projet (07/12) : une ligne = un bouton qui ouvre l'opération */
+.pjops li{display:block;padding:0}
+.pjop{display:grid;grid-template-columns:auto 1fr auto;gap:0 10.5px;width:100%;padding:6.3px 4.2px;background:transparent;border:0;border-radius:6.3px;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.csous>.ic{width:1.15em;height:1.15em;margin-right:6.3px;color:var(--accent)}
+.pjnom summary .ic,.pfaites summary .ic,.pctr-t b .ic{width:1.05em;height:1.05em;color:var(--accent)}
+.pjnom{margin:6.3px 0 8.4px}.pjnom summary{cursor:pointer;color:var(--accent)}.pjnom .ptform{margin-top:6.3px}
+.pctrs{list-style:none;margin:0 0 8.4px;padding:0;display:grid;gap:8.4px}
+.pctr{border:1px solid var(--line);border-radius:10.5px;padding:8.4px 10.5px;display:grid;gap:4.2px}
+.pctr-t{display:flex;justify-content:space-between;gap:8.4px;flex-wrap:wrap}.pctr-t span{font-family:var(--f-num)}
+.pctr-a{display:flex;align-items:center;gap:8.4px;flex-wrap:wrap}.pctr-a .hint{flex:1 1 12em}
+.ptform .btn .ic{margin-right:4.2px}
+.pjop .pjtr{grid-column:2;grid-row:2;justify-self:start}.pjop .pjcum{grid-row:2}
+.pjop:hover{background:var(--bg)}.pjop b{font-family:var(--f-num);min-width:6.3em;text-align:right}.pjop .pjcum{grid-column:3;text-align:right;font-size:.85em}
 /* fiches d'un bien et d'un projet (04/12) : groupes de champs avec intitulés visibles */
 .cbrow.bien.fiche.edit,.pjrow.fiche.edit{display:block!important}
 .bGrp{border:1px solid var(--line);border-radius:10.5px;padding:8.4px 10.5px 10.5px;margin:0 0 8.4px;display:flex;flex-wrap:wrap;gap:8.4px 12.6px;min-width:0}

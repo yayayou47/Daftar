@@ -25,12 +25,14 @@ function filtreOk(e,f){
   if(t==='o')return e.nature==='depense'&&perso(e)&&pourDe(e).includes('moi');   // Moi
   if(t==='p')return normTxt(e.personne)===v&&(e.nature==='pret'||e.nature==='remboursement');
   if(t==='d')return e.id===v||e.dette===v;   // une dette et ses paiements (02/12)
+  if(t==='j'){const [bid,pid]=v.split(':'),b=BIEN[bid];return !!b&&enProjet(e,b,pid)}   // un projet d'un bien (06/12)
   if(t==='b'){const b=BIEN[v];return e.bien===v||(!!b&&!!b.poste&&e.nature==='depense'&&e.categorie===b.poste&&(!b.date_achat||e.date>=b.date_achat))}
   return true;
 }
 function filtreNom(f){const t=f[0],v=f.slice(2);
   if(t==='k')return (CAT[v]||CAT.autre).label;if(t==='n')return NAT[v].l;if(t==='e')return '★ '+((EVT[v]||{}).nom||v);if(t==='r')return (REV[v]||{label:v}).label;if(t==='x')return 'Exceptionnel';if(t==='c')return nomCpt(v);if(t==='m')return FOYER[v]?FOYER[v].nom:(MEMBRE[v]||{}).nom||v;if(t==='o')return 'Moi';
   if(t==='p'){const c=creances().find(x=>x.key===v);return c?c.nom:v}if(t==='b')return (BIEN[v]||{}).nom||v;
+  if(t==='j'){const P=projetParCle('b:'+v);return P?'Projet : '+P.nom:'Projet'}
   if(t==='d'){const x=all.find(e=>e.id===v);return x?'Dette : '+x.personne:'Dette'}return f}
 /* Filtrer un journal l'amène tout de suite à l'écran (titre, filtre actif et premières lignes), sous la barre figée
    (scroll-padding-top) : poste, compte, personne, bien, mois ou année d'un carnet (demande du 2026-11-19).
@@ -52,7 +54,7 @@ function renderVue(){
   const isM=view==='mois',isA=view==='annee',isP=view==='patrimoine',isS=view==='stats',isFo=view==='foyer',isV=view==='vehicule',isH=view==='maison',isD=view==='donnees',isB=view==='biens',isF=!isV&&!isH&&!isD&&!isB,sm=isS?statsMode:'';
   if(isF)vueFin=view;
   $('aFin').setAttribute('aria-pressed',isF);$('aVeh').setAttribute('aria-pressed',isV);majRubSaisie();$('aMai').setAttribute('aria-pressed',isH);
-  $('aBiens').setAttribute('aria-pressed',isB||isV||isH);$('bHub').setAttribute('aria-pressed',isB);$('segBiens').hidden=!(isB||isV||isH);$('biensHub').hidden=!isB;
+  $('aBiens').setAttribute('aria-pressed',isB||isV||isH);$('bHub').setAttribute('aria-pressed',isB);$('segBiens').hidden=!(isB||isV||isH);$('biensHub').hidden=!isB||!!carteProjet;
   $('maiAn').setAttribute('aria-pressed',!maiAll);$('maiTout').setAttribute('aria-pressed',maiAll);$('segMai').hidden=!isH;
   $('vMois').setAttribute('aria-pressed',isM);$('vAn').setAttribute('aria-pressed',isA);$('vPat').setAttribute('aria-pressed',isP);$('vStats').setAttribute('aria-pressed',isS);$('foyPanel').hidden=!isFo;
   // Foyer : à côté de la période, en vue Mois ou Année ; il garde la période (mois ou année) de la vue d'où il vient
@@ -73,6 +75,8 @@ function renderVue(){
   ['comptesPanel','biensPanel','pretsPanel','dettesPanel'].forEach(i=>$(i).hidden=!isP);
   // carte d'un prêt / d'une dette (03/12) : seule à l'écran ; « Retour » ramène au tableau
   if(!isP)carteCredit=null;$('creditPanel').hidden=!(isP&&carteCredit);
+  // carte d'un projet (06/12) : seule à l'écran, dans Mes biens
+  if(!isB)carteProjet=null;$('projetPanel').hidden=!(isB&&carteProjet);
   // historique d'un compte (04/12) : gardé pendant la modification d'une de ses opérations (vue donnees), pour y revenir
   if(!isP&&!(view==='donnees'&&retourVue==='patrimoine'))carteCompte=null;$('cptHistPanel').hidden=!(isP&&carteCompte&&!carteCredit);
   $('statsBox').hidden=!isS;$('saisie').hidden=!isD;if(!isS)cacherTip();
@@ -81,6 +85,7 @@ function renderVue(){
   document.title=(isD?'Données et réglages':isB?'Mes biens':isH?'Maison':isV?'Engins · '+(vehAll?'toutes les années':cur.y):isP?'Patrimoine':(isS?'Statistiques · ':'')+$('perLabel').textContent.replace(/^./,c=>c.toUpperCase()))+' · Daftar';
   if(isP&&carteCompte&&!carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderHistCompte();return}
   if(isP&&carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderCarteCredit();return}
+  if(isB&&carteProjet){renderCarteProjet();return}
   if(isB){renderHub();return}
   if(isV){renderVehicule();return}
   if(isH){renderMaison();return}
@@ -523,6 +528,7 @@ function renderBiens(){
     return `<div class="card">
       <div class="acct-h"><b>${icnB(iconeBien(b),'bico')} ${esc(b.nom)}</b><span class="tag">${b.sorte?esc(b.sorte)+' · ':''}${act?'Actif · prend de la valeur':'Passif · perd de la valeur'}</span></div>
       <div class="hubacts bienacts" style="margin:4px 0 8px">${actionsBien(b)}</div>
+      ${b.vente?'':(h=>h?`<h3 class="csous">${icn('i-chantier')}Projets en cours</h3>${h}`:'')(pjCartes(b,true))}
       ${b.lieu||b.reference||b.vendeur||b.note?`<p class="hint bdesc">${[b.lieu,b.reference?'réf. '+b.reference:'',b.vendeur?'acheté auprès de '+b.vendeur:''].filter(Boolean).map(esc).join(' · ')}${b.note?`${b.lieu||b.reference||b.vendeur?'<br>':''}${esc(b.note)}`:''}</p>`:''}
       <div class="kv"><span>Acheté${b.date_achat?` le ${dmy(b.date_achat)}`:''}${s.achatNote?` <span class="hint">· noté au journal${b.tranches?(r=>r>0?`, reste à payer ${fmtC(r)}`:', payé')(etatAchat(b).reste):''}</span>`:''}</span><b>${fmtA(s.prix)}</b></div>
       <div class="kv"><button type="button" class="linkbtn" data-f="b:${b.id}">Investissements (${s.nInv})</button><b>${fmtA(s.I)}</b></div>
@@ -747,19 +753,22 @@ $('aVeh').onclick=()=>{view='vehicule';render();enHaut()};
    actions (2026-12-01, demande de l'utilisateur, qui revient sur celle du 27/11) : Modifier (sa fiche dans Comptes et biens),
    Vendre, et pour un bien vendu avec un reste dû : Encaisser, Annuler la vente. Un seul « Ajouter un bien » (engin compris). */
 const icn=n=>`<svg class="ic" aria-hidden="true" focusable="false"><use href="#${n}"/></svg>`;
-$('aBiens').onclick=$('bHub').onclick=()=>{view='biens';render();enHaut()};
+$('aBiens').onclick=$('bHub').onclick=()=>{view='biens';carteProjet=null;render();enHaut()};
 function renderHub(){
   const V=VEHS(),M=MAISONS(),A=BIENS.filter(b=>!b.vehicule&&!b.maison);
   // projet d'un bien (maison ou autre) : investi / budget, échéance
-  const pjTxt=b=>{if(!aProjet(b))return '';const pj=b.projet,s=etatBien(b);return ` · projet ${fmtA(s.I)}${pj.budget?` / ${fmtA(pj.budget)}`:''} ${U()}${pj.echeance?`, échéance ${dmy(pj.echeance)}`:''}`};
+  const pjTxt=b=>{const n=(b.projets||[]).length;return n?` · ${n} projet${n>1?'s':''}`:''};
   const carte=(b,sous,attr)=>{const vt=b.vente?etatBien(b).vente:null;
-    const etat=vt?`vendu le ${dmy(b.vente.date)} · ${fmtA(b.vente.prix)} ${U()}${vt.reste>0?` · reste dû ${fmtA(vt.reste)} ${U()}`:''}`:sous+(b.maison?'':pjTxt(b));
-    return `<div class="hubcard${b.vente?' vendu':''}"><button type="button" class="hubgo" ${attr}><b>${icnB(iconeBien(b),'bico')} ${esc(b.nom)}</b><span class="hint">${etat}</span><span class="chev" aria-hidden="true">›</span></button></div>`};
+    const etat=vt?`vendu le ${dmy(b.vente.date)} · ${fmtA(b.vente.prix)} ${U()}${vt.reste>0?` · reste dû ${fmtA(vt.reste)} ${U()}`:''}`:sous+pjTxt(b);
+    const pjs=b.vente?'':pjCartes(b,true);
+    return `<div class="hubcard${b.vente?' vendu':''}${pjs?' avecpj':''}"><button type="button" class="hubgo" ${attr}><b>${icnB(iconeBien(b),'bico')} ${esc(b.nom)}</b><span class="hint">${etat}</span><span class="chev" aria-hidden="true">›</span></button>${pjs}</div>`};
   const groupe=(titre,ic,l,f)=>l.length?`<h3 class="cbsec hubsec"><svg class="ic" aria-hidden="true" focusable="false"><use href="#${ic}"/></svg>${titre}</h3><div class="hubgrid">${l.map(f).join('')}</div>`:'';
   $('hubList').innerHTML=(BIENS.length?'':'<div class="empty">Aucun bien pour l\'instant : ajoutez un engin, une maison ou un terrain.</div>')+
     groupe('Engins','i-car',V,b=>{const k=kmNow(b);return carte(b,`${ENGINS[b.engin]||'Engin'}${k?` · ${nb(k)} ${UK(b)}`:''}`,`data-hv="${b.id}"`)})+
     groupe('Maisons','i-house',M,b=>{const s=etatBien(b);return carte(b,`travaux ${fmtA(s.I)} ${U()}`,`data-hh="${b.id}"`)})+
-    groupe('Autres biens','i-patrimoine',A,b=>{const s=etatBien(b);return carte(b,`${s.V!==null?'valeur':'coût'} ${fmtA(s.V!==null?s.V:s.cout)} ${U()}`,`data-hp="${b.id}"`)});
+    groupe('Autres biens','i-patrimoine',A,b=>{const s=etatBien(b);return carte(b,`${s.V!==null?'valeur':'coût'} ${fmtA(s.V!==null?s.V:s.cout)} ${U()}`,`data-hp="${b.id}"`)})+
+    // projets (06/12) : ceux d'un bien sont sous la carte du bien (07/12) ; ici les projets sans bien (voyage, études…)
+    groupe('Projets sans bien','i-chantier',tousProjets().filter(P=>P.evt),P=>`<div class="hubcard"><button type="button" class="hubgo" data-pj="${esc(P.k)}"><b>${icnB(P.icone,'bico')} ${esc(P.nom)}</b><span class="hint">${P.bien&&P.pj.nom?esc(P.bien.nom)+' · ':P.evt?'sans bien · ':''}${resumeProjetTxt(P)}</span><span class="chev" aria-hidden="true">›</span></button></div>`);
 }
 /* actions d'un bien, dans SA fiche seulement (demande du 01/12 : pas dans la liste de Mes biens) : vue Engins (#vehActs),
    vue Maison (#maiActs), carte du bien dans Patrimoine */
@@ -1040,7 +1049,12 @@ function renderMaison(){
   const m=MAISON();
   ['maiDash','maiFiche','maiRecap','maiPersp','maiJournal'].forEach(i=>$(i).hidden=!m);if(m)renderFicheMaison(m);
   if(!m){$('maiHero').innerHTML='<div class="empty">Aucune maison. Dans Données et réglages › Comptes et biens, ajoutez le terrain ou la maison et choisissez son rôle « Maison ».</div>';return}
-  const s=etatBien(m),ops=maiOps(),pj={budget:0,echeance:'',note:'',...(m.projet||{})};
+  const s=etatBien(m),ops=maiOps(),PS=m.projets||[],seul=PS.length<=1;
+  // 07/12 : seuls les investissements rattachés à un projet comptent pour son budget (les autres : frais, terrain…)
+  const depPj=clesProjets(m).map(projetParCle).filter(Boolean).reduce((a,P)=>a+P.dep,0);
+  // plusieurs projets (06/12) : budget des travaux = somme des budgets ; échéance, statut et avancement : ceux du premier projet
+  // quand il est seul (sinon chaque projet a sa carte, listée sous la jauge)
+  const pj={budget:0,echeance:'',note:'',...(PS[0]||{}),budget:PS.reduce((a,p)=>a+(+p.budget||0),0)};if(!seul){pj.echeance=PS.map(p=>p.echeance).filter(Boolean).sort().pop()||'';delete pj.avancement;delete pj.statut}
   /* bandeau : coût et valeur */
   $('maiNom').innerHTML=`${icnB(iconeBien(m))} ${esc(m.nom)}`;$('maiActs').innerHTML=actionsBien(m);
   $('maiCout').innerHTML=`${fmtM(s.cout)}<small>${esc(U())}</small>`;
@@ -1077,9 +1091,9 @@ function renderMaison(){
   if(ops.length)p.push(`Rythme des travaux : ${fmtM(inv12)} ${U()} sur les 12 derniers mois ; ${fmtM(parAn)} ${U()} par an en moyenne depuis le ${dmy(prem)}.`);
   let jauge='';
   if(pj.budget>0){
-    const reste=Math.max(0,pj.budget-s.I),av=Math.min(100,s.I/pj.budget*100);
-    jauge=`<div class="mjauge"><div class="mjauge-t"><b>Budget des travaux</b><span>${fmtM(s.I)} / ${fmtM(pj.budget)} ${U()} · ${Math.round(av)} %</span></div><div class="gauge maigauge" role="meter" aria-label="Avancement du budget des travaux" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(av)}"><div style="width:${av}%"></div></div></div>`;
-    if(reste<=0)p.push(`Le budget des travaux (${fmtM(pj.budget)} ${U()}) est atteint${s.I>pj.budget?`, dépassé de ${fmtM(s.I-pj.budget)} ${U()}`:''}.`);
+    const reste=Math.max(0,pj.budget-depPj),av=Math.min(100,depPj/pj.budget*100);
+    jauge=`<div class="mjauge"><div class="mjauge-t"><b>Budget des projets${seul?'':` (${PS.length} projets)`}</b><span>${fmtM(depPj)} / ${fmtM(pj.budget)} ${U()} · ${Math.round(av)} %</span></div><div class="gauge maigauge" role="meter" aria-label="Avancement du budget des projets" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(av)}"><div style="width:${av}%"></div></div></div>`;
+    if(reste<=0)p.push(`Le budget des projets (${fmtM(pj.budget)} ${U()}) est atteint${depPj>pj.budget?`, dépassé de ${fmtM(depPj-pj.budget)} ${U()}`:''}.`);
     else{
       p.push(`Reste à investir : ${fmtM(reste)} ${U()} sur un budget de ${fmtM(pj.budget)} ${U()}.`);
       if(rythme>0){const a=reste/rythme,fin=new Date(now.getTime()+a*365.25*864e5);p.push(`Au rythme ${src} (${fmtM(rythme)} ${U()} par an), les travaux seraient financés vers ${fin.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})}, dans environ ${a<1?Math.max(1,Math.round(a*12))+' mois':fmt1(a)+' ans'}.`)}
@@ -1087,15 +1101,18 @@ function renderMaison(){
         p.push(`Pour finir à l'échéance du ${dmy(pj.echeance)}, il faudrait investir environ ${fmtM(besoin)} ${U()} par mois, contre ${fmtM(rythme/12)} ${U()} au rythme ${src}${besoin>rythme/12*1.1?' : il faudra accélérer':''}.`)}
       else if(pj.echeance)p.push(`L'échéance du ${dmy(pj.echeance)} est passée : mettez-la à jour dans menu ≡ › Événements et projets › Projets.`);
     }
-  }else p.push('Fixez un budget et une échéance dans menu ≡ › Événements et projets › Projets : l\'avancement et la date d\'achèvement s\'afficheront ici.');
+  }else p.push('Fixez un budget et une échéance à un projet (« Nouveau projet » ci-dessus, ou menu ≡ › Événements et projets) : l\'avancement et la date d\'achèvement s\'afficheront ici.');
   // avancement déclaré (04/12) : coût final estimé = investi ÷ part réalisée, comparé au budget
-  if(pj.avancement>0&&pj.avancement<100&&s.I>0){const fin=s.I/(pj.avancement/100);
-    p.push(`Travaux réalisés à ${pj.avancement} % pour ${fmtM(s.I)} ${U()} investis : à ce rythme, le projet coûterait environ ${fmtM(fin)} ${U()} au total${pj.budget?(fin>pj.budget*1.05?`, soit ${fmtM(fin-pj.budget)} ${U()} de plus que le budget : à surveiller`:fin<pj.budget*.95?`, sous le budget de ${fmtM(pj.budget-fin)} ${U()}`:', dans le budget'):''}.`)}
+  if(pj.avancement>0&&pj.avancement<100&&depPj>0){const fin=depPj/(pj.avancement/100);
+    p.push(`Travaux réalisés à ${pj.avancement} % pour ${fmtM(depPj)} ${U()} rattachés au projet : à ce rythme, le projet coûterait environ ${fmtM(fin)} ${U()} au total${pj.budget?(fin>pj.budget*1.05?`, soit ${fmtM(fin-pj.budget)} ${U()} de plus que le budget : à surveiller`:fin<pj.budget*.95?`, sous le budget de ${fmtM(pj.budget-fin)} ${U()}`:', dans le budget'):''}.`)}
   if(pj.statut==='pause')p.push('Projet en pause : les projections de rythme supposent une reprise des investissements.');
   if(s.taux!==null&&s.V)p.push(`Valeur projetée au taux observé (${pct(s.taux)} par an) : environ ${fmtM(s.V*(1+s.taux))} ${U()} dans un an et ${fmtM(s.V*Math.pow(1+s.taux,5))} ${U()} dans cinq ans. C'est une extrapolation d'une seule estimation, à revoir à chaque nouvelle valeur notée.`);
   else p.push('Notez une valeur actuelle (Mes finances › Patrimoine › Mettre à jour la valeur) pour calculer l\'appréciation et la valeur projetée.');
   if(pc.autre&&tot)p.push(`${fmt1(pc.autre/tot*100)} % des travaux de la période sont sans détail (« Autre ») : préciser le libellé (ciment, main-d'œuvre, brique…) rendra l'analyse par poste plus juste.`);
-  $('maiPerspTxt').innerHTML=`<div class="row"><button type="button" class="btn small" data-pjdep="${m.id}">${icn('i-plus')}<span>Investir (travaux, achats…)</span></button></div>`+jauge+suiviProjet(pj)+(pj.note?`<p class="hint">Projet : ${esc(pj.note)}</p>`:'')+`<ul class="analyse">${p.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
+  const lpj=clesProjets(m).map(projetParCle).filter(Boolean);
+  const listePj=`<h3 class="csous">${icn('i-chantier')}Projets${lpj.length?` (${lpj.length})`:''} <span class="hint">· touchez un projet pour son suivi et ce qui reste à faire</span></h3>`+pjCartes(m,false)+
+    `<div class="row"><button type="button" class="btn ghost small" data-pjnouv="${m.id}">${icn('i-plus')}<span>Nouveau projet</span></button></div>`;
+  $('maiPerspTxt').innerHTML=`<div class="row"><button type="button" class="btn small" data-pjdep="${m.id}">${icn('i-plus')}<span>Investir (travaux, achats…)</span></button></div>`+jauge+(seul?suiviProjet(pj)+(pj.note?`<p class="hint">Projet : ${esc(pj.note)}</p>`:''):'')+listePj+`<ul class="analyse">${p.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`;
   /* filtres et journal */
   let jl=items.slice().reverse();
   if(maiSel!==null)jl=jl.filter(e=>maiAll?e.date.startsWith(maiSel+'-'):+e.date.slice(5,7)-1===maiSel);
@@ -1108,23 +1125,22 @@ $('maiTbl').addEventListener('click',ev=>{const t=ev.target.closest('tr[data-k]'
 $('maiAn').onclick=()=>{maiAll=false;maiSel=null;render()};
 $('maiTout').onclick=()=>{maiAll=true;maiSel=null;render()};
 
-/* projets (Données et réglages › Événements et projets, 2026-11-27) : budget, échéance et note d'un bien, maison ou autre
-   (terrain, engin…). « Maison » donne au bien le carnet des travaux. Une maison garde toujours un projet (vide = pas listé). */
-const aProjet=b=>!!b.projet&&(!b.maison||b.projet.budget>0||!!b.projet.echeance||!!b.projet.note);
-/* fiche d'un projet (04/12, demande de l'utilisateur) : intitulés visibles ; suivi ajouté : statut, début des travaux,
-   avancement (%), responsable (maçon, entrepreneur, maître d'œuvre) et son contact */
+/* fiche d'un projet dans menu ≡ › Événements et projets (04/12, puis 06/12 : un nom, plusieurs projets par bien) : intitulés
+   visibles ; suivi : statut, début des travaux, avancement (%), responsable (maçon, entrepreneur, maître d'œuvre) et son
+   contact. Les tâches se gèrent dans la carte du projet (Mes biens). */
+const aProjet=b=>!!(b.projets&&b.projets.length);
 /* suivi d'un projet affiché dans la vue Maison (04/12) : statut, début, avancement déclaré, responsable */
 function suiviProjet(pj){const t=[];if(pj.statut)t.push(`<span class="tagc${pj.statut==='termine'?' ok':pj.statut==='pause'?' warn':''}">${STATUTS_PJ[pj.statut]}</span>`);
-  if(pj.debut)t.push(`début ${dmy(pj.debut)}`);if(pj.avancement!==undefined)t.push(`travaux réalisés : <b>${pj.avancement} %</b>`);
+  if(pj.debut)t.push(`début ${dmy(pj.debut)}`);if(pj.avancement!==undefined&&pj.avancement!=='')t.push(`travaux réalisés : <b>${pj.avancement} %</b>`);
   if(pj.responsable)t.push(`responsable : ${esc(pj.responsable)}${pj.contact?` (<a href="tel:${esc(pj.contact.replace(/[^+\d]/g,''))}">${esc(pj.contact)}</a>)`:''}`);
   return t.length?`<p class="pjsuivi">${t.join(' · ')}</p>`:''}
 const STATUTS_PJ={etude:"À l'étude",cours:'En cours',pause:'En pause',termine:'Terminé'};
-function pjRow(b){const pj={budget:0,echeance:'',note:'',...(b.projet||{})},neuf=!b.id,ch=(l,h,c='')=>`<label class="bChamp${c?' '+c:''}"><span class="bLab">${l}</span>${h}</label>`;
-  const l=BIENS.filter(x=>neuf?!aProjet(x):x.id===b.id);
-  return `<div class="evrow pjrow" data-id="${b.id||''}">
+function pjRow(b,pj){pj={budget:0,echeance:'',note:'',nom:'',...(pj||{})};const neuf=!b.id,ch=(l,h,c='')=>`<label class="bChamp${c?' '+c:''}"><span class="bLab">${l}</span>${h}</label>`;
+  const l=BIENS.filter(x=>neuf?!x.vente:x.id===b.id);
+  return `<div class="evrow pjrow" data-id="${neuf?'':esc(b.id+':'+pj.id)}">
     <fieldset class="bGrp"><legend>Le projet</legend>
-      ${ch('Bien concerné',`<select class="jBien"${neuf?'':' disabled'}>${l.map(x=>`<option value="${x.id}"${x.id===b.id?' selected':''}>${esc(x.nom)}</option>`).join('')||'<option value="">aucun bien sans projet (ajoutez-le dans Comptes et biens)</option>'}</select>`)}
-      ${ch('Nature',`<select class="jNat"><option value="maison"${b.maison?' selected':''}>Maison (construction)</option><option value="autre"${b.maison?'':' selected'}>Autre bien</option></select>`)}
+      ${ch('Nom du projet',`<input class="jNom" value="${esc(pj.nom)}" maxlength="60" placeholder="Construction, maçonnerie, clôture, forage…">`,'bLarge')}
+      ${ch('Bien concerné',`<select class="jBien"${neuf?'':' disabled'}>${l.map(x=>`<option value="${x.id}"${x.id===b.id?' selected':''}>${esc(x.nom)}</option>`).join('')||'<option value="">aucun bien (ajoutez-le dans Comptes et biens)</option>'}</select>`)}
       ${ch('Statut',`<select class="jStat"><option value="">— non précisé —</option>${Object.entries(STATUTS_PJ).map(([k,v])=>`<option value="${k}"${pj.statut===k?' selected':''}>${v}</option>`).join('')}</select>`)}
       ${ch('Description',`<textarea class="jNote" rows="2" maxlength="300" placeholder="3 pièces, forage, clôture…">${esc(pj.note||'')}</textarea>`,'bLarge')}
     </fieldset>
@@ -1132,15 +1148,16 @@ function pjRow(b){const pj={budget:0,echeance:'',note:'',...(b.projet||{})},neuf
       ${ch(`Budget <span class="hint">(${U_SAISIE()})</span>`,`<input class="jBud" inputmode="decimal" value="${pj.budget?versSaisie(pj.budget):''}" placeholder="0 = non fixé">`)}
       ${ch('Début des travaux',`<input type="date" class="jDeb" value="${pj.debut||''}">`)}
       ${ch('Échéance souhaitée',`<input type="date" class="jEch" value="${pj.echeance||''}">`)}
-      ${ch('Avancement des travaux',`<span class="pjAv"><input type="range" class="jAv" min="0" max="100" step="5" value="${pj.avancement||0}" aria-valuetext="${pj.avancement||0} %"><output class="jAvO">${pj.avancement!==undefined?pj.avancement+' %':'—'}</output></span>`,'bLarge')}
+      ${ch('Avancement des travaux',`<span class="pjAv"><input type="range" class="jAv" min="0" max="100" step="5" value="${pj.avancement||0}" aria-valuetext="${pj.avancement||0} %"><output class="jAvO">${pj.avancement!==undefined&&pj.avancement!==''?pj.avancement+' %':'—'}</output></span>`,'bLarge')}
     </fieldset>
     <fieldset class="bGrp"><legend>Responsable</legend>
       ${ch('Nom',`<input class="jResp" value="${esc(pj.responsable||'')}" maxlength="60" placeholder="maçon, entrepreneur, maître d'œuvre">`)}
       ${ch('Contact',`<input class="jCont" value="${esc(pj.contact||'')}" maxlength="40" inputmode="tel" placeholder="téléphone">`)}
     </fieldset>
     <div class="bSup2"><button type="button" class="btn ghost small danger" data-x>✕ Retirer le projet</button></div></div>`}
-function resumeProjet(r){const b=BIEN[r.querySelector('.jBien').value],bud=valIn(r,'.jBud'),e=valIn(r,'.jEch'),n=valIn(r,'.jNote'),s=b?etatBien(b):null,st=r.querySelector('.jStat').value,av=r.querySelector('.jAvO').textContent;
-  return `<b>${icnB(b?iconeBien(b):'i-chantier','bico')} ${esc(b?b.nom:'Nouveau projet')}</b>${b&&r.dataset.id?` <button type="button" class="btn ghost small" data-pjdep="${b.id}">Investir</button>`:''} <span class="hint">${r.querySelector('.jNat').value==='maison'?'Maison':'Autre bien'}${st?` · ${STATUTS_PJ[st]}`:''}${av&&av!=='—'?` · ${esc(av)} réalisé`:''}${bud?` · budget ${mtS(bud)}`:''}${s?` · investi ${fmtM(s.I)} ${U()}`:''}${e?` · échéance ${dmy(e)}`:''}${n?` · ${esc(n)}`:''}</span>`}
+function resumeProjet(r){const b=BIEN[r.querySelector('.jBien').value],[,pid]=(r.dataset.id||':').split(':'),pj=b&&pid?(b.projets||[]).find(p=>p.id===pid):null,P=pj?projetParCle('b:'+b.id+':'+pid):null;
+  const nom=valIn(r,'.jNom'),bud=valIn(r,'.jBud'),e=valIn(r,'.jEch'),n=valIn(r,'.jNote'),st=r.querySelector('.jStat').value,av=r.querySelector('.jAvO').textContent,T=pj?etatTaches(pj.taches):null;
+  return `<b>${icnB(b?iconeBien(b):'i-chantier','bico')} ${esc(nom||(b?b.nom:'Nouveau projet'))}</b>${P?` <button type="button" class="btn ghost small" data-pj="${esc(P.k)}">Suivi</button> <button type="button" class="btn ghost small" data-pjdep="${b.id}" data-pjp="${esc(pid)}">Investir</button>`:''} <span class="hint">${nom&&b?esc(b.nom):b?'':'Projet'}${st?` · ${STATUTS_PJ[st]}`:''}${av&&av!=='—'?` · ${esc(av)} réalisé`:''}${bud?` · budget ${mtS(bud)}`:''}${pj&&pj.contrats&&pj.contrats.length?` · ${pj.contrats.length} contrat${pj.contrats.length>1?'s':''}`:''}${P?` · investi ${fmtM(P.dep)} ${U()}`:''}${T&&T.afaire.length?` · ${T.afaire.length} tâche${T.afaire.length>1?'s':''} à faire`:''}${e?` · échéance ${dmy(e)}`:''}${n?` · ${esc(n)}`:''}</span>`}
 /* projets sans bien (revue du 05/12) : ce sont des événements (type Projet, Études, Voyage, ou avec un statut) ; rappelés ici,
    sous les projets sur un bien, pour qu'on les trouve là où on les a créés */
 const estProjetLibre=x=>x.type==='projet'||x.type==='etudes'||String(x.type).startsWith('voyage')||!!x.statut;
@@ -1150,7 +1167,7 @@ function renderPjLibres(){const l=EVTS.filter(estProjetLibre);
 $('pjLibres').addEventListener('click',ev=>{const d=ev.target.closest('[data-evdep]');if(d){depenseEvt(d.dataset.evdep);return}
   const m=ev.target.closest('[data-evmod]');if(!m)return;const r=$('evtList').querySelector(`.evrow[data-id="${CSS.escape(m.dataset.evmod)}"]`);if(!r)return;
   r.scrollIntoView({block:'center',behavior:doux()});const b=r.querySelector('.fmod');if(b&&!r.classList.contains('edit'))b.click()});
-function openProjet(){renderPjLibres();const l=BIENS.filter(aProjet);$('pjList').innerHTML=l.length?l.map(pjRow).join(''):'<div class="hint">Aucun projet pour l\'instant.</div>';
+function openProjet(){renderPjLibres();const l=BIENS.flatMap(b=>(b.projets||[]).map(p=>pjRow(b,p)));$('pjList').innerHTML=l.length?l.join(''):'<div class="hint">Aucun projet pour l\'instant.</div>';
   fiches($('pjList'),resumeProjet,'pjSave',openEvt)}
 $('pjList').addEventListener('input',ev=>{evtDirty=true;if(ev.target.classList.contains('jAv')){const o=ev.target.closest('.pjAv').querySelector('.jAvO');o.textContent=ev.target.value+' %';o.dataset.touche='1';ev.target.setAttribute('aria-valuetext',ev.target.value+' %')}});
 /* ================= fiche du terrain et documents (2026-12-01, demande de l'utilisateur) =================
@@ -1236,26 +1253,165 @@ $('achatForm').addEventListener('submit',async ev=>{ev.preventDefault();const b=
 document.addEventListener('click',ev=>{const a=ev.target.closest('[data-achat]');if(a){ev.preventDefault();ev.stopPropagation();ouvrirAchat(a.dataset.achat)}},true);
 /* « Investir » (05/12, ex « + Dépense » du projet ; aussi dans les actions de la fiche du bien) : Une opération pré-remplie
    (nature Investissement, le bien) */
-function depenseProjet(id){if(!BIEN[id])return;nouveauJour();resetForm();navEtape(()=>{saisieSeule=true;view='donnees';showTab('tOne');render()});
+function depenseProjet(id,pid,cid){const b=BIEN[id];if(!b)return;nouveauJour();resetForm();navEtape(()=>{saisieSeule=true;view='donnees';showTab('tOne');render()});
   $('fNat').value='investissement';$('fBien').value=id;touched.nat=true;touched.bien=true;majChamps();
-  $('addMsg').textContent=`Investir dans « ${BIEN[id].nom} » : travaux, achats, frais… (compté dans son coût de revient).`;window.scrollTo({top:0,behavior:'instant'});$('fAmt').focus()}
-$('pjList').addEventListener('click',ev=>{const d=ev.target.closest('[data-pjdep]');if(d){depenseProjet(d.dataset.pjdep);return}});
+  // projet choisi (06/12) : gardé dans le champ Projet (visible s'il y en a plusieurs)
+  const pj=pid?(b.projets||[]).find(p=>p.id===pid):null;if(pj&&!$('wProjet').hidden){$('fProjet').value=pid;touched.projet=true;majContrat();if(cid&&!$('wContrat').hidden){$('fContrat').value=cid;touched.contrat=true;majContrat()}}
+  const X=pj&&cid?etatContrats(projetParCle('b:'+id+':'+pid)).find(x=>x.c.id===cid):null;
+  if(X){const n=X.ops.length+1;$('fLib').value=`tranche ${n} ${X.c.nom}`;
+    $('addMsg').textContent=`Paiement ${n} du contrat « ${X.c.nom} » (${nomProjet(b,pj)}) : reste à payer ${fmtC(Math.max(0,X.reste))} FCFA sur ${fmtC(X.c.montant)}.`}
+  else $('addMsg').textContent=`Investir dans « ${pj&&pj.nom?pj.nom+' » ('+b.nom+')':b.nom+' »'} : travaux, achats, frais… (compté dans son coût de revient).`;window.scrollTo({top:0,behavior:'instant'});$('fAmt').focus()}
+$('pjList').addEventListener('click',ev=>{const d=ev.target.closest('[data-pjdep]');if(d){depenseProjet(d.dataset.pjdep,d.dataset.pjp);return}});
 $('pjList').addEventListener('click',ev=>{const b=ev.target.closest('[data-x]');if(b&&!b.disabled)retirerLigne(b.closest('.evrow'),'Projet',()=>{evtDirty=true})});
 $('pjAdd').onclick=()=>{const l=$('pjList');if(!l.querySelector('.evrow'))l.innerHTML='';l.insertAdjacentHTML('beforeend',pjRow({}));ficher(l.lastElementChild,resumeProjet,true);
-  const r=l.lastElementChild,b=BIEN[r.querySelector('.jBien').value];if(b)r.querySelector('.jNat').value=b.maison?'maison':'autre';r.querySelector('.jBien').focus();evtDirty=true};
-$('pjList').addEventListener('change',ev=>{if(ev.target.classList.contains('jBien')){const b=BIEN[ev.target.value];if(b)ev.target.closest('.evrow').querySelector('.jNat').value=b.maison?'maison':'autre'}});
+  l.lastElementChild.querySelector('.jNom').focus();evtDirty=true};
+/* enregistrer : les projets de chaque bien, dans l'ordre de la liste (le premier reçoit les investissements sans projet) ;
+   les tâches sont gardées ; un projet qui a des investissements ne peut pas être retiré (refusé par le serveur) */
 $('pjSave').onclick=async()=>{const par={};
   for(const r of $('pjList').querySelectorAll('.pjrow')){const id=r.querySelector('.jBien').value;if(!id||!BIEN[id])continue;
-    const t=valIn(r,'.jBud'),bud=t?montantSaisi(t):0;if(!(bud>=0)){$('pjMsg').textContent=`Budget invalide pour ${BIEN[id].nom} (${U_SAISIE()}).`;return}
+    const t=valIn(r,'.jBud'),bud=t?montantSaisi(t):0,nom=valIn(r,'.jNom');if(!(bud>=0)){$('pjMsg').textContent=`Budget invalide pour ${nom||BIEN[id].nom} (${U_SAISIE()}).`;return}
     const o=r.querySelector('.jAvO'),av=o.dataset.touche||o.textContent!=='—'?+r.querySelector('.jAv').value:'';   // avancement : seulement s'il a été réglé
-    par[id]={maison:r.querySelector('.jNat').value==='maison',projet:{budget:bud,echeance:valIn(r,'.jEch'),note:valIn(r,'.jNote'),
-      debut:valIn(r,'.jDeb'),statut:r.querySelector('.jStat').value,avancement:av,responsable:valIn(r,'.jResp'),contact:valIn(r,'.jCont')}}}
-  const biens=BIENS.map(b=>{const x={...b};
-    if(par[b.id]){x.maison=par[b.id].maison;x.projet=par[b.id].projet;if(x.maison)choisirMaison(b.id)}
-    else if(aProjet(b)){if(b.maison)x.projet={budget:0,echeance:'',note:''};else delete x.projet}   // projet retiré
-    if(!x.projet)delete x.projet;return x});
+    const pid=(r.dataset.id||'').split(':')[1],old=pid?(BIEN[id].projets||[]).find(p=>p.id===pid):null,l=par[id]=par[id]||[];
+    const pris=new Set((BIEN[id].projets||[]).map(p=>p.id).concat(l.map(p=>p.id)));
+    l.push({id:old?old.id:nouvelId(nom||'projet',pris),nom,budget:bud,echeance:valIn(r,'.jEch'),note:valIn(r,'.jNote'),
+      debut:valIn(r,'.jDeb'),statut:r.querySelector('.jStat').value,avancement:av,responsable:valIn(r,'.jResp'),contact:valIn(r,'.jCont'),taches:old?old.taches||[]:[],contrats:old?old.contrats||[]:[]})}
+  const biens=BIENS.map(b=>({...b,projets:par[b.id]||[]}));
   try{await api.params({biens});evtDirty=false;await charger();openEvt();$('pjMsg').textContent='Projets enregistrés.'}catch(e){$('pjMsg').textContent=e.message}};
 
+/* ================= projets (06/12, demande de l'utilisateur) =================
+   Un bien peut avoir plusieurs projets, chacun nommé (la maison, sa maçonnerie à part, la clôture…), avec budget, échéance,
+   suivi (statut, début, avancement, responsable) et ce qui reste à faire (tâches cochées dans la carte du projet). Un
+   investissement porte le projet choisi (« projet ») ; sans projet, il compte pour le PREMIER projet du bien (les
+   investissements notés avant le 06/12 restent ainsi au projet d'origine). Les projets sans bien sont des événements
+   (voyage, études…) : même carte de suivi, mêmes tâches. Clé d'un projet : « b:<bien>:<projet> » ou « e:<événement> ». */
+function nomProjet(b,pj){return pj.nom||(b?b.nom:'Projet')}
+/* 07/12 (règle de l'utilisateur) : seul l'investissement qui porte le projet compte pour lui ; sans projet, aucun */
+function enProjet(e,b,pid){return e.nature==='investissement'&&e.bien===b.id&&!e.achat&&e.projet===pid}
+/* contrats d'un projet (07/12, demande de l'utilisateur : le maçon à 180 000 payé par tranches, plusieurs contrats par projet) :
+   payé = paiements (investissements du projet) qui désignent le contrat ; reste = montant convenu − payé */
+function etatContrats(P){return (P.bien&&P.pj.contrats||[]).map(c=>{const ops=P.ops.filter(e=>e.contrat===c.id),paye=sum(ops);return {c,ops,paye,reste:c.montant-paye}})}
+const resteContrats=C=>C.reduce((a,x)=>a+Math.max(0,x.reste),0);
+function opsProjet(b,pj){return all.filter(e=>enProjet(e,b,pj.id))}
+function etatTaches(t){t=t||[];const af=t.filter(x=>!x.fait);return {n:t.length,faites:t.length-af.length,afaire:af,coutReste:af.reduce((a,x)=>a+(+x.cout||0),0)}}
+function projetParCle(k){if(!k)return null;
+  if(k.startsWith('e:')){const x=EVT[k.slice(2)];if(!x)return null;const ops=sorted(all.filter(e=>e.evenement===x.id&&e.nature==='depense'));
+    return {k,evt:x,bien:null,pj:x,nom:x.nom,icone:iconeEvt(x.type),ops,dep:sum(ops),ech:x.fin||''}}
+  const [,bid,pid]=k.split(':'),b=BIEN[bid],pj=b&&(b.projets||[]).find(p=>p.id===pid);if(!pj)return null;const ops=sorted(opsProjet(b,pj));
+  return {k,evt:null,bien:b,pj,nom:nomProjet(b,pj),icone:iconeBien(b),ops,dep:sum(ops),ech:pj.echeance||''}}
+const clesProjets=b=>(b.projets||[]).map(p=>'b:'+b.id+':'+p.id);
+/* projets d'un bien en petites cartes (07/12 : la carte d'un bien montre ses projets en cours ; un clic ouvre le suivi et le
+   journal du projet). enCours : sans les projets terminés */
+function pjCartes(b,enCours){const l=clesProjets(b).map(projetParCle).filter(P=>P&&(!enCours||P.pj.statut!=='termine'));if(!l.length)return '';
+  return `<div class="pjcartes">${l.map(P=>{const C=etatContrats(P),ref=P.pj.budget||C.reduce((a,x)=>a+x.c.montant,0),val=P.pj.budget?P.dep:C.reduce((a,x)=>a+x.paye,0);return `<button type="button" class="pjcarte" data-pj="${esc(P.k)}"><b>${icn('i-chantier')} ${esc(P.nom)}</b><span class="hint">${resumeProjetTxt(P)}</span>${ref?`<span class="pbar${P.pj.budget&&P.dep>ref?' trop':''}" aria-hidden="true"><span style="width:${Math.min(100,val/ref*100)}%"></span></span>`:''}<span class="chev" aria-hidden="true">›</span></button>`}).join('')}</div>`}
+function tousProjets(){return BIENS.filter(b=>!b.vente).flatMap(clesProjets).concat(EVTS.filter(estProjetLibre).map(x=>'e:'+x.id)).map(projetParCle).filter(Boolean)}
+/* une ligne de résumé : statut, dépensé / budget, tâches à faire, échéance */
+function resumeProjetTxt(P){const pj=P.pj,T=etatTaches(pj.taches),t=[];
+  if(pj.statut)t.push(STATUTS_PJ[pj.statut]);
+  t.push(pj.budget?`${fmtA(P.dep)} / ${fmtA(pj.budget)} ${U()}`:`dépensé ${fmtA(P.dep)} ${U()}`);
+  const C=etatContrats(P);if(C.length){const r=resteContrats(C);t.push(`${C.length} contrat${C.length>1?'s':''} : ${r?`reste ${fmtA(r)} ${U()}`:'payés'}`)}
+  if(T.n)t.push(T.afaire.length?`${T.afaire.length} tâche${T.afaire.length>1?'s':''} à faire`:'tout est fait');
+  if(P.ech&&pj.statut!=='termine')t.push(`${P.evt?'fin':'échéance'} ${dmy(P.ech)}`);
+  return t.join(' · ')}
+/* carte d'un projet (06/12) : seule à l'écran dans Mes biens ; « Retour » ramène à la page d'où on vient */
+let faitesVu=false;
+function ouvrirProjet(k){faitesVu=false;navEtape(()=>{view='biens';carteProjet=k;render()});window.scrollTo({top:0,behavior:'instant'})}
+function fermerProjet(){if(!MODE_DEMO&&history.state&&history.state.j)history.back();else{carteProjet=null;render()}}
+function renderCarteProjet(){
+  const P=projetParCle(carteProjet),el=$('projetCorps');
+  if(!P){$('projetTitre').textContent='Introuvable';el.innerHTML='<div class="empty">Ce projet n\'existe plus.</div>';return}
+  const pj=P.pj,T=etatTaches(pj.taches),bud=pj.budget||0,pc=bud?Math.round(P.dep/bud*100):null,resteB=bud?bud-P.dep:null;
+  const C=etatContrats(P),totC=C.reduce((a,x)=>a+x.c.montant,0),resteC=resteContrats(C),nomC=Object.fromEntries(C.map(x=>[x.c.id,x.c.nom]));
+  const telDe=c=>c?` <a href="tel:${esc(c.replace(/[^+\d]/g,''))}">${esc(c)}</a>`:'';
+  const liC=x=>`<li class="pctr"><div class="pctr-t"><b>${icn('i-contrat')} ${esc(x.c.nom)}</b><span>${fmtC(x.paye)} / ${fmtC(x.c.montant)}</span></div>
+      <div class="pbar${x.reste<0?' trop':''}" role="img" aria-label="${Math.round(x.paye/x.c.montant*100)} % du contrat payé"><span style="width:${Math.min(100,x.paye/x.c.montant*100)}%"></span></div>
+      <div class="pctr-a"><span class="hint">${x.reste>0?`reste à payer <b>${fmtC(x.reste)}</b>`:x.reste<0?`<span class="warn">payé en trop : ${fmtC(-x.reste)}</span>`:'entièrement payé'} · ${x.ops.length} paiement${x.ops.length>1?'s':''}${telDe(x.c.contact)}</span>
+      ${x.reste>0&&!P.bien.vente?`<button type="button" class="btn small" data-pjdep="${esc(P.bien.id)}" data-pjp="${esc(pj.id)}" data-pjc="${esc(x.c.id)}">${icn('i-pieces')}<span>Payer</span></button>`:''}${x.ops.length?'':`<button type="button" class="mini danger" data-cx="${esc(x.c.id)}" aria-label="Retirer le contrat « ${esc(x.c.nom)} »">✕</button>`}</div></li>`;
+  const kv=(l,v,c='')=>`<div><dt>${l}</dt><dd${c?` class="${c}"`:''}>${v}</dd></div>`;
+  $('projetTitre').innerHTML=`${icnB(P.icone,'bico')} ${esc(P.nom)}`;
+  const st=pj.statut?`<span class="tagc${pj.statut==='termine'?' ok':pj.statut==='pause'?' warn':''}">${STATUTS_PJ[pj.statut]}</span>`:'';
+  const ou=P.bien?`<span class="hint">${pj.nom?`projet de « ${esc(P.bien.nom)} »`:'projet du bien'}</span>`:`<span class="hint">${esc(TYPES_EVT[pj.type]||'Projet')} · projet sans bien</span>`;
+  const ech=P.ech?(P.ech<today&&pj.statut!=='termine'?`<span class="warn">${dmy(P.ech)}</span> <span class="hint">(passée)</span>`:dmy(P.ech)):'';
+  const tel=pj.contact?` <a href="tel:${esc(pj.contact.replace(/[^+\d]/g,''))}">${esc(pj.contact)}</a>`:'';
+  const liT=t=>`<li class="ptache${t.fait?' fait':''}"><label class="check"><input type="checkbox" data-tf="${esc(t.id)}"${t.fait?' checked':''}> <span>${esc(t.texte)}${t.cout?` <span class="hint">≈ ${fmtC(t.cout)} F</span>`:''}${t.fait&&t.date_fait?` <span class="hint">· fait le ${dmy(t.date_fait)}</span>`:''}</span></label><button type="button" class="mini danger" data-tx="${esc(t.id)}" aria-label="Retirer la tâche « ${esc(t.texte)} »">✕</button></li>`;
+  // ce qui reste : tâches, et leur coût estimé face au reste du budget
+  const bilan=[];
+  if(T.coutReste&&resteB!==null)bilan.push(T.coutReste>resteB?`Le coût estimé de ce qui reste (${fmtC(T.coutReste)} F) dépasse le reste du budget de ${fmtC(T.coutReste-Math.max(0,resteB))} F.`:`Le coût estimé de ce qui reste (${fmtC(T.coutReste)} F) tient dans le reste du budget (${fmtC(resteB)} F).`);
+  if(T.coutReste&&!bud)bilan.push(`Coût total estimé : ${fmtC(P.dep+T.coutReste)} F (déjà dépensé + coût estimé de ce qui reste).`);
+  if(pj.avancement>0&&pj.avancement<100&&P.dep>0&&!P.evt){const fin=P.dep/(pj.avancement/100);bilan.push(`Réalisé à ${pj.avancement} % pour ${fmtC(P.dep)} F : à ce rythme, le projet coûterait environ ${fmtC(Math.round(fin))} F au total${bud?(fin>bud*1.05?`, au-dessus du budget`:fin<bud*.95?', sous le budget':', dans le budget'):''}.`)}
+  // nom du projet (07/12) : modifiable ici ; proposé d'emblée quand le projet n'en a pas
+  const nomF=`<details class="pjnom"${pj.nom||P.evt?'':' open'}><summary>${icn('i-crayon')} ${pj.nom?'Renommer le projet':'Ce projet n\'a pas de nom : nommez-le'}</summary>
+    <form class="ptform" id="pjNomForm"><label class="sr" for="pjNom">Nom du projet</label><input id="pjNom" maxlength="60" autocomplete="off" value="${esc(pj.nom||'')}" placeholder="Construction d'une chambre, clôture…"><button class="btn small" type="submit">Enregistrer</button><p class="hint ptmsg" role="status"></p></form></details>`;
+  el.innerHTML=`<div class="cstat">${st}${ou}</div>${nomF}
+    ${bud?`<div class="pavance"><div class="pbar${P.dep>bud?' trop':''}" role="img" aria-label="${pc} % du budget dépensé"><span style="width:${Math.min(100,pc)}%"></span></div></div>`:''}
+    <dl class="ckv">${kv('Budget',bud?fmtC(bud):'<span class="hint">non fixé</span>')}${kv('Dépensé',`${fmtC(P.dep)}${pc!==null?` <span class="hint">(${pc} %)</span>`:''}`)}${bud?kv(resteB>=0?'Reste du budget':'Dépassement',`<b>${fmtC(Math.abs(resteB))}</b>`,resteB<0?'warn':''):''}${C.length?kv(`Contrats (${C.length})`,fmtC(totC))+kv('Reste à payer',`<b>${fmtC(resteC)}</b>`):''}${T.n?kv('Tâches faites',`${T.faites} / ${T.n}`):''}${T.coutReste?kv('Coût estimé du reste',fmtC(T.coutReste)):''}${pj.debut?kv('Début',dmy(pj.debut)):''}${ech?kv(P.evt?'Fin':'Échéance',ech):''}${pj.avancement!==undefined&&pj.avancement!==''&&!P.evt?kv('Travaux réalisés',pj.avancement+' %'):''}${pj.responsable?kv('Responsable',esc(pj.responsable)+tel):''}</dl>
+    ${pj.note?`<p class="hint">${esc(pj.note)}</p>`:''}${bilan.length?`<ul class="analyse">${bilan.map(t=>`<li>${esc(t)}</li>`).join('')}</ul>`:''}
+    <div class="row pjacts">${P.bien?(P.bien.vente?'':`<button type="button" class="btn small" data-pjdep="${esc(P.bien.id)}" data-pjp="${esc(pj.id)}">${icn('i-plus')}<span>Investir</span></button>`):`<button type="button" class="btn small" data-evdep="${esc(pj.id)}">${icn('i-plus')}<span>+ Dépense</span></button>`}<button type="button" class="btn ghost small" data-pjmod="${esc(P.k)}">${icn('i-crayon')}<span>Modifier le projet</span></button></div>
+    ${P.bien?`<h3 class="csous">${icn('i-contrat')}Contrats${C.length?` (${C.length})`:''}</h3>
+    ${C.length?`<ul class="pctrs">${C.map(liC).join('')}</ul>`:'<p class="hint">Aucun contrat : notez le prix convenu avec le maçon, le menuisier… ; chaque paiement lié au contrat fait baisser son reste.</p>'}
+    <form class="ptform" id="ctrForm"><label class="sr" for="cNom">Contrat</label><input id="cNom" maxlength="60" autocomplete="off" placeholder="Nouveau contrat : maçon, menuisier…">
+      <label class="sr" for="cMont">Montant convenu</label><input id="cMont" inputmode="decimal" autocomplete="off" placeholder="montant (${U_SAISIE()})">
+      <label class="sr" for="cCont">Contact, facultatif</label><input id="cCont" maxlength="40" inputmode="tel" autocomplete="off" placeholder="téléphone (facultatif)"><button class="btn small" type="submit">${icn('i-plus')}<span>Ajouter</span></button>
+      <p class="hint ptmsg" role="status"></p></form>`:''}
+    <h3 class="csous">${icn('i-liste')}Ce qui reste à faire${T.afaire.length?` (${T.afaire.length})`:''}</h3>
+    ${T.afaire.length?`<ul class="ptaches">${T.afaire.map(liT).join('')}</ul>`:`<p class="hint">${T.n?'Tout est fait.':'Aucune tâche notée : ajoutez ce qui reste à faire (coffrage, crépissage, électricité…), cochez-les au fur et à mesure.'}</p>`}
+    <form class="ptform" id="tacheForm"><label class="sr" for="tTexte">Nouvelle tâche</label><input id="tTexte" maxlength="120" autocomplete="off" placeholder="Ajouter une tâche…">
+      <label class="sr" for="tCout">Coût estimé, facultatif</label><input id="tCout" inputmode="decimal" autocomplete="off" placeholder="coût estimé (${U_SAISIE()})"><button class="btn small" type="submit">${icn('i-plus')}<span>Ajouter</span></button>
+      <p class="hint ptmsg" role="status"></p></form>
+    ${T.faites?`<details class="pfaites"${faitesVu?' open':''}><summary>${icn('i-coche')} Déjà fait (${T.faites})</summary><ul class="ptaches">${(pj.taches||[]).filter(t=>t.fait).map(liT).join('')}</ul></details>`:''}
+    <h3 class="csous">${icn('i-journal')}${P.ops.length?`${P.evt?'Dépenses':'Investissements'} du projet (${P.ops.length})`:`Aucun${P.evt?'e dépense notée':' investissement noté'}`}</h3>
+    ${P.ops.length?(()=>{let c=0;const l=P.ops.map(e=>({e,c:c+=e.montant})).slice(-30).reverse();
+      return `<p class="hint">Touchez une ligne pour la modifier ; cumul = total dépensé à cette date.${C.length?' L\'étiquette nomme le contrat payé.':''}</p>
+      <ul class="cops pjops">${l.map(({e,c})=>`<li><button type="button" class="pjop" data-pjop="${esc(e.id)}"><span>${dmy(e.date)}</span><span class="hint">${esc(e.libelle)}${CPT[e.compte]?` · ${esc(CPT[e.compte].nom)}`:''}</span><b>${fmtC(e.montant)}</b>${e.contrat&&nomC[e.contrat]?`<span class="tagc pjtr">${esc(nomC[e.contrat])}</span>`:''}<span class="hint pjcum">cumul ${fmtC(c)}</span></button></li>`).join('')}</ul>
+      <div class="row" style="gap:8px;margin-top:10px"><button type="button" class="btn ghost small" data-pjj="${esc(P.k)}">${P.ops.length>30?`Tout voir (${P.ops.length})`:'Voir'} au journal</button></div>`})():''}`;
+  $('projetTitre').focus({preventScroll:true});   // le titre (pas un champ) : pas de clavier
+}
+/* écrire un changement d'un projet (tâches) : le bien (ses projets) ou l'événement */
+async function changerProjet(k,f){const P=projetParCle(k);if(!P)return;const cp=x=>({...x,taches:(x.taches||[]).map(t=>({...t})),...(x.contrats?{contrats:x.contrats.map(c=>({...c}))}:{})});
+  if(P.bien)await api.params({biens:BIENS.map(b=>b.id!==P.bien.id?b:{...b,projets:(b.projets||[]).map(p=>p.id!==P.pj.id?p:f(cp(p)))})});
+  else await api.params({evenements:EVTS.map(x=>x.id!==P.evt.id?x:f(cp(x)))});
+  await charger()}
+$('projetRetour').onclick=fermerProjet;
+$('projetCorps').addEventListener('change',async ev=>{const c=ev.target.closest('[data-tf]');if(!c)return;const id=c.dataset.tf,v=c.checked,k=carteProjet;
+  try{await changerProjet(k,p=>{const t=p.taches.find(x=>x.id===id);if(t){t.fait=v;if(v)t.date_fait=today;else delete t.date_fait}return p});
+    const q=$('projetCorps').querySelector(`[data-tf="${CSS.escape(id)}"]`);if(q)q.focus();status(v?'Tâche faite.':'Tâche remise à faire.')}
+  catch(e){c.checked=!v;status('Non enregistré : '+e.message)}});
+$('projetCorps').addEventListener('toggle',ev=>{if(ev.target.classList&&ev.target.classList.contains('pfaites'))faitesVu=ev.target.open},true);
+$('projetCorps').addEventListener('click',async ev=>{
+  const x=ev.target.closest('[data-tx]');
+  if(x){if(!x.classList.contains('armed')){x.classList.add('armed');x.textContent='Retirer ?';x.setAttribute('aria-label',x.getAttribute('aria-label')+' : confirmer');return}
+    const id=x.dataset.tx;try{await changerProjet(carteProjet,p=>{p.taches=p.taches.filter(t=>t.id!==id);return p});status('Tâche retirée.')}catch(e){status(e.message)}return}
+  const j=ev.target.closest('[data-pjj]');
+  if(j){const k=j.dataset.pjj,f=k.startsWith('e:')?k:'j:'+k.slice(2);navEtape(()=>{carteProjet=null;vueFin='patrimoine';view='patrimoine';carteCredit=null;carteCompte=null;filtre=f;query='';$('q').value='';shown=80;render()});allerJournal('journal');return}
+  const o=ev.target.closest('[data-pjop]');if(o){startEdit(o.dataset.pjop);return}
+  const cx=ev.target.closest('[data-cx]');
+  if(cx){if(!cx.classList.contains('armed')){cx.classList.add('armed');cx.textContent='Retirer ?';cx.setAttribute('aria-label',cx.getAttribute('aria-label')+' : confirmer');return}
+    const id=cx.dataset.cx;try{await changerProjet(carteProjet,p=>{p.contrats=(p.contrats||[]).filter(c=>c.id!==id);return p});status('Contrat retiré.')}catch(e){status(e.message)}return}
+  const d=ev.target.closest('[data-pjdep]');if(d){depenseProjet(d.dataset.pjdep,d.dataset.pjp,d.dataset.pjc);return}
+  const e=ev.target.closest('[data-evdep]');if(e){depenseEvt(e.dataset.evdep);return}
+  const m=ev.target.closest('[data-pjmod]');if(m)modifierProjet(m.dataset.pjmod)});
+/* nommer le projet (07/12) */
+$('projetCorps').addEventListener('submit',async ev=>{if(ev.target.id!=='pjNomForm')return;ev.preventDefault();const f=ev.target,nom=$('pjNom').value.trim();
+  if(!nom)return f.querySelector('.ptmsg').textContent='Écrivez un nom.';
+  try{await changerProjet(carteProjet,p=>{p.nom=nom;return p});status(`Projet nommé : ${nom}.`)}catch(e){f.querySelector('.ptmsg').textContent=e.message}});
+/* nouveau contrat (07/12) : nom, montant convenu, contact */
+$('projetCorps').addEventListener('submit',async ev=>{if(ev.target.id!=='ctrForm')return;ev.preventDefault();const f=ev.target,msg=t=>{f.querySelector('.ptmsg').textContent=t};
+  const nom=$('cNom').value.trim(),m=montantSaisi($('cMont').value.trim()),contact=$('cCont').value.trim();
+  if(!nom)return msg('Nommez le contrat (maçon, menuisier…).');if(!(m>0))return msg(`Montant convenu invalide (${U_SAISIE()}).`);
+  try{await changerProjet(carteProjet,p=>{const pris=new Set((p.contrats||[]).map(c=>c.id));p.contrats=(p.contrats||[]).concat([{id:nouvelId(nom,pris),nom,montant:Math.round(m),...(contact?{contact}:{})}]);return p});
+    const c=$('cNom');if(c)c.focus();status(`Contrat ajouté : ${nom}.`)}catch(e){msg(e.message)}});
+$('projetCorps').addEventListener('submit',async ev=>{if(ev.target.id!=='tacheForm')return;ev.preventDefault();const f=ev.target,msg=t=>{f.querySelector('.ptmsg').textContent=t};
+  const texte=$('tTexte').value.trim(),c=$('tCout').value.trim(),cout=c?montantSaisi(c):0;
+  if(!texte)return msg('Écrivez la tâche.');if(!(cout>=0))return msg(`Coût invalide (${U_SAISIE()}).`);
+  try{await changerProjet(carteProjet,p=>{p.taches.push({id:nouvelIdOp(),texte,fait:false,...(cout>0?{cout:Math.round(cout)}:{})});return p});
+    const t=$('tTexte');if(t)t.focus();status(`Tâche ajoutée : ${texte}.`)}catch(e){msg(e.message)}});
+/* ouvrir la fiche d'un projet dans menu ≡ › Événements et projets */
+function modifierProjet(k){navEtape(()=>{view='donnees';if(!evtDirty)openEvt();showTab('tEvt');render()});
+  setTimeout(()=>{const r=k.startsWith('e:')?$('evtList').querySelector(`.evrow[data-id="${CSS.escape(k.slice(2))}"]`):$('pjList').querySelector(`.pjrow[data-id="${CSS.escape(k.slice(2))}"]`);
+    if(!r)return;const b=r.querySelector('.fmod');if(b&&!r.classList.contains('edit'))b.click();r.scrollIntoView({block:'center',behavior:doux()})},0)}
+/* nouveau projet sur un bien : fiche vierge dans menu ≡ › Événements et projets, le bien déjà choisi */
+function nouveauProjet(bid){navEtape(()=>{view='donnees';if(!evtDirty)openEvt();showTab('tEvt');render()});
+  setTimeout(()=>{$('pjAdd').click();const r=$('pjList').lastElementChild;if(!r||!bid)return;const s=r.querySelector('.jBien');if(s&&BIEN[bid]){s.value=bid;r.querySelector('.jNom').focus()}},0)}
+document.addEventListener('click',ev=>{const t=ev.target.closest('[data-pj],[data-pjnouv]');if(!t)return;ev.preventDefault();if(t.dataset.pj)ouvrirProjet(t.dataset.pj);else nouveauProjet(t.dataset.pjnouv)});
 
 /* ================= vue Foyer (Mes finances › Foyer, 2026-11-27) =================
    Dépenses (courantes et exceptionnelles, vos comptes, depuis le début du suivi) réparties selon « pour » : le commun de

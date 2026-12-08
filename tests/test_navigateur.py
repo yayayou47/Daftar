@@ -84,7 +84,18 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
      await geste(300,100);const m1=cur.y*12+cur.m;await geste(100,300);const m2=cur.y*12+cur.m;
      if(m1===m0+1&&m2===m0)vu.push('balayage')}
     // projet : « Investir » ouvre Une opération en investissement dans le bien du projet
-    {const pj=BIENS.find(x=>x.projet&&x.projet.budget);if(pj){depenseProjet(pj.id);await pause();if($('fNat').value==='investissement'&&$('fBien').value===pj.id)vu.push('pjdep');resetForm()}}
+    // projets (06/12) : plusieurs projets sur un bien ; « Investir » d'un projet le choisit dans Une opération ; sa carte (Mes
+    // biens) montre ce qui reste à faire : une tâche ajoutée puis cochée (pas en démo : ses écritures n'y finissent pas en
+    // temps virtuel) ; « Retour » ramène à Mes biens
+    {const b=BIENS.find(x=>(x.projets||[]).length>=2);if(b){const p2=b.projets[1];depenseProjet(b.id,p2.id);await pause();
+      if($('fNat').value==='investissement'&&$('fBien').value===b.id&&!$('wProjet').hidden&&$('fProjet').value===p2.id)vu.push('pjdep');resetForm();
+      document.getElementById('aBiens').click();await pause();const c=document.querySelector(`#hubList [data-pj="b:${b.id}:${p2.id}"]`);
+      if(c){c.click();await pause();const seule=!$('projetPanel').hidden&&$('biensHub').hidden,tache=()=>((BIEN[b.id].projets.find(p=>p.id===p2.id)||{}).taches||[]).find(x=>x.texte==='Acheter le portail');
+        if(!MODE_DEMO){$('tTexte').value='Acheter le portail';$('tacheForm').requestSubmit()}for(let i=0;i<20&&!MODE_DEMO&&!tache();i++)await pause();const t=tache();
+        const cb=t&&document.querySelector(`#projetCorps [data-tf="${t.id}"]`);if(cb){cb.click();for(let i=0;i<20&&!(tache()||{}).fait;i++)await pause()}
+        const fait=!!(tache()||{}).fait;$('projetRetour').click();await pause();
+        diag.push('projet : '+JSON.stringify({seule,ajout:!!t,fait,retour:!carteProjet,msg:(document.querySelector('#projetCorps .ptmsg')||{}).textContent}));
+        if(seule&&(MODE_DEMO||(t&&fait))&&!carteProjet&&!$('biensHub').hidden)vu.push('projetCarte')}}}
     // repères de vidange : dans Engins, pour l'engin affiché
     document.getElementById('aVeh').click();await pause();document.getElementById('vidModif').click();await pause();
     if(!document.getElementById('vidPanel').hidden&&document.getElementById('sInt').value)vu.push('vidange');
@@ -299,7 +310,7 @@ class Navigateur(unittest.TestCase):
         if not autonome:   # corbeille et retour par type : mode ordinateur seulement (voir le parcours)
             for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel"):
                 self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b.get("diag")))
-        for etape in ("hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "histCompte", "litres"):
+        for etape in ("hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "projetCarte", "histCompte", "litres"):
             self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b_diag))
 
     def test_ordinateur(self):

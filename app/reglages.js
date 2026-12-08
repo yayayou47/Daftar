@@ -247,7 +247,7 @@ $('evtSave').onclick=async()=>{
   for(const r of $('evtList').querySelectorAll('.evrow')){const nom=r.querySelector('.eNom').value.trim();if(!nom)continue;
     const b=r.querySelector('.eBud').value.trim(),bud=b?montantSaisi(b):0;if(!(bud>=0)){$('evtMsg').textContent=`Budget invalide pour ${nom}.`;return}
     out.push({id:r.dataset.id||nouvelId(nom,pris),nom,type:r.querySelector('.eType').value,debut:r.querySelector('.eDeb').value,fin:r.querySelector('.eFin').value,budget:bud,mots:mots(r.querySelector('.eMots').value),
-      note:r.querySelector('.eNote').value.trim(),statut:r.querySelector('.eStat').value})}
+      note:r.querySelector('.eNote').value.trim(),statut:r.querySelector('.eStat').value,taches:(EVT[r.dataset.id]||{}).taches||[]})}   // tâches (06/12) : gérées dans la carte du projet
   try{await api.params({evenements:out});evtDirty=false;await charger();$('evtMsg').textContent='Événements enregistrés.'}catch(e){$('evtMsg').textContent=e.message}
 };
 $('revSave').onclick=async()=>{

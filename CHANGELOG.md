@@ -4,6 +4,33 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## Non publié
+
+## 1.4.31 — 2026-12-08
+
+- Projets : un bien peut avoir plusieurs projets, chacun avec son nom, son budget, son échéance et son suivi (par exemple
+  la maçonnerie d'une maison à part). Dans Une opération, le champ « Projet » (visible dès que le bien a un projet)
+  choisit celui que l'investissement finance (des briques pour la chambre, par exemple) ; il est reconnu par un mot de son nom dans le libellé (« ciment clôture »).
+  Sans choix (« — aucun projet — »), l'investissement ne compte pour aucun projet : frais de géomètre, achat du terrain…
+  Un projet se nomme dans sa fiche ou directement dans sa carte (proposé d'emblée s'il n'a pas de nom).
+- Suivi d'un projet : touchez un projet (Mes biens › Projets, vue Maison, ou « Suivi » dans les réglages) pour ouvrir sa
+  carte : budget, dépensé, reste du budget, échéance, avancement, responsable, et « Ce qui reste à faire », une liste de
+  tâches à cocher, avec un coût estimé facultatif comparé au reste du budget. Le journal du projet s'y affiche (ses
+  opérations seulement, avec le total cumulé ; une ligne touchée s'ouvre pour être modifiée), avec « Voir au journal ».
+  Les projets sans bien (voyage, études…) ont la même carte.
+- Contrats payés par tranches : un projet peut avoir plusieurs contrats (le maçon à 180 000 FCFA, le menuisier…), chacun
+  avec son montant convenu. Chaque paiement désigne son contrat (champ « Contrat payé » de Une opération, reconnu par un mot
+  de son nom dans le libellé) : la carte du projet montre, par contrat, le payé, le reste à payer et un bouton « Payer »
+  (libellé « tranche 3 … » préparé). Les matériaux du même projet comptent dans son dépensé, pas dans un contrat.
+- Icônes des rubriques d'un projet : contrats, ce qui reste à faire, déjà fait, journal du projet, renommer ; projets
+  en cours (carte du bien) et projets de la vue Maison.
+- Carte d'un bien : ses projets en cours s'affichent dessous (Mes biens et Patrimoine) ; un projet touché ouvre son suivi.
+  Dans Mes biens, le groupe « Projets » ne garde que les projets sans bien.
+- Vue Maison : le budget des projets (somme de leurs budgets) est comparé aux investissements qui leur sont rattachés ;
+  chaque projet est listé avec sa jauge.
+- Export Excel (Maison) : feuille « Projets » (budget, dépensé, reste, tâches restantes, coût estimé, total des contrats et
+  reste à payer, responsable).
+
 ## 1.4.30 — 2026-12-05
 
 - Message d'annulation (« Annuler » en haut de l'écran) : 3 secondes au lieu de 5 (toujours en pause sous le doigt ou la souris).

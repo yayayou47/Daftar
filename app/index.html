@@ -75,6 +75,10 @@
     <symbol id="i-horloge" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
     <symbol id="i-annuler" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
     <symbol id="i-origine" viewBox="0 0 24 24"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.5"/><path d="M3.5 3.5v5h5"/></symbol>
+    <symbol id="i-contrat" viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4"/><path d="M9 11h7M9 14.5h4"/><path d="M9 18.5c1-1.4 1.8-1.4 2.4 0s1.4 1.4 2.4-.3"/></symbol>
+    <symbol id="i-liste" viewBox="0 0 24 24"><path d="M4 6.5l1.5 1.5L8 5.5"/><path d="M4 12.5l1.5 1.5L8 11.5"/><rect x="4" y="17" width="3.5" height="3.5" rx=".6"/><path d="M11 7h9M11 13h9M11 19h6"/></symbol>
+    <symbol id="i-coche" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M8 12.3l2.7 2.7L16 9.5"/></symbol>
+    <symbol id="i-journal" viewBox="0 0 24 24"><rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8.5 8h7M8.5 12h7M8.5 16h4"/></symbol>
     <symbol id="i-crayon" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></symbol>
     <symbol id="i-excel" viewBox="0 0 24 24"><rect x="2" y="3" width="14" height="18" rx="2.2" fill="#1d6f42" stroke="none"/><path d="M5.6 8.2l6.8 7.6M12.4 8.2l-6.8 7.6" stroke="#fff" stroke-width="2.2"/><path d="M14 12h7.5M18.5 8.7 21.8 12l-3.3 3.3"/></symbol>
   </defs>
@@ -214,7 +218,12 @@
   <section class="panel" aria-labelledby="hubTitre" id="biensHub" hidden>
     <div class="phead"><h2 class="sub" id="hubTitre">Mes biens</h2><span class="hint">touchez un bien pour l'ouvrir (Modifier, Vendre : dans sa fiche)</span></div>
     <div id="hubList"></div>
-    <div class="row hubact"><button type="button" class="btn ghost" id="hubBien"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Ajouter un bien</span></button><span class="hint">engin, maison, terrain… : le type se choisit dans la fiche</span></div>
+    <div class="row hubact"><button type="button" class="btn ghost" id="hubBien"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Ajouter un bien</span></button><button type="button" class="btn ghost" id="hubProjet" data-pjnouv=""><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-plus"/></svg><span>Nouveau projet</span></button><span class="hint">engin, maison, terrain… : le type se choisit dans la fiche</span></div>
+  </section>
+
+  <section class="panel" aria-labelledby="projetTitre" id="projetPanel" hidden>
+    <div class="retmenu"><button type="button" class="btn ghost" id="projetRetour" aria-label="Retour">‹ Retour</button><h2 id="projetTitre" class="titrepage" tabindex="-1"></h2></div>
+    <div id="projetCorps"></div>
   </section>
   <section class="dash" aria-label="Vidange" id="vehDash" hidden>
     <div class="odo">
@@ -354,6 +363,8 @@
       <div class="field full" id="wRecu" hidden><label class="check"><input type="checkbox" id="fRecu"> <span>Argent reçu (emprunt) <span class="hint">(coché : la somme est entrée sur un compte et se rembourse sans être une dépense ; décoché : achat à crédit, rien ne bouge tant que vous n'avez pas payé, et le paiement sera une dépense)</span></span></label></div>
       <div class="field" id="wEch" hidden><label class="label" for="fEch">Échéance (facultatif)</label><input type="date" id="fEch"></div>
       <div class="field" id="wBien" hidden><label class="label" for="fBien">Bien</label><select id="fBien"></select><span class="hint" id="fBienHint" aria-live="polite"></span></div>
+      <div class="field" id="wProjet" hidden><label class="label" for="fProjet">Projet</label><select id="fProjet"></select></div>
+      <div class="field full" id="wContrat" hidden><label class="label" for="fContrat">Contrat payé</label><select id="fContrat"></select><p class="hint" id="fContratHint" aria-live="polite"></p></div>
       <div class="field full" id="wAchat" hidden><label class="check"><input type="checkbox" id="fAchat"> <span>Achat du bien lui-même <span class="hint">(son prix d'achat : compté une seule fois dans le coût de revient)</span></span></label><p class="hint" id="fAchatHint" aria-live="polite"></p></div>
       <fieldset class="full vehf" id="wVeh" hidden><legend class="label">Véhicule</legend>
         <div class="field" id="wVehSel" hidden><label class="label" for="fVeh">Engin</label><select id="fVeh"></select></div>
@@ -441,7 +452,7 @@
     <div id="evtList" class="evlist"></div>
     <div class="row"><button class="btn ghost" type="button" id="evtAdd">+ Ajouter un événement</button><button class="btn" type="button" id="evtSave">Enregistrer les événements</button><span id="evtMsg" class="muted" role="status"></span></div>
     <div class="phead"><h3 class="sub">Projets</h3><span class="hint">Construction d'une maison, aménagement d'un terrain, achat d'un engin…</span></div>
-    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Un projet <b>sur un bien</b> se rattache à une maison ou à tout autre bien (terrain, engin…) : ses dépenses sont des <b>investissements</b> dans ce bien, elles s'ajoutent à sa valeur. Un projet <b>sans bien</b> (voyage, vacances, études) n'achète rien qui reste : c'est un <b>événement</b> (type Projet, Voyage, Études), ajouté à la liste des événements ci-dessus ; ses dépenses sont exceptionnelles, suivies contre son budget. Le budget (<span class="uS-court"></span>), l'échéance et la note servent aux perspectives : pour une maison, dans Mes biens › Maison. « Maison » donne au bien le carnet des travaux.</div></details>
+    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Un projet <b>sur un bien</b> se rattache à une maison ou à tout autre bien (terrain, engin…) : ses dépenses sont des <b>investissements</b> dans ce bien, elles s'ajoutent à sa valeur. Un projet <b>sans bien</b> (voyage, vacances, études) n'achète rien qui reste : c'est un <b>événement</b> (type Projet, Voyage, Études), ajouté à la liste des événements ci-dessus ; ses dépenses sont exceptionnelles, suivies contre son budget. Un même bien peut avoir <b>plusieurs projets</b>, chacun avec son nom, son budget et son suivi (par exemple la maçonnerie d'une maison à part) : dans Une opération, le champ <b>Projet</b> choisit celui que l'investissement finance ; sans choix, il compte pour le <b>premier</b> projet du bien. Touchez « Suivi » (ou le projet dans Mes biens) pour voir ce qui est dépensé, le reste du budget et <b>ce qui reste à faire</b> : une liste de tâches à cocher, avec un coût estimé facultatif. Le budget (<span class="uS-court"></span>), l'échéance et la note servent aussi aux perspectives de la vue Maison. Le type « Maison » (fiche du bien) donne le carnet des travaux.</div></details>
     <div id="pjList" class="evlist"></div>
     <div id="pjLibres"></div>
     <div class="row"><button class="btn ghost" type="button" id="pjAdd">+ Projet sur un bien</button><button class="btn ghost" type="button" id="pjAddLibre">+ Projet sans bien (voyage, études…)</button><button class="btn" type="button" id="pjSave">Enregistrer les projets</button><span id="pjMsg" class="muted" role="status"></span></div>

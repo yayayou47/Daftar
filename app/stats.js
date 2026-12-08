@@ -410,11 +410,16 @@ function feuillesMaison(X){
   const ligne=(lab,it)=>{const c={};it.forEach(e=>{const k=e.cat_maison||'autre';c[k]=(c[k]||0)+e.montant});return [lab,...used.map(x=>c[x.id]||0),sum(it)]};
   F.push(['Récap maison',feuille(X,[["Année",...used.map(c=>c.l),"Total (CFA)"]].concat(ans.map(y=>ligne(y,mo.filter(e=>e.date.startsWith(y)))),[ligne('Total',mo)]),[10].concat(used.map(()=>16),[13]),
     Object.fromEntries(used.map((_,i)=>[String.fromCharCode(66+i),'#,##0']).concat([[String.fromCharCode(66+used.length),'#,##0']])))]);
-  if(m){const s=etatBien(m),pj={budget:0,echeance:'',note:'',...(m.projet||{})};
+  if(m){const s=etatBien(m),PS=m.projets||[],pj={budget:0,echeance:'',note:'',...(PS[0]||{}),budget:PS.reduce((a,p)=>a+(+p.budget||0),0)};
     F.push(['Projet',feuille(X,[["Élément","Valeur"],["Bien",m.nom],["Date d'achat",m.date_achat?dmy(m.date_achat):null],["Prix du terrain (CFA)",m.prix_achat],["Travaux (CFA)",s.I],["Coût de revient (CFA)",s.cout],
       ["Valeur actuelle (CFA)",s.V],["Estimée le",s.est?dmy(s.est.date):null],["Plus/moins-value (CFA)",s.pv],["Taux annuel moyen",s.taux],["Budget des travaux (CFA)",pj.budget||null],
       ["Reste à investir (CFA)",pj.budget?Math.max(0,pj.budget-s.I):null],["Échéance",pj.echeance?dmy(pj.echeance):null],["Note",pj.note||null]],[26,30],{B:'#,##0'})]);
     const ws=F[F.length-1][1];if(ws.B10&&typeof ws.B10.v==='number')ws.B10.z='0.0%'}
+  // projets de tous les biens et projets sans bien (06/12) : budget, dépensé, reste, ce qui reste à faire
+  const PJ=tousProjets();
+  if(PJ.length)F.push(['Projets',feuille(X,[["Projet","Bien","Statut","Budget (CFA)","Dépensé (CFA)","Reste du budget (CFA)","Échéance","Tâches faites","Reste à faire","Coût estimé du reste (CFA)","Contrats (CFA)","Reste à payer des contrats (CFA)","Responsable"]].concat(PJ.map(P=>{const T=etatTaches(P.pj.taches),b=P.pj.budget||0;
+    return [P.nom,P.bien?P.bien.nom:'(sans bien)',STATUTS_PJ[P.pj.statut]||null,b||null,P.dep,b?b-P.dep:null,P.ech?dmy(P.ech):null,T.n?`${T.faites} / ${T.n}`:null,T.afaire.map(t=>t.texte).join(' ; ')||null,T.coutReste||null,(C=>C.length?C.reduce((a,x)=>a+x.c.montant,0):null)(etatContrats(P)),(C=>C.length?resteContrats(C):null)(etatContrats(P)),P.pj.responsable||null]})),
+    [26,20,12,14,14,16,11,10,40,16,14,16,18],{D:'#,##0',E:'#,##0',F:'#,##0',J:'#,##0',K:'#,##0',L:'#,##0'})]);
   return {feuilles:F,nom:'maison'};
 }
 const EXPORTS={tout:{l:'Tout (toutes les rubriques)'},fin:{l:'Mes finances',f:feuillesFinancier},veh:{l:'Engins',f:feuillesVehicule},mai:{l:'Maison',f:feuillesMaison}};

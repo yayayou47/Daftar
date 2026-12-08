@@ -461,23 +461,55 @@ travaux par année ou par mois et par catégorie (arrosage, eau-pompe-forage,
 maçonnerie, matériaux, main-d'œuvre, électricité, administratif…),
 perspectives (budget du projet, reste à investir, date d'achèvement au
 rythme actuel, effort mensuel pour tenir l'échéance, valeur projetée) et
-journal des travaux. Le projet se règle dans Données et réglages ›
+journal des travaux. Les projets se règlent dans Données et réglages ›
 Événements et projets › Projets : un projet se rattache à une maison ou à
-tout autre bien (terrain, engin…), avec budget, échéance, description,
-statut (à l'étude, en cours, en pause, terminé), début des travaux,
-avancement des travaux (%) et responsable (maçon, entrepreneur) avec son
-contact ; l'avancement donne une estimation du coût final (investi ÷ part
-réalisée), comparée au budget. Un projet SANS bien (voyage, vacances,
-études) se crée avec « + Projet sans bien » : c'est un événement (type
-Projet, Voyage ou Études), avec description, statut, dates et budget ; ses
-dépenses sont exceptionnelles (rien n'est acheté qui reste) ; « + Dépense »
-sur sa ligne les rattache, et la ligne montre le dépensé face au budget.
-Ses
-dépenses sont les investissements dans ce bien : « + Dépense » (dans la liste
-des projets, ou dans Mes biens › Maison) ouvre Une opération réglée en
-Investissement dans ce bien ; une note qui contient un mot-clé du bien
-(« forage terrain », « pompe »…) est aussi reconnue comme dépense du
-projet. « Maison » donne au bien le carnet des travaux.
+tout autre bien (terrain, engin…), avec un nom, un budget, une échéance,
+une description, un statut (à l'étude, en cours, en pause, terminé), le
+début des travaux, l'avancement des travaux (%) et un responsable (maçon,
+entrepreneur) avec son contact ; l'avancement donne une estimation du coût
+final (investi ÷ part réalisée), comparée au budget.
+
+Un même bien peut avoir PLUSIEURS projets (la construction d'une maison et,
+à part, sa maçonnerie ou sa clôture). Leurs dépenses sont des
+investissements dans le bien : « Investir » (sur le projet, dans la fiche du
+bien ou dans Mes biens › Maison) ouvre Une opération réglée en
+Investissement ; le champ « Projet » (visible dès que le bien a un
+projet) choisit celui qui est financé (des briques pour la chambre), et un mot du nom du projet dans la
+note le choisit tout seul (« ciment clôture »). Sans choix (« — aucun
+projet — »), l'investissement ne compte pour AUCUN projet (frais de
+géomètre, achat du terrain…). Un projet se nomme dans sa fiche, ou en haut
+de sa carte (proposé d'emblée s'il n'a pas de nom). Une note qui
+contient un mot-clé du bien (« forage terrain », « pompe »…) est reconnue
+comme investissement dans ce bien. « Maison » donne au bien le carnet des
+travaux ; le budget des travaux y est la somme des budgets de ses projets.
+
+Les projets en cours d'un bien s'affichent sous sa carte (Mes biens et
+Patrimoine). Suivi d'un projet : touchez-le (sous la carte du bien, vue
+Maison, ou « Suivi » dans la liste des projets). Sa carte montre le budget,
+le dépensé, le reste du budget, l'échéance, l'avancement, le responsable,
+le JOURNAL DU PROJET (ses opérations seulement, avec le total cumulé ; une
+ligne touchée s'ouvre pour être modifiée ; « Voir au journal ») et CE QUI
+RESTE À FAIRE : une
+liste de tâches (« coffrage », « crépissage »…), avec un coût estimé
+facultatif, à cocher au fur et à mesure ; le coût estimé de ce qui reste
+est comparé au reste du budget.
+
+Contrats payés par tranches : dans la carte d'un projet, section
+« Contrats », ajoutez chaque contrat avec son montant convenu (le maçon :
+180 000 FCFA ; le menuisier…). Un projet peut en avoir plusieurs. Chaque
+paiement désigne son contrat (champ « Contrat payé » de Une opération ; un
+mot du nom du contrat dans la note le choisit : « tranche maçon ») : la
+carte montre, pour chaque contrat, le payé, le reste à payer et un bouton
+« Payer » qui prépare l'opération (« tranche 3 Maçon Adam Issa »). Les
+matériaux du même projet (briques, sable) comptent dans son dépensé, pas
+dans un contrat. Un contrat déjà payé en partie ne peut pas être retiré.
+
+Un projet SANS bien (voyage, vacances, études) se crée avec « + Projet sans
+bien » : c'est un événement (type Projet, Voyage ou Études), avec
+description, statut, dates et budget ; ses dépenses sont exceptionnelles
+(rien n'est acheté qui reste) ; « + Dépense » sur sa ligne les rattache, et
+la ligne montre le dépensé face au budget. Il a la même carte de suivi,
+avec ses tâches.
 
 
 9. CORRIGER, ANNULER, EXPORTER

@@ -180,7 +180,8 @@ ENGINS = ("voiture", "moto", "bus", "camion", "groupe", "autre")   # type d'un b
 
 # ---------------------------------------------------------------- v4 : carnet de la maison
 # Un bien marqué « maison » (terrain, construction) : ses investissements portent cat_maison ; le bien porte
-# projet = {budget (CFA, 0 = non fixé), echeance (AAAA-MM-JJ ou ""), note}.
+# projets = [{id, nom, budget (CFA, 0 = non fixé), echeance (AAAA-MM-JJ ou ""), note, suivi, taches}] (06/12 ; avant : un seul
+# « projet », lu comme le projet « p1 », voir projets_de).
 CAT_MAISON = ("terrain", "administratif", "arrosage", "eau", "maconnerie", "materiaux", "electricite", "main-oeuvre", "autre")
 MOTS_CAT_MAISON = [   # ordre significatif : le premier qui correspond l'emporte (« arrosage et trou » = arrosage)
     ("terrain", ["achat terrain", "bornage", "lotissement"]),
@@ -1025,6 +1026,19 @@ def nettoyer(doc, d):
             # achat du bien lui-même (2026-12-01, demande de l'utilisateur) : la sortie d'argent du prix d'achat, notée au
             # journal ; le coût de revient ne le compte qu'une fois (prix d'achat du bien, sinon ces opérations)
             out["achat"] = True
+        elif nature == "investissement" and doc.get("projet") not in (None, ""):
+            # projet du bien (2026-12-06, demande de l'utilisateur : plusieurs projets par bien, la maçonnerie à part) ;
+            # sans projet, l'investissement ne compte pour aucun projet (règle de l'utilisateur, 2026-12-07)
+            b = next((x for x in d.get("parametres", {}).get("biens", []) if x.get("id") == out["bien"]), {})
+            if doc["projet"] not in [p.get("id") for p in projets_de(b)]:
+                raise ValueError("Projet inconnu pour ce bien : %s" % doc["projet"])
+            out["projet"] = doc["projet"]
+            if doc.get("contrat") not in (None, ""):
+                # paiement d'un contrat du projet (2026-12-07 : le maçon payé par tranches ; plusieurs contrats par projet)
+                pj = next(p for p in projets_de(b) if p.get("id") == doc["projet"])
+                if doc["contrat"] not in [c.get("id") for c in pj.get("contrats") or [] if isinstance(c, dict)]:
+                    raise ValueError("Contrat inconnu pour ce projet : %s" % doc["contrat"])
+                out["contrat"] = doc["contrat"]
     if nature in ("depense", "paiement") and doc.get("dette") not in (None, ""):
         # paiement d'une dette (2026-12-02) : lien vers l'opération « dette » qu'il réduit
         if not RE_ID_DETTE.match(str(doc["dette"])):
@@ -1172,6 +1186,9 @@ def nettoyer_evenements(liste, d):
             raise ValueError("%s : la fin précède le début." % nom)
         if x.get("statut") in STATUTS_PROJET:
             ev["statut"] = x["statut"]   # projet sans bien (voyage, études…), 2026-12-04 : même statut qu'un projet
+        taches = nettoyer_taches(x.get("taches"), nom)
+        if taches:
+            ev["taches"] = taches   # ce qui reste à faire (06/12), comme un projet sur un bien
         out.append(ev)
     manquants = {o.get("evenement") for o in d.get("operations", []) if o.get("evenement")} - vus
     if manquants:
@@ -1351,6 +1368,72 @@ def nettoyer_suivi_projet(pj, nom):
     return out
 
 
+def projets_de(b):
+    """Projets d'un bien (2026-12-06, demande de l'utilisateur : plusieurs projets nommés par bien, ex. la maçonnerie d'une
+    maison à part) : liste « projets ». L'ancien champ « projet » (un seul, avant le 06/12) vaut le projet « p1 » ; celui,
+    vide, qu'une maison gardait toujours ne compte pas."""
+    if isinstance(b.get("projets"), list):
+        return b["projets"]
+    pj = b.get("projet")
+    if isinstance(pj, dict) and (not b.get("maison") or pj.get("budget") or pj.get("echeance") or pj.get("note")
+                                 or any(pj.get(k) not in (None, "") for k in ("debut", "statut", "avancement", "responsable", "contact"))):
+        return [dict(pj, id="p1")]
+    return []
+
+
+def nettoyer_contrats(liste, nom):
+    """Contrats d'un projet (2026-12-07, demande de l'utilisateur : le maçon à 180 000 payé par tranches, plusieurs contrats
+    par projet) : [{id, nom, montant, contact}] ; chaque paiement (investissement) désigne son contrat (« contrat »)."""
+    if liste in (None, ""):
+        return []
+    if not isinstance(liste, list) or len(liste) > 50:
+        raise ValueError("Liste des contrats invalide pour %s." % nom)
+    out, vus = [], set()
+    for c in liste:
+        if not isinstance(c, dict):
+            raise ValueError("Contrat invalide pour %s." % nom)
+        cid = str(c.get("id") or "").strip()
+        if not RE_ID.match(cid) or cid in vus:
+            raise ValueError("Identifiant de contrat invalide pour %s : %s" % (nom, cid))
+        vus.add(cid)
+        n = texte(c.get("nom"), 60)
+        if not n:
+            raise ValueError("Un contrat de %s n'a pas de nom." % nom)
+        y = {"id": cid, "nom": n, "montant": montant_positif(c.get("montant"), "Montant du contrat « %s »" % n)}
+        ct = texte(c.get("contact"), 40)
+        if ct:
+            y["contact"] = ct
+        out.append(y)
+    return out
+
+
+def nettoyer_taches(liste, nom):
+    """Ce qui reste à faire dans un projet (2026-12-06) : [{id, texte, fait, date_fait, cout (estimé, facultatif)}]."""
+    if liste in (None, ""):
+        return []
+    if not isinstance(liste, list) or len(liste) > 300:
+        raise ValueError("Liste des tâches invalide pour %s." % nom)
+    out, vus = [], set()
+    for t in liste:
+        if not isinstance(t, dict):
+            raise ValueError("Tâche invalide pour %s." % nom)
+        tid = str(t.get("id") or "").strip()
+        if not RE_ID.match(tid) or tid in vus:
+            raise ValueError("Identifiant de tâche invalide pour %s : %s" % (nom, tid))
+        vus.add(tid)
+        tx = texte(t.get("texte"), 120)
+        if not tx:
+            raise ValueError("Une tâche de %s n'a pas de texte." % nom)
+        y = {"id": tid, "texte": tx, "fait": t.get("fait") is True}
+        fd = str(t.get("date_fait") or "")
+        if y["fait"] and RE_DATE.match(fd):
+            y["date_fait"] = fd
+        if t.get("cout") not in (None, "", 0, False):
+            y["cout"] = montant_positif(t.get("cout"), "Coût de la tâche « %s »" % tx)
+        out.append(y)
+    return out
+
+
 def nettoyer_biens(liste, d):
     biens, vus = [], set()
     postes = ids_postes(d)
@@ -1394,17 +1477,41 @@ def nettoyer_biens(liste, d):
                 biens[-1]["carburant"] = x["carburant"]
             if x.get("prix_litre") not in (None, "", 0):
                 biens[-1]["prix_litre"] = montant_positif(x.get("prix_litre"), "Prix du litre de %s" % nom)
-        if x.get("maison") or x.get("projet"):
-            # projet (budget, échéance, note) : toujours pour une maison ; pour tout autre bien s'il en a un (2026-11-27)
-            pj = x.get("projet") or {}
+        if x.get("maison"):
+            biens[-1]["maison"] = True
+        projets, pids = [], set()
+        for pj in projets_de(x):
+            if not isinstance(pj, dict):
+                raise ValueError("Projet invalide pour %s." % nom)
+            pid = str(pj.get("id") or "").strip()
+            if not RE_ID.match(pid) or pid in pids:
+                raise ValueError("Identifiant de projet invalide pour %s : %s" % (nom, pid))
+            pids.add(pid)
             ech = str(pj.get("echeance") or "")
             if ech and not RE_DATE.match(ech):
                 raise ValueError("Échéance du projet invalide pour %s." % nom)
-            if x.get("maison"):
-                biens[-1]["maison"] = True
-            biens[-1]["projet"] = {"budget": montant_positif(pj.get("budget") or 0, "Budget du projet", zero=True),
-                                   "echeance": ech, "note": texte(pj.get("note"), 300)}
-            biens[-1]["projet"].update(nettoyer_suivi_projet(pj, nom))
+            p = {"id": pid, "nom": texte(pj.get("nom"), 60), "budget": montant_positif(pj.get("budget") or 0, "Budget du projet", zero=True),
+                 "echeance": ech, "note": texte(pj.get("note"), 300)}
+            p.update(nettoyer_suivi_projet(pj, nom))
+            taches = nettoyer_taches(pj.get("taches"), nom)
+            if taches:
+                p["taches"] = taches
+            contrats = nettoyer_contrats(pj.get("contrats"), nom)
+            if contrats:
+                p["contrats"] = contrats
+            payes = sorted({o.get("contrat") for o in d.get("operations", []) if o.get("nature") == "investissement"
+                            and o.get("bien") == bid and o.get("projet") == pid and o.get("contrat")} - {c["id"] for c in contrats})
+            if payes:
+                raise ValueError("Impossible de retirer un contrat de %s qui a des paiements : %s" % (nom, ", ".join(payes)))
+            projets.append(p)
+        if len(projets) > 50:
+            raise ValueError("Trop de projets pour %s (50 au plus)." % nom)
+        if projets:
+            biens[-1]["projets"] = projets
+        orphelins = sorted({o.get("projet") for o in d.get("operations", []) if o.get("nature") == "investissement"
+                            and o.get("bien") == bid and o.get("projet")} - pids)
+        if orphelins:
+            raise ValueError("Impossible de retirer un projet de %s qui a des investissements : %s" % (nom, ", ".join(orphelins)))
     manquants = ({o.get("bien") for o in d.get("operations", []) if o.get("nature") in ("investissement", "cession")}
                  | {o.get("vehicule") for o in d.get("operations", []) if o.get("vehicule")}) - vus
     if manquants:
