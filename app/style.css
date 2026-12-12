@@ -754,6 +754,7 @@ span.jcredit.tagc{padding:2.1px 8.4px;font-size:.74rem;margin-top:-2.1px}
 .pctr-b:hover b{text-decoration:underline}.pctr-b .chev{font-family:var(--f-body);color:var(--muted);margin-left:-4.2px}
 .pctr[data-ctrli]{cursor:pointer}.pctr[data-ctrli]:hover{border-color:var(--accent)}.pctr[data-ctrli] .pctrh{cursor:auto}
 .pctrh{margin:4.2px 0 0;padding-top:4.2px;border-top:1px dashed var(--line)}
+.pctrh .pctrmod{padding-top:4.2px}
 .pctr-a{display:flex;align-items:center;gap:8.4px;flex-wrap:wrap}.pctr-a .hint{flex:1 1 12em}
 .ptform .btn .ic{margin-right:4.2px}
 .pjop .pjtr{grid-column:2;grid-row:2;justify-self:start}.pjop .pjcum{grid-row:2}

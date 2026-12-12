@@ -4,6 +4,10 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.33 — 2026-12-12
+
+- Projets : « Modifier le contrat » aussi dans la carte dépliée d'un contrat, sous l'historique de ses paiements.
+
 ## 1.4.32 — 2026-12-12
 
 - Sauvegardes automatiques (téléphone, lien web) : une base devenue vide ne fait plus partir la dernière sauvegarde qui

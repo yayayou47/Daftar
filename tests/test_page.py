@@ -400,8 +400,8 @@ class Calculs(unittest.TestCase):
         r = page("(()=>{window.scrollTo=window.scrollTo||(()=>{});const b=MAISON(),k='b:'+b.id+':chambre',c=b.projets.find(p=>p.id==='chambre').contrats[0];"
                  "carteProjet=k;view='biens';ctrAjout=true;ctrModif=c.id;ctrVus.add(c.id);renderCarteProjet();const h=$('projetCorps').innerHTML;"
                  "const r=[h.includes('data-cmod=\"'+c.id+'\"'),h.includes('data-cid=\"'+c.id+'\"'),h.includes('value=\"'+fmtC(c.montant)+'\"'),h.includes('value=\"'+c.nom+'\"'),"
-                 "(h.match(/id=\"ctrForm\"/g)||[]).length,h.includes('Touchez un paiement pour le modifier')];ouvrirProjet(k);r.push(ctrModif);ctrVus.clear();carteProjet=null;return r})()")[0]
-        self.assertEqual(r, [True, True, True, True, 1, True, None])
+                 "(h.match(/id=\"ctrForm\"/g)||[]).length,h.includes('Touchez un paiement pour le modifier')];ctrModif=null;renderCarteProjet();r.push(/class=\"pctrmod\"><button[^>]*data-cmod/.test($('projetCorps').innerHTML));ouvrirProjet(k);r.push(ctrModif);ctrVus.clear();carteProjet=null;return r})()")[0]
+        self.assertEqual(r, [True, True, True, True, 1, True, True, None])
 
     def test_gabarits_html_echappent(self):
         # 11/12 (revue d'architecture) : html`…` échappe chaque valeur, sauf le HTML sûr (html imbriqué, brut, icônes) ;

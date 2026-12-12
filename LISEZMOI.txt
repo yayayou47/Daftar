@@ -512,7 +512,8 @@ dans un contrat. Un contrat déjà payé en partie ne peut pas être retiré.
 Touchez un contrat déjà payé (son nom ou sa barre) : l'historique de ses paiements se
 déplie dessous, du plus récent au plus ancien, avec ce qui est payé et ce
 qui reste après chacun ; touchez une tranche pour modifier ce paiement
-(date, montant, compte…). « Modifier » sur un contrat change son nom, son
+(date, montant, compte…). « Modifier » sur un contrat (ou « Modifier le contrat » au bas de
+son historique déplié) change son nom, son
 montant convenu ou son contact ; ses paiements lui restent rattachés.
 
 Un projet SANS bien (voyage, vacances, études) se crée avec « + Projet sans
