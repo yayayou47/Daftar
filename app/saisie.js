@@ -225,7 +225,7 @@ document.querySelector('.tabs').addEventListener('keydown',ev=>{
   const i=tabs.findIndex(([t])=>t===ev.target.id);if(i<0)return;
   const j={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:tabs.length-1}[ev.key];if(j===undefined)return;
   ev.preventDefault();showTab(tabs[(j+tabs.length)%tabs.length][0],true)});
-tabs.forEach(([t])=>$(t).onclick=()=>{if(t==='tSav'){renderHistorique();renderCorbeille();renderSauvAuto();majStockage()}if((t==='tEvt'||t==='tRev')&&!evtDirty)openEvt();if(t==='tFoy'&&!foyDirty)openFoyers();if(t==='tProg'&&!progDirty)openProg();if(t==='tRel')initReleve();showTab(t);enHaut()});
+tabs.forEach(([t])=>$(t).onclick=()=>{if(t==='tSav'){renderHistorique();renderCorbeille();renderSauvAuto();majStockage();majSante()}if((t==='tEvt'||t==='tRev')&&!evtDirty)openEvt();if(t==='tFoy'&&!foyDirty)openFoyers();if(t==='tProg'&&!progDirty)openProg();if(t==='tRel')initReleve();showTab(t);enHaut()});
 $('retourReglages').onclick=()=>{navEtape(()=>{menuReglages=true;render()});enHaut();$(ongletActif()).focus({preventScroll:true})};showTab('tOne');
 /* modifications non enregistrées : point orange sur l'onglet et bouton « Enregistrer » mis en évidence ; avertissement si on ferme la page */
 const BROUILLONS=[['tPostes',()=>dirty,['savePostes']],['tCB',()=>cbDirty,['saveCpt','saveBien']],['tEvt',()=>evtDirty,['evtSave','pjSave']],['tRev',()=>evtDirty,['revSave']],['tFoy',()=>foyDirty,['foySave']],['tProg',()=>progDirty,['progSave']],['tPar',()=>devDirty,['saveDev']]];
@@ -318,7 +318,7 @@ function fiches(liste,resume,saveId,rouvrir){
     else if(b.classList.contains('fok'))$(saveId).click();
     else rouvrir();majSale()})}
 const SALES=[['savePostes',()=>dirty,['posteList']],['saveCpt',()=>cbDirty,['cptEdit','cptEditT']],['saveBien',()=>cbDirty,['bienEdit']],
-  ['evtSave',()=>evtDirty,['evtList']],['pjSave',()=>evtDirty,['pjList']],['revSave',()=>evtDirty,['revList']],['foySave',()=>foyDirty,['foyList']]];
+  ['evtSave',()=>evtDirty,['evtList']],['pjSave',()=>evtDirty,['pjList']],['revSave',()=>evtDirty,['revList']],['progSave',()=>progDirty,['progList']],['foySave',()=>foyDirty,['foyList']]];
 function majSale(){for(const [b,d,ls] of SALES){const el=$(b);if(el)el.classList.toggle('voir',!!d()&&!ls.some(l=>$(l)&&$(l).querySelector('.fiche.edit')))}}
 ['input','change','click'].forEach(t=>document.addEventListener(t,()=>setTimeout(majSale,0)));
 /* annuler le dernier changement de réglages = revenir au point de restauration le plus récent */
@@ -398,7 +398,7 @@ function startEdit(id){
   $('fPonct').value=e.nature==='revenu'&&e.ponctuel?versSaisie(e.ponctuel):'';if(e.cat_ponctuel&&REV[e.cat_ponctuel])$('fCatP').value=e.cat_ponctuel;
   $('fVeh').value=e.vehicule&&BIEN[e.vehicule]?e.vehicule:'';
   touched={qty:e.quantite>0?1:0,nat:1,cpt:1,cat:1,vers:1,pers:1,recu:1,bien:1,catv:1,catm:1,rev:1,evt:1,veh:1,pour:1,projet:1,contrat:1};majChamps();
-  $('editBar').hidden=false;$('editWhat').textContent=`${e.libelle}, ${fmtC(e.montant)} FCFA`;
+  $('editBar').hidden=false;$('editWhat').textContent=`${e.libelle}, ${fmtC(e.montant)} FCFA${heureOp(e,true)?' · '+heureOp(e,true):''}`;
   $('addBtn').textContent='Enregistrer les modifications';$('addMsg').textContent='';amtHint();render();
   window.scrollTo({top:0,behavior:doux()});
 }

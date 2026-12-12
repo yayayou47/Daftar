@@ -367,7 +367,7 @@ class Calculs(unittest.TestCase):
                  "const h=$('projetCorps').innerHTML;depenseProjet(b.id,'chambre','macon');const lib=$('fLib').value,pv=$('fProjet').value,cv=$('fContrat').value,ch=$('fContratHint').textContent;"
                  "const d=docOp({date:'2026-11-03',montant:5,libelle:'x',nature:'investissement',compte:'especes',bien:b.id,projet:'chambre',contrat:'menuisier'});"
                  "resetForm();$('fNat').value='investissement';$('fBien').value=b.id;touched.nat=true;touched.bien=true;$('fLib').value='menuisier chambre';deviner();majChamps();const cite=$('fContrat').value;"
-                 "const pc=pjCartes(b,true),seul={...b,projets:[b.projets[0]]};BIEN[b.id]=seul;resetForm();$('fNat').value='investissement';$('fBien').value=b.id;majChamps();"
+                 "const pc=String(pjCartes(b,true)),seul={...b,projets:[b.projets[0]]};BIEN[b.id]=seul;resetForm();$('fNat').value='investissement';$('fBien').value=b.id;majChamps();"
                  "const vis1=!$('wProjet').hidden,v1=$('fProjet').value,cvis=$('wContrat').hidden;BIEN[b.id]=b;resetForm();carteProjet=null;"
                  "const sans=enProjet({nature:'investissement',bien:b.id},b,'construction');"
                  "return [C.map(x=>[x.c.id,x.c.montant,x.paye,x.reste]),P.dep,P.ops.length,/reste <span title=.180.000/.test(resumeProjetTxt(P)),(h.match(/data-pjc=/g)||[]).length,"
@@ -375,6 +375,149 @@ class Calculs(unittest.TestCase):
         self.assertEqual(r[0], [["macon", 180000, 120000, 60000], ["menuisier", 120000, 0, 120000]])
         self.assertEqual(r[1:], [240000, 3, True, 2, 3, True, True, "tranche 3 Maçon Adam Issa", "chambre", "macon", True, "menuisier", "menuisier",
                                  True, True, "", True, False])
+
+    def test_historique_d_un_contrat(self):
+        # 10/12 : toucher un contrat payé (titre, barre, reste : data-ctrli sur toute la carte) déplie l'historique de SES paiements (plus récent d'abord, payé et reste après
+        # chacun) ; un contrat sans paiement n'est pas un bouton ; ouvrir un autre projet replie tout
+        r = page("(()=>{window.scrollTo=window.scrollTo||(()=>{});const b=MAISON(),k='b:'+b.id+':chambre';carteProjet=k;view='biens';ctrVus.clear();renderCarteProjet();"
+                 "const h0=$('projetCorps').innerHTML;ctrVus.add('macon');renderCarteProjet();const h1=$('projetCorps').innerHTML;"
+                 "const u=(h1.match(/<ul class=\"cops pjops pctrh\" id=\"ctrh-macon\">[\\s\\S]*?<\\/ul>/)||[''])[0];"
+                 "ouvrirProjet(k);const vide=ctrVus.size;carteProjet=null;"
+                 "return [(h0.match(/data-ctrh=/g)||[]).length,(h0.match(/data-ctrli=/g)||[]).length,h0.includes('pctrh'),h0.includes('aria-expanded=\"false\"'),(u.match(/data-pjop=/g)||[]).length,"
+                 "/payé 120.000 · reste 60.000/.test(u),u.indexOf('payé 120')<u.indexOf('payé 70'),h1.includes('ctrh-menuisier'),vide]})()")[0]
+        self.assertEqual(r, [1, 1, False, True, 2, True, True, False, 0])
+
+    def test_nouveau_contrat_sur_demande(self):
+        # 10/12 : les champs d'un nouveau contrat n'apparaissent qu'après « Ajouter un contrat » ; ouvrir un projet les replie
+        r = page("(()=>{window.scrollTo=window.scrollTo||(()=>{});const k='b:'+MAISON().id+':chambre';carteProjet=k;view='biens';ctrAjout=false;renderCarteProjet();"
+                 "const h0=$('projetCorps').innerHTML;ctrAjout=true;renderCarteProjet();const h1=$('projetCorps').innerHTML;ouvrirProjet(k);const ferme=ctrAjout;carteProjet=null;"
+                 "return [h0.includes('ctrForm'),h0.includes('data-ctra'),h1.includes('id=\"cNom\"'),h1.includes('data-ctrano'),h1.includes('data-ctra>'),ferme]})()")[0]
+        self.assertEqual(r, [False, True, True, True, False, False])
+
+    def test_modifier_un_contrat(self):
+        # 12/12 : « Modifier » sur chaque contrat ouvre sa fiche pré-remplie (une seule à la fois, l'ajout se replie) ;
+        # l'historique dit qu'un paiement se modifie en le touchant
+        r = page("(()=>{window.scrollTo=window.scrollTo||(()=>{});const b=MAISON(),k='b:'+b.id+':chambre',c=b.projets.find(p=>p.id==='chambre').contrats[0];"
+                 "carteProjet=k;view='biens';ctrAjout=true;ctrModif=c.id;ctrVus.add(c.id);renderCarteProjet();const h=$('projetCorps').innerHTML;"
+                 "const r=[h.includes('data-cmod=\"'+c.id+'\"'),h.includes('data-cid=\"'+c.id+'\"'),h.includes('value=\"'+fmtC(c.montant)+'\"'),h.includes('value=\"'+c.nom+'\"'),"
+                 "(h.match(/id=\"ctrForm\"/g)||[]).length,h.includes('Touchez un paiement pour le modifier')];ouvrirProjet(k);r.push(ctrModif);ctrVus.clear();carteProjet=null;return r})()")[0]
+        self.assertEqual(r, [True, True, True, True, 1, True, None])
+
+    def test_gabarits_html_echappent(self):
+        # 11/12 (revue d'architecture) : html`…` échappe chaque valeur, sauf le HTML sûr (html imbriqué, brut, icônes) ;
+        # tableaux mis bout à bout ; null / undefined / false = rien. La carte d'un projet n'injecte plus un nom piégé
+        r = page("""(()=>{window.scrollTo=window.scrollTo||(()=>{});const x='<img src=x onerror=alert(1)>';const a=[String(html`<b>${x}</b>`),String(html`<p title="${'a"b'}">${["<1>",html`<i>2</i>`]}</p>`),
+          String(html`${null}${undefined}${false}${0}${brut('<hr>')}`),String(html`${icn('i-plus')}`).startsWith('<svg'),String(html`${"l'a"}`)];
+          const b=MAISON(),pj=b.projets.find(p=>p.id==='chambre'),n0=pj.nom,c0=pj.contrats[0].nom;pj.nom=x;pj.contrats[0].nom=x;ctrVus.add(pj.contrats[0].id);
+          carteProjet='b:'+b.id+':chambre';view='biens';renderCarteProjet();const h=$('projetCorps').innerHTML+$('projetTitre').innerHTML+String(pjCartes(b,true));
+          pj.nom=n0;pj.contrats[0].nom=c0;ctrVus.clear();carteProjet=null;a.push(h.includes('<img'),h.includes('&lt;img'));return a})()""")[0]
+        self.assertEqual(r, ["<b>&lt;img src=x onerror=alert(1)&gt;</b>", '<p title="a&quot;b">&lt;1&gt;<i>2</i></p>', "0<hr>", True, "l&#39;a", False, True])
+
+    def test_heure_des_operations(self):
+        # 09/12 : heure de saisie (cree) et de modification (maj) à la seconde, en heure locale ; un horodatage fabriqué
+        # (reprise du 31/10 à 00:00:0N UTC) ne s'affiche pas ; « modifiée » seulement si maj dépasse cree d'une minute
+        r = page("(()=>{const c=new Date(2026,11,6,14,47,48),m=new Date(2026,11,7,9,5,3),j=e=>heureOp(e),L=e=>heureOp(e,true);"
+                 "return [j({date:'2026-12-06',cree:c.toISOString(),maj:new Date(c.getTime()+1500).toISOString()}),"
+                 "j({date:'2026-12-01',cree:c.toISOString(),maj:m.toISOString()}),j({date:'2026-10-02',cree:'2026-10-31T00:00:01.000Z',maj:'2026-10-31T00:00:01.000Z'}),"
+                 "j({date:'2026-12-06'}),L({date:'2026-12-06',cree:c.toISOString(),maj:c.toISOString()}),tagHeure({date:'2026-12-06',cree:c.toISOString()})]})()")[0]
+        self.assertEqual(r, ["à 14:47:48", "saisie le 06/12/26 à 14:47:48 · modifiée le 07/12/26 à 09:05:03", "", "",
+                             "saisie le 06/12/26 à 14:47:48", ' · <span class="hop">à 14:47:48</span>'])
+
+    def test_categorie_materiel_et_outils(self):
+        # 09/12 : « Matériel et outils » dans les catégories de travaux (maison) et des engins, reconnue par le libellé
+        r = page("[guessCatM('pelles et truelles'),guessCatM('brouette'),guessCatM('pioche maçon'),guessCatM('ciment'),CATM.outils.l,"
+                 "guessCatV('Achat cric 5 tonnes'),guessCatV('Clé filtre huile'),guessCatV('vidange'),CATV.outils.l,colM('outils'),colV('outils')]")[0]
+        self.assertEqual(r, ["outils", "outils", "outils", "materiaux", "Matériel et outils", "outils", "outils", "entretien",
+                             "Matériel et outils", "var(--cm-outils)", "var(--cv-outils)"])
+
+    def test_remboursement_sur_un_autre_compte(self):
+        # 09/12 : le compte de réception d'un remboursement est visible dans le formulaire (plus dans « Autres réglages »),
+        # pré-rempli avec le compte du prêt, avec le rappel du compte d'où l'argent a été prêté ; la note cite un autre compte
+        r = page("(()=>{const c=LISTES.pret.items().find(x=>x.reste>0),h=formCredit('pret',c),i=h.indexOf('id=\"prC\"'),d=h.indexOf('<details');"
+                 "return [i>0&&i<d,h.includes('prêté depuis'),guessOp('remb Ali mobile money').compte]})()")[0]
+        self.assertEqual(r, [True, True, "mobile"])
+
+    def test_copie_de_secours_hors_application(self):
+        # 10/12 (données d'un utilisateur perdues) : APK simulé (Capacitor + Documents en mémoire). Une base vide n'écrase
+        # jamais la copie ; une copie par jour dans Documents/Daftar/sauvegardes, 7 gardées ; à la reprise, la copie la plus
+        # complète est proposée, même si le localStorage (nom retenu) a été effacé avec la base
+        r = page("""(async()=>{const FS={},t0=Date.now();let k=0;
+          const F={writeFile:async o=>{FS[o.path]={data:o.data,mtime:t0+(++k)}},readFile:async o=>{if(!FS[o.path])throw new Error('absent');return {data:FS[o.path].data}},
+            readdir:async o=>({files:Object.keys(FS).filter(p=>p.startsWith(o.path+'/')&&!p.slice(o.path.length+1).includes('/')).map(p=>({name:p.slice(o.path.length+1),mtime:FS[p].mtime}))}),
+            deleteFile:async o=>{delete FS[o.path]}};
+          window.Capacitor={isNativePlatform:()=>true,Plugins:{Filesystem:F}};
+          for(let i=1;i<=9;i++)FS['Daftar/sauvegardes/daftar-2026-11-0'+i+'.json']={data:'{}',mtime:i};
+          const plein=JSON.parse(JSON.stringify(__D__));LOC.donnees=plein;await ecrireCopieHors();
+          const jour='Daftar/sauvegardes/daftar-'+iso(new Date())+'.json',jours=Object.keys(FS).filter(p=>p.startsWith('Daftar/sauvegardes/')&&RE_COPIE_JOUR.test(p.slice(19))).length;
+          const avant=FS['Daftar/daftar-donnees.json'].data.length;LOC.donnees=AppYaMoteur.vide();await ecrireCopieHors();const apres=FS['Daftar/daftar-donnees.json'].data.length;
+          FS['Daftar/daftar-donnees-2026-12-10-08-00-00.json']={data:JSON.stringify({...AppYaMoteur.vide(),operations:plein.operations.slice(0,3)}),mtime:t0+999};
+          lsSet('daftar-copie-nom','');let q='';window.confirm=m=>{q=m;return true};window.alert=()=>{};
+          const d=await reprendreCopieHors();delete window.Capacitor;
+          return [!!FS[jour],jours,avant===apres,d.operations.length===plein.operations.length,/opérations/.test(q),!FS['Daftar/sauvegardes/daftar-2026-11-01.json']]})()""", autonome=True)[0]
+        self.assertEqual(r, [True, 7, True, True, True, True])
+
+    def test_sauvegarde_vide_ne_chasse_pas_les_donnees(self):
+        # 12/12 : base vidée (téléphone d'un tiers) → les sauvegardes vides ne font pas partir la dernière qui a des opérations
+        r = page("(()=>{const S=(c,n)=>({cle:'jour-'+c,operations:n}),k=l=>aRetirerSauvAuto(l,3).map(p=>p.cle);"
+                 "return [k([S('01',5),S('02',6),S('03',7),S('04',0)]),k([S('01',5),S('02',6),S('03',0),S('04',0),S('05',0)]),"
+                 "k([S('02',6),S('03',0),S('04',0),S('05',0),S('06',0)]),k([S('01',0),S('02',0),S('03',0),S('04',0)]),k([S('01',5),S('02',6)])]})()")[0]
+        self.assertEqual(r, [["jour-01"], ["jour-01"], ["jour-03"], ["jour-01"], []])
+
+    def test_rappel_d_export_du_lien_web(self):
+        # 10/12 (lien web : données effacées avec le stockage du navigateur) : rappel chaque jour si le stockage n'est pas
+        # protégé, tous les 3 jours sinon ; texte qui dit le risque ; « Reprendre une sauvegarde » sur l'accueil
+        r = page("""(()=>{const a=[];STOCK_PROTEGE=false;a.push(delaiRappel());STOCK_PROTEGE=true;a.push(delaiRappel());
+          lsSet('daftar-sauvegarde-faite',new Date(Date.now()-2*864e5).toISOString());lsSet('daftar-sauvegarde-plus-tard','');all.push({id:'x',maj:new Date().toISOString()});
+          STOCK_PROTEGE=false;majRappelSauvegarde();a.push($('savBandeau').hidden,/navigateur/.test($('savBandeauTxt').textContent),$('savPlusTard').textContent);
+          STOCK_PROTEGE=true;majRappelSauvegarde();a.push($('savBandeau').hidden);all.pop();a.push(!!$('accImporter'));return a})()""", autonome=True)[0]
+        self.assertEqual(r, [1, 3, False, True, "Demain", True, True])
+
+    def test_sauvegarde_mensuelle_obligatoire(self):
+        # 11/12 (demande de l'utilisateur) : lien web, saisies non sauvegardées et aucun export depuis 30 jours → fenêtre qui
+        # ne se ferme qu'une fois le fichier enregistré ; APK : la copie du mois dans Documents suffit (fenêtre seulement si la
+        # copie échoue) ; un partage annulé n'est pas une sauvegarde
+        r = page("""(async()=>{const d=$('dlgSauvOblig');d.showModal=()=>{d.open=true};d.close=()=>{d.open=false};const a=[],J=n=>new Date(Date.now()-n*864e5).toISOString();
+          all.push({id:'x',maj:new Date().toISOString()});lsSet('daftar-sauvegarde-plus-tard','');
+          lsSet('daftar-sauvegarde-faite',J(40));majRappelSauvegarde();a.push(d.open,/navigateur/.test($('soTxt').textContent));
+          lsSet('daftar-sauvegarde-faite',J(10));majRappelSauvegarde();a.push(d.open);
+          const tout=all;all=[{id:'y',maj:J(50)}];lsSet('daftar-sauvegarde-faite',J(40));majRappelSauvegarde();a.push(d.open);all=tout;
+          window.Capacitor={isNativePlatform:()=>true,Plugins:{Filesystem:{},Share:{share:async()=>{throw new Error('Share canceled')}}}};
+          lsSet('daftar-copie-mois',J(2));lsSet('daftar-copie-erreur','');majRappelSauvegarde();a.push(d.open);
+          lsSet('daftar-copie-erreur','permission refusée');majRappelSauvegarde();a.push(d.open);
+          window.Capacitor.Plugins.Filesystem={writeFile:async o=>({uri:'file:///'+o.path})};choisirExport=async()=>({mdp:''});const avant=lsGet('daftar-sauvegarde-faite');
+          a.push(await exporterSauvegarde(),lsGet('daftar-sauvegarde-faite')===avant);
+          delete window.Capacitor;lsSet('daftar-copie-erreur','');all.pop();return a})()""", autonome=True)[0]
+        self.assertEqual(r, [True, True, False, False, False, True, None, True])
+
+    def test_export_protege_par_mot_de_passe(self):
+        # 11/12 : export avec mot de passe = AES-GCM (PBKDF2) ; le fichier ne montre plus rien en clair ; le bon mot de passe
+        # rend les données à l'identique, un mauvais est refusé avec un message ; sans mot de passe, le fichier est en clair
+        r = page("""(async()=>{const d={version:5,operations:[{id:'a',libelle:'Maçon Adam Issa',montant:180000}],parametres:{}};
+          const f=await chiffrerDonnees(d,'sésame-2026'),txt=JSON.stringify(f);const ok=await dechiffrerDonnees(JSON.parse(txt),'sésame-2026');
+          let err='';try{await dechiffrerDonnees(f,'faux')}catch(e){err=e.message}
+          const x=await fichierExport('sésame-2026'),y=await fichierExport('');const tx=await x.blob.text(),ty=await y.blob.text();
+          return [estChiffre(f),txt.includes('Adam'),JSON.stringify(ok)===JSON.stringify(d),err,x.nom.endsWith('-protege.json'),estChiffre(JSON.parse(tx)),estChiffre(JSON.parse(ty)),f.iterations]})()""", autonome=True)[0]
+        self.assertEqual(r, [True, False, True, "mot de passe incorrect (ou fichier abîmé).", True, True, False, 310000])
+
+    def test_etat_des_sauvegardes(self):
+        # 11/12 : écran Sauvegarde (version autonome) : nombre d'opérations, dernier export (en retard au-delà de 30 jours),
+        # sauvegardes automatiques
+        r = page("""(async()=>{LOC.donnees=JSON.parse(JSON.stringify(__D__));kvGet=async k=>k==='sauvegardes-auto'?[{cle:'jour-1'},{cle:'mois-1'}]:null;
+          lsSet('daftar-sauvegarde-faite',new Date(Date.now()-40*864e5).toISOString());await majSante();const h=$('savSante').innerHTML;
+          return [$('savSante').hidden,/opérations/.test(h),/il y a 40 jours/.test(h),/class="warn"/.test(h),/2 sauvegardes automatiques/.test(h)]})()""", autonome=True)[0]
+        self.assertEqual(r, [False, True, True, True, True])
+
+    def test_copie_du_mois_dans_documents(self):
+        # 11/12 : APK, une copie par mois (la première écriture du mois) dans Documents/Daftar/sauvegardes, 12 gardées
+        r = page("""(async()=>{const FS={};const F={writeFile:async o=>{FS[o.path]={data:o.data}},
+            readdir:async o=>({files:Object.keys(FS).filter(p=>p.startsWith(o.path+'/')&&!p.slice(o.path.length+1).includes('/')).map(p=>({name:p.slice(o.path.length+1)}))}),
+            deleteFile:async o=>{delete FS[o.path]}};
+          window.Capacitor={isNativePlatform:()=>true,Plugins:{Filesystem:F}};
+          for(let i=1;i<=12;i++)FS['Daftar/sauvegardes/daftar-mois-2025-'+String(i).padStart(2,'0')+'.json']={data:'{}'};
+          LOC.donnees=JSON.parse(JSON.stringify(__D__));await ecrireCopieHors();const m='Daftar/sauvegardes/daftar-mois-'+iso(new Date()).slice(0,7)+'.json',ecrit=FS[m].data.length>100;
+          FS[m].data='garde';await ecrireCopieHors();const n=Object.keys(FS).filter(p=>/daftar-mois-/.test(p)).length;delete window.Capacitor;
+          return [ecrit,FS[m].data,n,!FS['Daftar/sauvegardes/daftar-mois-2025-01.json'],!!lsGet('daftar-copie-mois')]})()""", autonome=True)[0]
+        self.assertEqual(r, [True, "garde", 12, True, True])
 
     def test_icones_des_biens_et_evenements(self):
         # 05/12 : icône selon le type d'engin, puis le nom ou la sorte (maison, terrain), sinon maison / patrimoine ;
@@ -388,7 +531,7 @@ class Calculs(unittest.TestCase):
             self.assertIn('<symbol id="%s"' % ic, html)
         # toute icône appelée par les scripts de la page (icn('i-…'), icnB('i-…')) existe (07/12 : icônes des rubriques d'un projet)
         import re
-        for f in ("noyau.js", "vues.js", "saisie.js", "stats.js", "reglages.js", "demarrage.js"):
+        for f in re.findall(r'<script src="([\w-]+\.js)"', html):   # tous les scripts de la page (sauvegarde.js depuis le 11/12)
             src = open(os.path.join(RACINE, "app", f), encoding="utf-8").read()
             for ic in set(re.findall(r"icnB?\('(i-[\w-]+)'", src)):
                 self.assertIn('<symbol id="%s"' % ic, html, "%s : %s" % (f, ic))

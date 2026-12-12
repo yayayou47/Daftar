@@ -72,7 +72,7 @@ class Parite(unittest.TestCase):
 
     def test_constantes(self):
         js = node([])
-        sortie = subprocess.run(["node", "-e", "global.window={};eval(require('fs').readFileSync(process.argv[1],'utf8'));"
+        sortie = subprocess.run(["node", "-e", "global.window={};eval(require('fs').readFileSync(process.argv[1].replace(/moteur\\.js$/,'regles.js'),'utf8'));eval(require('fs').readFileSync(process.argv[1],'utf8'));"
                                  "const M=window.AppYaMoteur;process.stdout.write(JSON.stringify({p:M.POSTES_DEFAUT,c:M.COMPTES_DEFAUT,"
                                  "r:M.REVENUS_DEFAUT,t:M.TYPES_EVENEMENT,d:M.DELAI_CORBEILLE,v:M.vide(),s:M.STATUTS_PROJET,n:M.NATURES}))",
                                  os.path.join(RACINE, "app", "moteur.js")], capture_output=True, text=True, check=True).stdout

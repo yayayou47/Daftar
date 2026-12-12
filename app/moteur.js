@@ -4,60 +4,24 @@
    TOUTE MODIFICATION DES RÈGLES DANS serveur.py DOIT ÊTRE REPORTÉE ICI (et inversement). */
 (function () {
   'use strict';
-  const POSTES_DEFAUT = [
-    {id: 'foyer', label: 'Foyer, vivres', pour: 'foyer', couleur: '#2f6fa8',
-     mots: ['riz', 'huile', 'savon', 'sucre', 'farine', 'alimentaire', 'vivres', 'lait', 'pain', 'viande', 'poisson', 'légumes', 'marché', 'famille']},
-    {id: 'loyer', label: 'Loyer, logement', pour: 'general', couleur: '#c58b2a', mots: ['loyer', 'contribution', 'logement']},
-    {id: 'aides', label: 'Aides et dons', pour: 'general', couleur: '#c0533a',
-     mots: ['aide', 'aumône', 'aumone', 'prestation', 'baptême', 'mariage', 'funéraire', 'don']},
-    {id: 'enfants', label: 'Enfants, école', pour: 'foyer', couleur: '#2e8a57', mots: ['scolarité', 'école', 'fourniture', 'enfant']},
-    {id: 'sante', label: 'Santé', couleur: '#d9772f', mots: ['médic', 'soin', 'examen', 'pharmacie', 'hôpital', 'analyse', 'clinique']},
-    {id: 'voiture', label: 'Voiture', pour: 'general', couleur: '#6b7b90',
-     mots: ['carburant', 'essence', 'gasoil', 'assurance', 'fiche technique', 'amende', 'vidange', 'lavage', 'garage', 'pneu', 'mécan', 'voiture']},
-    {id: 'tel', label: 'Téléphone, internet', pour: 'moi', couleur: '#2f97ad', mots: ['crédit', 'forfait', 'internet', 'téléphone']},
-    {id: 'transport', label: 'Transport', couleur: '#8a9a2e', mots: ['transport', 'taxi', 'moto', 'clando', 'bus']},
-    {id: 'repas', label: 'Repas, boissons', pour: 'moi', couleur: '#9363b0',
-     mots: ['dej', 'déj', 'diner', 'dîner', 'café', 'jus', 'boisson', 'repas']},
-    // 2026-11-27 : habillement et coiffure séparés de « Perso » (dépenses ciblées sur un membre du foyer)
-    {id: 'habillement', label: 'Habillement', couleur: '#4f6dbf', mots: ['vêtement', 'habit', 'chaussure', 'tissu', 'pagne', 'couture', 'tailleur']},
-    {id: 'coiffure', label: 'Coiffure, parfumerie', couleur: '#a0663c', mots: ['coiff', 'tresse', 'mèche', 'parfum', 'crème', 'cosmétique']},
-    {id: 'perso', label: 'Perso', pour: 'moi', couleur: '#cc5f86', mots: ['cadeau']},
-    {id: 'autre', label: 'Autre', couleur: '#9a968c', mots: []},
-  ];
-  const COMPTES_DEFAUT = [{id: 'especes', nom: 'Espèces', type: 'especes', mots: ['espèces', 'especes', 'cash', 'liquide'], releves: []}];
-  // courant / exceptionnel : mêmes valeurs que REVENUS_DEFAUT et TYPES_EVENEMENT dans serveur.py
-  const REVENUS_DEFAUT = [
-    {id: 'salaire', label: 'Salaire', courant: true, mots: ['salaire', 'paie', 'traitement', 'salary']},
-    {id: 'prime', label: 'Primes et indemnités', courant: true, mots: ['prime', 'indemnité', 'indemnite']},
-    {id: 'interets', label: 'Intérêts', courant: true, mots: ['intérêt', 'interet', 'intérêts', 'interets']},
-    {id: 'mission', label: 'Frais de mission', courant: false, mots: ['frais de mission', 'mission', 'perdiem', 'per diem']},
-    {id: 'atelier', label: 'Ateliers, séminaires', courant: false, mots: ['atelier', 'séminaire', 'seminaire', 'colloque', 'formation']},
-    {id: 'consultance', label: 'Consultance, expertise', courant: false, mots: ['consultance', 'consultant', 'expertise', 'consultation']},
-    {id: 'enseignement', label: 'Enseignement, vacations', courant: false, mots: ['vacation', 'cours', 'enseignement', 'heures complémentaires']},
-    {id: 'jury', label: 'Jury, soutenance, correction', courant: false, mots: ['jury', 'soutenance', 'correction', 'surveillance']},
-    {id: 'autre', label: 'Autre revenu', courant: false, mots: []},
-  ];
-  const TYPES_EVENEMENT = ['mariage', 'bapteme', 'circoncision', 'funerailles', 'fete', 'voyage-tourisme', 'voyage-mission',
-                           'voyage-vacances', 'sante', 'etudes', 'projet', 'autre'];
+  /* règles métier communes avec serveur.py (11/12) : app/regles.js, chargé AVANT ce fichier (page, tests) */
+  const R = (typeof self !== 'undefined' ? self : globalThis).DAFTAR_REGLES;
+  if (!R) throw new Error('app/regles.js doit être chargé avant app/moteur.js');
+  const POSTES_DEFAUT = R.postes_defaut;
+  const COMPTES_DEFAUT = R.comptes_defaut;
+  // courant / exceptionnel : types de revenus et d'événements (app/regles.js, communs avec serveur.py)
+  const REVENUS_DEFAUT = R.revenus_defaut;
+  const TYPES_EVENEMENT = R.types_evenement;
   // cession : vente d'un bien (01/12) ; dette / paiement : ce que vous devez et le remboursement d'un emprunt (02/12)
-  const NATURES = ['depense', 'revenu', 'virement', 'pret', 'remboursement', 'investissement', 'cession', 'dette', 'paiement'];
+  const NATURES = R.natures;
   const RE_ID_DETTE = /^[A-Za-z0-9_-]{1,40}$/;
-  const STATUTS_PROJET = ['etude', 'cours', 'pause', 'termine'];   // projets et événements (04/12), comme serveur.py
+  const STATUTS_PROJET = R.statuts_projet;   // projets et événements (04/12), comme serveur.py
   const RE_DOC_ID = /^[0-9a-f]{16}$/, RE_GPS = /^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/;
-  const TYPES_COMPTE = ['especes', 'courant', 'epargne', 'carte', 'mobile', 'tiers'];   // tiers : compte géré pour quelqu'un d'autre
-  const TYPES_BIEN = ['actif', 'passif'];
-  const CAT_VEHICULE = ['carburant', 'entretien', 'reparation', 'service', 'achat', 'investissement', 'autre'];
-  const CAT_MAISON = ['terrain', 'administratif', 'arrosage', 'eau', 'maconnerie', 'materiaux', 'electricite', 'main-oeuvre', 'autre'];
-  const MOTS_CAT_MAISON = [
-    ['terrain', ['achat terrain', 'bornage', 'lotissement']],
-    ['administratif', ['titre foncier', 'permis', 'notaire', 'mairie', 'cadastre', 'dossier', 'timbre']],
-    ['main-oeuvre', ['main d', 'main-d', 'ouvrier', 'gardien', 'manoeuvre', 'manœuvre', 'tâcheron', 'tacheron']],
-    ['arrosage', ['arrosage', 'arroser']],
-    ['eau', ['pompe', 'forage', 'puits', 'citerne', 'robinet', 'eau']],
-    ['maconnerie', ['fondation', 'maçon', 'macon', 'brique', 'parpaing', 'béton', 'beton', 'dalle', 'mur', 'trou', 'fouille']],
-    ['materiaux', ['ciment', 'sable', 'gravier', 'fer ', 'tôle', 'tole', 'bois', 'planche', 'matériau', 'materiau']],
-    ['electricite', ['électric', 'electric', 'câble', 'cable', 'solaire', 'panneau']],
-  ];
+  const TYPES_COMPTE = R.types_compte;   // tiers : compte géré pour quelqu'un d'autre
+  const TYPES_BIEN = R.types_bien;
+  const CAT_VEHICULE = R.cat_vehicule;   // outils : 09/12
+  const CAT_MAISON = R.cat_maison;
+  const MOTS_CAT_MAISON = R.mots_cat_maison;
   const RE_ID = /^[a-z0-9_-]{1,40}$/, RE_COULEUR = /^#[0-9a-fA-F]{6}$/, RE_DATE = /^\d{4}-\d{2}-\d{2}$/, RE_MOIS = /^\d{4}-(0[1-9]|1[0-2])$/, RE_DEVISE = /^[A-Z]{3}$/;
   const copie = x => JSON.parse(JSON.stringify(x));
   const erreur = m => { throw new Error(m); };
@@ -79,7 +43,7 @@
     return Number.isInteger(m) ? m : Math.round(m * 100) / 100;
   }
   // corbeille (même règle que serveur.py) : délai réglable, parametres.corbeille_jours (1 à 365), 30 par défaut
-  const DELAI_CORBEILLE = 30, JOURS_CORBEILLE_MAX = 365;
+  const DELAI_CORBEILLE = R.delai_corbeille, JOURS_CORBEILLE_MAX = R.jours_corbeille_max;
   function delaiCorbeille(d) {
     const j = (d.parametres || {}).corbeille_jours;
     return Number.isInteger(j) && j >= 1 && j <= JOURS_CORBEILLE_MAX ? j : DELAI_CORBEILLE;
@@ -342,7 +306,7 @@
     if (manquants.length) erreur('Impossible de supprimer un événement qui a des opérations : ' + manquants.sort().join(', '));
     return out;
   }
-  const PERIODES_PROG = [1, 2, 3, 6, 12];
+  const PERIODES_PROG = R.periodes_prog;
   function nettoyerProgrammees(liste, d) {
     const out = [], vus = new Set();
     const cs = Object.fromEntries(((d.parametres || {}).comptes || []).map(c => [c.id, c]));
@@ -566,7 +530,7 @@
   }
 
   // réglages et retour en arrière : mêmes règles que regler() dans serveur.py (historique des 20 derniers changements)
-  const ROLES_MEMBRE = ['epouse', 'enfant', 'autre'];
+  const ROLES_MEMBRE = R.roles_membre;
   function nettoyerFoyers(liste, d) {
     const out = [], vus = new Set(), noms = new Set();
     for (const f of liste || []) {
@@ -593,7 +557,7 @@
   const SECTIONS_REGLAGES = ['postes', 'budgets', 'revenus', 'evenements', 'programmees', 'comptes', 'biens', 'devises', 'foyers'];
   const NOMS_SECTIONS = {foyers: 'foyers', postes: 'postes', budgets: 'budgets', revenus: 'types de revenus', evenements: 'événements',
                          programmees: 'opérations programmées', comptes: 'comptes', biens: 'biens', devises: 'parités'};
-  const GARDER_HISTORIQUE = 20;
+  const GARDER_HISTORIQUE = R.garder_historique;
   const defautsSections = d => ({postes: POSTES_DEFAUT, budgets: {}, revenus: REVENUS_DEFAUT, evenements: [], programmees: [],
                                   comptes: COMPTES_DEFAUT, biens: [], devises: null,
                                   foyers: (d.parametres || {}).foyers || []});   // point d'avant les foyers : on les garde

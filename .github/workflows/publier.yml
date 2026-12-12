@@ -50,6 +50,12 @@ jobs:
           bash outils/construire-web.sh www
           npm ci
           npx cap add android
+          # copie de secours dans Documents/Daftar (10/12, données d'un utilisateur perdues) : Android 10 et plus ancien exigent
+          # ces permissions déclarées (sinon l'écriture échoue sans bruit), Android 10 en plus le stockage « legacy »
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#&\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />#' "$M"
+          sed -i '0,/<application/s##<application android:requestLegacyExternalStorage="true"#' "$M"
+          grep -q 'WRITE_EXTERNAL_STORAGE' "$M" && grep -q 'requestLegacyExternalStorage' "$M" || { echo "::error::Permissions de stockage non ajoutées au manifeste Android."; exit 1; }
           npx capacitor-assets generate --android --iconBackgroundColor '#1f4e79' --iconBackgroundColorDark '#1f4e79' --splashBackgroundColor '#1f4e79' --splashBackgroundColorDark '#1f4e79'
           sed -i "s/versionCode 1$/versionCode $CODE/; s/versionName \"1.0\"/versionName \"$VERSION\"/" android/app/build.gradle
           grep -E "versionCode|versionName" android/app/build.gradle

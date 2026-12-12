@@ -324,6 +324,10 @@ la répartition par poste et le journal.
     courantes : on partage l'écart entre la journée la moins chère et la
     plus chère en trois tranches égales, vert (bas), jaune (milieu), rouge
     (haut). Les virements ne comptent pas.
+  - Chaque ligne du journal montre l'heure de sa saisie, à la seconde
+    (« à 14:47:48 », ou « saisie le 06/12/26 à … » si l'opération est
+    datée d'un autre jour), et « modifiée le … à … » si elle a été changée
+    ensuite. L'export Excel les reprend (« Saisie le », « Modifiée le »).
 
 Vue Année : même présentation, comparaison avec l'année précédente à la
 même date, moyenne mensuelle, mois le plus cher, dépenses par mois et un
@@ -363,8 +367,9 @@ et le « non saisi » (écarts de vos soldes notés).
     reste dû, la date du jour et le compte ; il est noté au nom de la
     personne, après un récapitulatif à confirmer (reste dû avant et après).
     Toucher une ligne ouvre sa carte (Retour ramène au tableau) : montant,
-    date et « Rembourser » ; compte et montants rapides dans « Autres
-    réglages ». Un prêt remboursé porte l'étiquette « Remboursé », une
+    date, compte qui reçoit l'argent (proposé : celui du prêt ; un prêt
+    en espèces peut être remboursé sur la banque ou Airtel Money) et
+    « Rembourser » ; montants rapides dans « Autres réglages ». Un prêt remboursé porte l'étiquette « Remboursé », une
     dette payée « Réglée ».
     Les prêts soldés vont dans « Historique des prêts remboursés ».
     Dans le journal, la ligne d'un prêt (ou d'une dette) encore dû porte
@@ -458,7 +463,7 @@ ailleurs (ni pour vous ni pour un foyer), même si le poste est réglé
 --------------------
 Coût de revient (terrain + travaux), valeur actuelle et appréciation,
 travaux par année ou par mois et par catégorie (arrosage, eau-pompe-forage,
-maçonnerie, matériaux, main-d'œuvre, électricité, administratif…),
+maçonnerie, matériaux, main-d'œuvre, matériel et outils, électricité, administratif…),
 perspectives (budget du projet, reste à investir, date d'achèvement au
 rythme actuel, effort mensuel pour tenir l'échéance, valeur projetée) et
 journal des travaux. Les projets se règlent dans Données et réglages ›
@@ -495,7 +500,8 @@ facultatif, à cocher au fur et à mesure ; le coût estimé de ce qui reste
 est comparé au reste du budget.
 
 Contrats payés par tranches : dans la carte d'un projet, section
-« Contrats », ajoutez chaque contrat avec son montant convenu (le maçon :
+« Contrats », « Ajouter un contrat » ouvre ses champs : ajoutez chaque
+contrat avec son montant convenu (le maçon :
 180 000 FCFA ; le menuisier…). Un projet peut en avoir plusieurs. Chaque
 paiement désigne son contrat (champ « Contrat payé » de Une opération ; un
 mot du nom du contrat dans la note le choisit : « tranche maçon ») : la
@@ -503,6 +509,11 @@ carte montre, pour chaque contrat, le payé, le reste à payer et un bouton
 « Payer » qui prépare l'opération (« tranche 3 Maçon Adam Issa »). Les
 matériaux du même projet (briques, sable) comptent dans son dépensé, pas
 dans un contrat. Un contrat déjà payé en partie ne peut pas être retiré.
+Touchez un contrat déjà payé (son nom ou sa barre) : l'historique de ses paiements se
+déplie dessous, du plus récent au plus ancien, avec ce qui est payé et ce
+qui reste après chacun ; touchez une tranche pour modifier ce paiement
+(date, montant, compte…). « Modifier » sur un contrat change son nom, son
+montant convenu ou son contact ; ses paiements lui restent rattachés.
 
 Un projet SANS bien (voyage, vacances, études) se crée avec « + Projet sans
 bien » : c'est un événement (type Projet, Voyage ou Études), avec
@@ -573,6 +584,21 @@ fichier a le format de donnees/carnet.json de l'ordinateur. Les données
 remplacées par un import restent téléchargeables (Sauvegardes
 automatiques › « Avant le dernier import »).
 
+À chaque export, Daftar demande : sans mot de passe (le fichier s'ouvre
+tel quel) ou avec un mot de passe (appya-AAAA-MM-JJ-protege.json, chiffré :
+illisible sans lui ; conseillé si le fichier part sur WhatsApp, Drive ou
+par e-mail). Le dernier choix est proposé d'abord. « Importer » reconnaît
+un fichier protégé et demande son mot de passe. ATTENTION : un mot de
+passe oublié ne se récupère pas, personne ne peut alors ouvrir le
+fichier, pas même Daftar.
+
+État des sauvegardes (téléphone, lien web) : en haut de l'écran
+Sauvegarde, une liste dit le nombre d'opérations et la taille des
+données, la place prise par Daftar sur l'appareil, la date du dernier
+fichier exporté (en rouge au-delà de 30 jours), le nombre de sauvegardes
+automatiques et, pour l'application Android, la date de la copie dans
+Documents.
+
 Lien web (Chrome) : les données vivent dans le navigateur. Elles
 disparaissent si les « données des sites » sont effacées (réglages de
 Chrome, application de nettoyage), si vous ouvrez le lien dans un autre
@@ -585,23 +611,48 @@ installez Daftar (⋮ › « Installer l'application ») et exportez
 régulièrement.
 
 Application Android : après chaque saisie, une copie complète des données
-va dans le dossier Documents/Daftar du téléphone (daftar-donnees.json). Elle
-reste si l'application est effacée ou désinstallée. À la réinstallation,
-Daftar propose de la reprendre ; sinon « Importer » et choisissez ce
-fichier. L'écran Sauvegarde dit quand elle a été mise à jour.
+va dans le dossier Documents/Daftar du téléphone (daftar-donnees.json), et
+une copie par jour dans Documents/Daftar/sauvegardes (les 7 derniers
+jours), et une copie par mois (daftar-mois-AAAA-MM.json, les 12 derniers
+mois) : c'est la sauvegarde mensuelle automatique. Elles restent si les données de l'application sont effacées
+(nettoyeur du téléphone, « Effacer les données ») ou si elle est
+désinstallée ; les sauvegardes automatiques, elles, sont DANS l'application
+et partent avec elle. Au démarrage sur une base vide, Daftar propose la
+copie la plus complète ; si le téléphone refuse de l'ouvrir (Android 11 et
+plus, après une réinstallation), « Importer » et choisissez le fichier le
+plus récent de Documents/Daftar. Une base vide n'écrase jamais ces copies.
+L'écran Sauvegarde dit quand elles ont été mises à jour. Sur Android 10 et
+plus ancien, Daftar demande la permission d'écrire dans Documents :
+acceptez-la.
 
 Rappel : si vous avez saisi quelque chose depuis votre dernier export et que
-celui-ci date d'au moins 7 jours (ou si vous n'avez jamais exporté), un
-bandeau « Pensez à sauvegarder vos données » propose « Exporter
-maintenant » ou « Dans 3 jours ». Pas de rappel dans la démo ni sur
+celui-ci date d'au moins 7 jours (application Android), 3 jours (lien web,
+stockage protégé) ou 1 jour (lien web, stockage non protégé), ou si vous
+n'avez jamais exporté, un bandeau « Pensez à sauvegarder vos données »
+propose « Exporter maintenant » ou de le remettre à plus tard. Sur le lien
+web, le fichier exporté (dans Téléchargements) est la SEULE copie hors du
+navigateur : un nettoyage du téléphone ou des données des sites efface
+tout le reste, sauvegardes automatiques comprises. Si vos données ont
+disparu, l'accueil propose « Reprendre une sauvegarde ». Pas de rappel dans la démo ni sur
 l'ordinateur, qui garde déjà une copie chaque jour.
+
+Sauvegarde du mois obligatoire (téléphone) : si vous avez saisi quelque
+chose et n'avez rien exporté depuis 30 jours (ou jamais, depuis votre
+première saisie au moins 30 jours plus tôt), une fenêtre « Sauvegarde du
+mois » s'ouvre et ne se ferme qu'une fois le fichier enregistré
+(« Sauvegarder maintenant », dans Téléchargements) ou envoyé (« Envoyer le
+fichier… » : WhatsApp, Drive, e-mail). Un envoi annulé ne compte pas.
+Application Android : sa copie du mois dans Documents suffit ; la fenêtre
+ne vient que si cette copie échoue.
 
 Sauvegardes automatiques (ordinateur ET téléphone) : chaque jour à 20:00,
 Daftar enregistre une copie complète de la base de données (journal,
 opérations, comptes et relevés, patrimoine, biens, foyers, historique des
 réglages) ; les 3 derniers jours restent. Le 1er de chaque mois à minuit,
 il garde la situation à la fin du mois écoulé ; les 3 derniers mois
-restent. L'heure se règle dans Sauvegarde et retour › Sauvegardes
+restent. Sur le téléphone, si la base devient vide, la dernière sauvegarde
+qui contient des opérations n'est jamais remplacée par des sauvegardes
+vides : elle reste dans la liste. L'heure se règle dans Sauvegarde et retour › Sauvegardes
 automatiques ; le téléphone relié à l'ordinateur prend la même heure.
 Chaque sauvegarde se télécharge (fichier daftar-sauvegarde-….json, au
 format de carnet.json) pour vérifier un solde à une date ou repartir de
@@ -684,7 +735,9 @@ la date du versement (le journal affiche « revenu de novembre 2026 »).
 
 Opérations programmées (onglet « Programmées ») : frais de tenue de compte,
 abonnements (montant fixe, chaque mois, trimestre…), intérêts d'un compte
-épargne (solde × taux). Chaque échéance passée s'annonce par un bandeau
+épargne (solde × taux). Chacune se lit en une ligne (montant, périodicité,
+compte, prochaine échéance) ; « Modifier » ouvre ses champs, « Enregistrer »
+la garde et la referme en ligne. Chaque échéance passée s'annonce par un bandeau
 « … à confirmer » : on coche, on corrige la date ou le montant d'après le
 relevé, puis « Enregistrer » ; « Ignorer » écarte une échéance non
 prélevée. Rien n'est enregistré seul. Le 30 ou le 31 devient le dernier jour

@@ -173,14 +173,20 @@ function lireProg(r){return {id:r.dataset.id,libelle:r.querySelector('.pLib').va
   categorie:r.querySelector('.pNat').value==='depense'?r.querySelector('.pCls').value:'',cat_revenu:r.querySelector('.pNat').value==='revenu'?r.querySelector('.pCls').value:'',
   periode:+r.querySelector('.pPer').value,jour:parseInt(r.querySelector('.pJour').value,10)||1,debut:r.querySelector('.pDeb').value,fin:r.querySelector('.pFin').value,
   actif:r.querySelector('.pAct').checked,ignorees:JSON.parse(r.dataset.ign||'[]')}}
-function openProg(){$('progList').innerHTML=PROGS.length?PROGS.map(progRow).join(''):'<div class="hint">Aucune opération programmée.</div>';progDirty=false}
+/* en lignes (09/12, demande de l'utilisateur) : chaque opération programmée se lit en une ligne ; « Modifier » ouvre ses
+   champs, « Enregistrer » / « Annuler » sous la ligne ouverte ; une ligne ajoutée s'ouvre directement */
+function resumeProg(r){const p=lireProg(r),c=CPT[p.compte],nx=prochaineEcheance(p);
+  const mt=p.mode==='interets'?'intérêts du compte (calculés)':p.montant?fmtC(p.montant)+' FCFA':'montant à préciser';
+  return `<b>${icnB(p.mode==='interets'?'i-cochon':p.nature==='revenu'?'i-tendance':'i-cycle','bico')} ${esc(p.libelle||'Nouvelle opération programmée')}</b> <span class="hint">${p.nature==='revenu'?'revenu':'dépense'} · ${mt} · ${PERIODES[p.periode]||''}, le ${p.jour}${c?` · ${esc(c.nom)}`:''}${!p.actif?' · <b>en pause</b>':nx?` · prochaine ${dmy(nx)}`:''}${p.fin?` · jusqu'au ${dmy(p.fin)}`:''}</span>`}
+function openProg(){$('progList').innerHTML=PROGS.length?PROGS.map(progRow).join(''):'<div class="hint">Aucune opération programmée.</div>';progDirty=false;
+  fiches($('progList'),resumeProg,'progSave',openProg)}
 $('progList').addEventListener('input',()=>{progDirty=true});
 $('progList').addEventListener('change',ev=>{progDirty=true;const t=ev.target;if(!t.matches('.pNat,.pMode'))return;const r=t.closest('.evrow'),p=lireProg(r);
   if(t.matches('.pMode')&&p.mode==='interets'){p.nature='revenu';p.cat_revenu='interets';const c=CPT[p.compte];if(c&&c.periode)p.periode=[1,2,3,6,12].includes(+c.periode)?+c.periode:p.periode}
   if(t.matches('.pNat')){p.categorie=p.categorie||'autre';p.cat_revenu=p.cat_revenu||'autre'}
-  r.outerHTML=progRow(p)});
+  r.insertAdjacentHTML('afterend',progRow(p));const n=r.nextElementSibling;r.remove();ficher(n,resumeProg,true)});
 $('progList').addEventListener('click',ev=>{const b=ev.target.closest('[data-x]');if(!b)return;retirerLigne(b.closest('.evrow'),'Opération programmée',()=>{progDirty=true},true)});
-function ajouterProg(p){const l=$('progList');if(!l.querySelector('.evrow'))l.innerHTML='';l.insertAdjacentHTML('beforeend',progRow(p));l.lastElementChild.querySelector('.pLib').focus();progDirty=true}
+function ajouterProg(p){const l=$('progList');if(!l.querySelector('.evrow'))l.innerHTML='';l.insertAdjacentHTML('beforeend',progRow(p));fiches(l,resumeProg,'progSave',openProg);l.lastElementChild.querySelector('.pLib').focus();progDirty=true}
 $('progAdd').onclick=()=>ajouterProg({nature:'depense',mode:'fixe',compte:(COMPTES.find(c=>c.type==='courant')||COMPTES[0]).id,categorie:'autre',periode:1,jour:30,debut:today});
 $('progAddInt').onclick=()=>{const c=COMPTES.find(c=>c.taux!=null);if(!c){$('progMsg').textContent="Aucun compte n'a de taux d'intérêt : réglez-le d'abord dans Comptes et biens.";return}
   ajouterProg({libelle:'Intérêts '+c.nom,nature:'revenu',mode:'interets',compte:c.id,cat_revenu:'interets',periode:[1,2,3,6,12].includes(+c.periode)?+c.periode:6,jour:30,debut:today})};
@@ -352,131 +358,7 @@ $('corbJoursOk').onclick=async()=>{
   catch(e){$('corbMsg').textContent=e.message}
   renderCorbeille()};
 
-/* ================= sauvegarde : exporter / importer (fichier JSON au format de donnees/carnet.json) ================= */
-$('savTexte').innerHTML=MODE_AUTONOME
-  ?"Vos données n'existent <b>que dans cet appareil</b>. Exportez-les régulièrement (fichier <code>appya-AAAA-MM-JJ.json</code>, à garder dans un endroit sûr : Drive, ordinateur, envoi à vous-même) : sans ce fichier, désinstaller l'application ou changer de téléphone efface tout. Pour les retrouver sur un autre appareil, importez ce fichier."
-  :MODE_SYNC?"Les données du téléphone sont une copie de celles de l'ordinateur. Exporter en garde une copie dans ce téléphone (Téléchargements)."
-  :"L'ordinateur garde déjà une copie chaque jour (donnees/sauvegardes). Exporter en fait une copie à déplacer où vous voulez, qui s'importe aussi dans la version autonome (téléphone). « Importer des données » remplace les données de cet ordinateur par un tel fichier ; l'état actuel est d'abord gardé dans le dossier des sauvegardes.";
-/* Importer (2026-12-01, à côté d'Exporter) : version autonome = base de l'appareil ; ordinateur = POST /api/importer (copie
-   avant-import dans sauvegardes/). Téléphone relié : l'import se fait sur l'ordinateur, que le téléphone recopie. */
-$('savImporter').onclick=()=>$('savFichier').click();
-const icone=n=>`<svg class="ic" aria-hidden="true" focusable="false"><use href="#${n}"/></svg>`;
-/* lien web : le navigateur peut effacer les données d'un site (manque de place, « effacer les données de navigation ») ;
-   le stockage « persistant » l'en empêche, Chrome l'accorde surtout à un site installé. On dit où on en est. */
-function majStockage(){const b=$('savStock');
-  if(typeof copieHors==='function'&&copieHors()){   // APK : copie hors de l'application (noyau.js, ecrireCopieHors)
-    const f=lsGet('daftar-copie-faite'),err=lsGet('daftar-copie-erreur');b.hidden=false;
-    b.innerHTML=err?`<b>Copie hors de l'application impossible</b> : ${esc(err)}. Exportez vos données régulièrement.`
-      :`Copie hors de l'application : <code>Documents/Daftar/${esc(lsGet('daftar-copie-nom')||'daftar-donnees.json')}</code>, ${f?`mise à jour le ${esc(quand(f))}`:'faite à la prochaine saisie'}. Elle reste dans le téléphone si l'application est effacée ou désinstallée ; « Importer » la reprend.`;
-    return}
-  if(!MODE_AUTONOME||MODE_DEMO||window.Capacitor||!navigator.storage||!navigator.storage.persisted){b.hidden=true;return}
-  navigator.storage.persisted().then(p=>p||!navigator.storage.persist?p:navigator.storage.persist()).then(p=>{b.hidden=false;
-    b.innerHTML=p?"Stockage protégé : le navigateur ne videra pas ces données de lui-même. Elles disparaissent quand même si les « données des sites » sont effacées dans les réglages du navigateur : gardez un export."
-      :"<b>Stockage non protégé</b> : le navigateur peut effacer ces données s'il manque de place, et elles disparaissent si les « données des sites » sont effacées (nettoyage du téléphone, navigation privée, autre navigateur). Un navigateur ne peut pas garder vos données ailleurs que chez lui : pour qu'elles soient aussi copiées hors du navigateur (dossier Documents du téléphone), prenez l'<a href='https://github.com/yayayou47/Daftar/releases/latest' target='_blank' rel='noopener'>application Android</a>. Sinon, installez Daftar (menu ⋮ › « Installer l'application ») et exportez régulièrement."})
-  .catch(e=>{b.hidden=true;note('stockage persistant',e)})}
-$('savExport').onclick=async()=>{
-  try{const d=await req('GET','/api/donnees');const nom=`appya-${new Date().toISOString().slice(0,10)}.json`;
-    await enregistrerFichier(nom,new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));
-    $('savMsg').textContent=`Fichier ${nom} : ${d.operations.length} ligne${d.operations.length>1?'s':''}.`;
-    lsSet('daftar-sauvegarde-faite',new Date().toISOString());majRappelSauvegarde()}
-  catch(e){$('savMsg').textContent="L'export a échoué : "+(e.message||'erreur')}
-};
-/* Importer / restaurer (2026-12-01, demande de l'utilisateur : « à quoi servent les sauvegardes si on ne peut pas les
-   importer ») : un fichier choisi, ou une sauvegarde automatique (« Restaurer »), remplace toutes les données.
-   Version autonome : base de l'appareil (copie « avant-import » gardée). Ordinateur ET téléphone relié : l'ordinateur
-   remplace carnet.json (POST /api/importer, copie avant-import-….json) ; le téléphone envoie d'abord ses saisies en
-   attente, puis recopie les données importées. */
-async function importerDonnees(d,origine){
-  d=window.AppYaMoteur.verifierImport(JSON.parse(JSON.stringify(d)));
-  const ou=MODE_AUTONOME?'cet appareil':MODE_SYNC?"l'ordinateur (et ce téléphone)":'cet ordinateur';
-  if(!await dialogue('Remplacer toutes les données ?',[['Depuis',origine],['Opérations',String(d.operations.length)],['Remplace','toutes les données de '+ou]],
-    MODE_AUTONOME?"L'état actuel est d'abord gardé : Sauvegardes automatiques › « Avant le dernier import ».":"L'état actuel est d'abord copié dans le dossier des sauvegardes de l'ordinateur (avant-import-….json)."))return null;
-  if(!MODE_AUTONOME){
-    if(MODE_SYNC){await synchroniser();if(LOC.file.length)throw new Error(`${LOC.file.length} saisie(s) du téléphone pas encore envoyée(s) à l'ordinateur : synchronisez d'abord (Tailscale actif, ordinateur allumé).`)}
-    let r;try{r=await reqServeur('POST','/api/importer',d)}catch(e){throw new Error(e.horsLigne?"L'ordinateur n'est pas joignable : l'import se fait sur l'ordinateur (Tailscale actif, ordinateur allumé).":e.message)}
-    if(MODE_SYNC)await synchroniser();await charger();
-    return `${r.operations} lignes. Ancien état gardé sur l'ordinateur : ${r.copie}.`}
-  await locCharger();
-  // les données remplacées ne sont pas perdues : une copie « avant-import » (la dernière seulement) reste téléchargeable
-  if(sauvAutoLocales()&&LOC.donnees&&(LOC.donnees.operations||[]).length){const q=new Date().toISOString();
-    await kvSet('sauv:avant-import',{quand:q,donnees:LOC.donnees});
-    await kvSet('sauvegardes-auto',((await kvGet('sauvegardes-auto'))||[]).filter(p=>p.cle!=='avant-import').concat([{cle:'avant-import',quand:q,operations:LOC.donnees.operations.length}]))}
-  LOC.donnees=d;await locSauver();await charger();
-  lsSet('daftar-sauvegarde-faite',new Date().toISOString());majRappelSauvegarde();
-  return `${d.operations.length} lignes. L'état d'avant reste dans « Avant le dernier import ».`}
-$('savFichier').onchange=async ev=>{
-  const f=ev.target.files[0];ev.target.value='';if(!f)return;
-  try{let d;try{d=JSON.parse(await f.text())}catch(e){throw new Error("ce fichier n'est pas un JSON valide.")}
-    const m=await importerDonnees(d,'fichier '+f.name);if(m){$('savMsg').textContent='Données importées : '+m;renderSauvAuto();renderCorbeille()}}
-  catch(e){$('savMsg').textContent='Import impossible : '+e.message}
-};
-
-/* ================= sauvegardes automatiques : liste et heure (prises par serveur.py sauv_auto_si_dues, ou noyau.js sauvAutoDues) ======= */
-let SAUV_AUTO=[];
-const MOIS_LONGS=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
-const heureDe=q=>{const x=new Date(q);return isNaN(x)?'':x.toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'})};
-function libSauvAuto(p){
-  if(p.sorte==='avant-import')return {titre:'Avant le dernier import',detail:`données remplacées le ${quand(p.quand)}`};
-  if(p.sorte==='mois'){const [y,m]=p.cle.split('-').map(Number);return {titre:`Fin ${MOIS_LONGS[m-1]} ${y}`,detail:`situation au 1er ${MOIS_LONGS[m%12]} à minuit`}}
-  const d=new Date(p.cle+'T12:00');return {titre:`Jour du ${d.toLocaleDateString('fr-FR',{weekday:'short',day:'2-digit',month:'2-digit'})}`,detail:`état à ${heureDe(p.quand)}`};
-}
-async function lireSauvAuto(){
-  if(!sauvAutoLocales())return reqServeur('GET','/api/sauvegardes-auto');   // ordinateur : sauvegardes du serveur
-  await locCharger();await sauvAutoDues();
-  if(MODE_SYNC){try{const r=await reqServeur('GET','/api/sauvegardes-auto');if(r&&RE_HEURE.test(r.heure||''))lsSet('daftar-sauvegarde-heure',r.heure)}   // même heure que l'ordinateur
-    catch(e){note("heure des sauvegardes de l'ordinateur",e)}}
-  const L=((await kvGet('sauvegardes-auto'))||[]).map(p=>p.cle==='avant-import'?{...p,local:p.cle,sorte:p.cle,cle:p.quand.slice(0,10)}:({...p,local:p.cle,sorte:p.cle.slice(0,4),cle:p.cle.slice(5)}));
-  const rang={jour:0,mois:1,'avant-import':2};
-  L.sort((a,b)=>(a.sorte!==b.sorte)?rang[a.sorte]-rang[b.sorte]:(a.cle<b.cle?1:-1));
-  return {heure:heureSauvAuto(),sauvegardes:L};
-}
-async function renderSauvAuto(){
-  const box=$('sauvList');
-  if(MODE_DEMO){box.innerHTML='<p class="hint">Pas de sauvegardes automatiques dans la démonstration.</p>';$('sauvHeure').disabled=true;return}
-  try{const r=await lireSauvAuto();SAUV_AUTO=r.sauvegardes||[];$('sauvHeure').value=r.heure;
-    box.innerHTML=SAUV_AUTO.length?SAUV_AUTO.map((p,i)=>{const l=libSauvAuto(p);return `<div class="histrow ligne"><span><b>${esc(l.titre)}</b> <span class="hint">${esc(l.detail)}${p.operations!=null?` · ${p.operations} opérations`:''}</span></span><span class="savbtns"><button type="button" class="btn ghost small" data-sauv="${i}">${icone('i-sauve')}<span>Télécharger</span></button><button type="button" class="btn ghost small" data-restaurer="${i}">${icone('i-annuler')}<span>Restaurer</span></button></span></div>`}).join('')
-      :`<p class="hint">Aucune sauvegarde automatique pour l'instant : la première sera faite à ${esc(r.heure)}${sauvAutoLocales()?', Daftar ouvert (sinon à sa prochaine ouverture)':''}.</p>`}
-  catch(e){box.innerHTML=`<p class="hint">Sauvegardes automatiques indisponibles : ${esc(e.message)}</p>`}
-}
-async function lireSauvegarde(p){
-  if(p.local){const x=await kvGet('sauv:'+p.local);if(!x)throw new Error('sauvegarde introuvable (déjà remplacée ?).');return x.donnees}
-  return reqServeur('GET','/api/sauvegardes-auto/'+encodeURIComponent(p.nom))}
-$('sauvList').addEventListener('click',async ev=>{const r=ev.target.closest('[data-restaurer]');if(!r)return;const p=SAUV_AUTO[+r.dataset.restaurer];if(!p)return;
-  r.disabled=true;
-  try{const m=await importerDonnees(await lireSauvegarde(p),libSauvAuto(p).titre+' ('+libSauvAuto(p).detail+')');if(m)$('sauvAutoMsg').textContent='Sauvegarde restaurée : '+m}
-  catch(e){$('sauvAutoMsg').textContent='Restauration impossible : '+e.message}
-  r.disabled=false;renderSauvAuto();renderCorbeille()});
-$('sauvList').addEventListener('click',async ev=>{const b=ev.target.closest('[data-sauv]');if(!b)return;const p=SAUV_AUTO[+b.dataset.sauv];
-  try{let d;
-    if(p.local){const x=await kvGet('sauv:'+p.local);if(!x)throw new Error('sauvegarde introuvable (déjà remplacée ?).');d=x.donnees}
-    else d=await reqServeur('GET','/api/sauvegardes-auto/'+encodeURIComponent(p.nom));
-    const nom=`daftar-sauvegarde-${p.sorte}-${p.cle}.json`;
-    await enregistrerFichier(nom,new Blob([JSON.stringify(d,null,1)],{type:'application/json'}));
-    $('sauvAutoMsg').textContent=`Fichier ${nom} : ${(d.operations||[]).length} lignes.`}
-  catch(e){$('sauvAutoMsg').textContent='Téléchargement impossible : '+e.message}});
-$('sauvHeure').onchange=async()=>{const h=$('sauvHeure').value;
-  if(!RE_HEURE.test(h)){$('sauvAutoMsg').textContent='Heure invalide.';return}
-  try{if(!sauvAutoLocales()||MODE_SYNC)await reqServeur('PUT','/api/sauvegardes-auto',{heure:h});   // téléphone relié : l'ordinateur suit la même heure
-    if(sauvAutoLocales())lsSet('daftar-sauvegarde-heure',h);
-    $('sauvAutoMsg').textContent=`Sauvegarde du jour à ${h}.`;renderSauvAuto()}
-  catch(e){$('sauvAutoMsg').textContent=(MODE_SYNC?"Heure non changée : l'ordinateur doit être joignable. ":'')+e.message;renderSauvAuto()}};
-
-/* rappel de sauvegarde (version autonome : téléphone, lien web) : les données n'existent que dans l'appareil. Bandeau si
-   des opérations ont été saisies ou modifiées depuis le dernier export et que celui-ci date d'au moins RAPPEL_SAV jours
-   (jamais exporté : compté depuis la première saisie). « Dans 3 jours » le fait taire 3 jours. Pas dans la démo. */
-const RAPPEL_SAV=7;
-function majRappelSauvegarde(){
-  const b=$('savBandeau');if(!MODE_AUTONOME||MODE_DEMO||!ready||!all.length){b.hidden=true;return}
-  const fait=lsGet('daftar-sauvegarde-faite')||'',tard=lsGet('daftar-sauvegarde-plus-tard')||'',maintenant=new Date().toISOString();
-  const marques=all.map(e=>e.maj||e.cree||'').filter(Boolean).sort(),derniere=marques[marques.length-1]||'',premiere=marques[0]||maintenant;
-  const jours=Math.floor((Date.now()-Date.parse(fait||premiere))/864e5);
-  b.hidden=!(derniere>fait&&jours>=RAPPEL_SAV&&tard<=maintenant);
-  if(!b.hidden)$('savBandeauTxt').textContent=(fait?`Dernière sauvegarde il y a ${jours} jours`:'Aucune sauvegarde pour l\'instant')+
-    " : vos données n'existent que dans cet appareil. Un fichier exporté les protège si le téléphone est perdu ou changé.";
-}
-$('savMaintenant').onclick=()=>$('savExport').click();
-$('savPlusTard').onclick=()=>{lsSet('daftar-sauvegarde-plus-tard',new Date(Date.now()+3*864e5).toISOString());$('savBandeau').hidden=true};
-
+/* sauvegarde (export, import, mot de passe, rappels, sauvegardes automatiques, état) : dans sauvegarde.js (11/12) */
 
 /* ================= foyers et membres (Données et réglages › Foyers, 2026-11-27) ================= */
 let foyDirty=false;

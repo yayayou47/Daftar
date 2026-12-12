@@ -62,33 +62,20 @@ GARDER_SAUVEGARDES = 60
 
 APP_ID = "appya"
 
+
+def lire_regles():
+    """Règles métier communes avec app/moteur.js (11/12) : le JSON de app/regles.js, de l'accolade qui suit « DAFTAR_REGLES = »
+    à la dernière accolade fermante du fichier."""
+    with open(os.path.join(APP, "regles.js"), encoding="utf-8") as f:
+        t = f.read()
+    return json.loads(t[t.index("{", t.index("DAFTAR_REGLES =")):t.rindex("}") + 1])
+
+
+REGLES = lire_regles()
+
 # Postes par défaut (l'ordre compte : le premier poste dont un mot-clé apparaît dans le libellé l'emporte).
 # Modifiables depuis l'application : onglet « Postes et libellés ».
-POSTES_DEFAUT = [   # mêmes valeurs que POSTES_DEFAUT dans app/moteur.js (version autonome)
-    {"id": "foyer", "label": "Foyer, vivres", "pour": "foyer", "couleur": "#2f6fa8",
-     "mots": ["riz", "huile", "savon", "sucre", "farine", "alimentaire", "vivres", "lait", "pain", "viande", "poisson",
-              "légumes", "marché", "famille"]},
-    {"id": "loyer", "label": "Loyer, logement", "pour": "general", "couleur": "#c58b2a", "mots": ["loyer", "contribution", "logement"]},
-    {"id": "aides", "label": "Aides et dons", "pour": "general", "couleur": "#c0533a",
-     "mots": ["aide", "aumône", "aumone", "prestation", "baptême", "mariage", "funéraire", "don"]},
-    {"id": "enfants", "label": "Enfants, école", "pour": "foyer", "couleur": "#2e8a57", "mots": ["scolarité", "école", "fourniture", "enfant"]},
-    {"id": "sante", "label": "Santé", "couleur": "#d9772f",
-     "mots": ["médic", "soin", "examen", "pharmacie", "hôpital", "analyse", "clinique"]},
-    {"id": "voiture", "label": "Voiture", "pour": "general", "couleur": "#6b7b90",
-     "mots": ["carburant", "essence", "gasoil", "assurance", "fiche technique", "amende", "vidange",
-              "lavage", "garage", "pneu", "mécan", "voiture"]},
-    {"id": "tel", "label": "Téléphone, internet", "pour": "moi", "couleur": "#2f97ad", "mots": ["crédit", "forfait", "internet", "téléphone"]},
-    {"id": "transport", "label": "Transport", "couleur": "#8a9a2e", "mots": ["transport", "taxi", "moto", "clando", "bus"]},
-    {"id": "repas", "label": "Repas, boissons", "pour": "moi", "couleur": "#9363b0",
-     "mots": ["dej", "déj", "diner", "dîner", "café", "jus", "boisson", "repas"]},
-    # 2026-11-27 : habillement et coiffure séparés de « Perso » (dépenses ciblées sur un membre du foyer)
-    {"id": "habillement", "label": "Habillement", "couleur": "#4f6dbf",
-     "mots": ["vêtement", "habit", "chaussure", "tissu", "pagne", "couture", "tailleur"]},
-    {"id": "coiffure", "label": "Coiffure, parfumerie", "couleur": "#a0663c",
-     "mots": ["coiff", "tresse", "mèche", "parfum", "crème", "cosmétique"]},
-    {"id": "perso", "label": "Perso", "pour": "moi", "couleur": "#cc5f86", "mots": ["cadeau"]},
-    {"id": "autre", "label": "Autre", "couleur": "#9a968c", "mots": []},
-]
+POSTES_DEFAUT = REGLES["postes_defaut"]   # app/regles.js
 RE_ID = re.compile(r"^[a-z0-9_-]{1,40}$")
 RE_COULEUR = re.compile(r"^#[0-9a-fA-F]{6}$")
 
@@ -109,7 +96,7 @@ def ids_postes(d):
 #                   de la dépense au paiement) ou emprunt (« recu » : l'argent entre sur « compte ») ; échéance facultative
 #   paiement        sort de « compte », rembourse un emprunt (« dette » = id de la dette) : ni dépense ni revenu
 # Le paiement d'un achat à crédit est une DÉPENSE (« depense » avec « dette » = id) : demande de l'utilisateur, 2026-12-02.
-NATURES = ("depense", "revenu", "virement", "pret", "remboursement", "investissement", "cession", "dette", "paiement")
+NATURES = tuple(REGLES["natures"])   # app/regles.js
 RE_ID_DETTE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 # « cession » (2026-12-01) : argent reçu de la vente d'un bien (vente comptant, ou encaissement d'une échéance du reste dû) ;
 # entrée sur le compte, ni revenu ni dépense ; le reste dû est une créance sur l'acheteur (vente du bien, dans biens).
@@ -117,38 +104,26 @@ DOCUMENTS = os.path.join(DONNEES, "documents")   # documents scannés des biens 
 RE_DOC_ID = re.compile(r"^[0-9a-f]{16}$")
 RE_GPS = re.compile(r"^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$")
 TAILLE_DOC_MAX = 20_000_000
-TYPES_COMPTE = ("especes", "courant", "epargne", "carte", "mobile", "tiers")
+TYPES_COMPTE = tuple(REGLES["types_compte"])   # app/regles.js
 # « tiers » : compte géré pour quelqu'un d'autre (personne ou personne morale), gardé à part de vos comptes ;
 # ses opérations ne comptent pas dans vos dépenses ni vos revenus
-TYPES_BIEN = ("actif", "passif")  # actif : prend de la valeur (terrain) ; passif : en perd (voiture)
-COMPTES_DEFAUT = [{"id": "especes", "nom": "Espèces", "type": "especes",
-                   "mots": ["espèces", "especes", "cash", "liquide"], "releves": []}]
+TYPES_BIEN = tuple(REGLES["types_bien"])   # app/regles.js; actif : prend de la valeur (terrain) ; passif : en perd (voiture)
+COMPTES_DEFAUT = REGLES["comptes_defaut"]   # app/regles.js
 
 
 # ---------------------------------------------------------------- courant / exceptionnel (2026-11-14)
 # Types de revenus : « courant » (salaire, intérêts…) ou ponctuel (mission, atelier, jury…). Une opération (dépense ou
 # revenu) peut être rattachée à un événement (mariage, baptême, voyage…) : elle devient exceptionnelle. Les soldes des
 # comptes comptent tout ; seules les statistiques séparent le courant de l'exceptionnel.
-# MÊMES VALEURS que REVENUS_DEFAUT et TYPES_EVENEMENT dans app/moteur.js.
-REVENUS_DEFAUT = [
-    {"id": "salaire", "label": "Salaire", "courant": True, "mots": ["salaire", "paie", "traitement", "salary"]},
-    {"id": "prime", "label": "Primes et indemnités", "courant": True, "mots": ["prime", "indemnité", "indemnite"]},
-    {"id": "interets", "label": "Intérêts", "courant": True, "mots": ["intérêt", "interet", "intérêts", "interets"]},
-    {"id": "mission", "label": "Frais de mission", "courant": False, "mots": ["frais de mission", "mission", "perdiem", "per diem"]},
-    {"id": "atelier", "label": "Ateliers, séminaires", "courant": False, "mots": ["atelier", "séminaire", "seminaire", "colloque", "formation"]},
-    {"id": "consultance", "label": "Consultance, expertise", "courant": False, "mots": ["consultance", "consultant", "expertise", "consultation"]},
-    {"id": "enseignement", "label": "Enseignement, vacations", "courant": False, "mots": ["vacation", "cours", "enseignement", "heures complémentaires"]},
-    {"id": "jury", "label": "Jury, soutenance, correction", "courant": False, "mots": ["jury", "soutenance", "correction", "surveillance"]},
-    {"id": "autre", "label": "Autre revenu", "courant": False, "mots": []},
-]
-TYPES_EVENEMENT = ("mariage", "bapteme", "circoncision", "funerailles", "fete", "voyage-tourisme", "voyage-mission",
-                   "voyage-vacances", "sante", "etudes", "projet", "autre")   # etudes : 2026-12-04
+# Valeurs dans app/regles.js (communes avec app/moteur.js depuis le 11/12).
+REVENUS_DEFAUT = REGLES["revenus_defaut"]   # app/regles.js
+TYPES_EVENEMENT = tuple(REGLES["types_evenement"])   # app/regles.js
 
 
 # Opérations programmées (frais fixes, abonnements, intérêts) : rien n'est enregistré seul ; la page propose chaque
 # échéance passée à confirmer. Une opération confirmée porte prog (id) et prog_date (échéance) ; une échéance
 # ignorée est notée dans « ignorees ». mode « interets » : montant = solde du compte × taux du compte.
-PERIODES_PROG = (1, 2, 3, 6, 12)
+PERIODES_PROG = tuple(REGLES["periodes_prog"])   # app/regles.js
 
 
 def ids_revenus(d):
@@ -173,26 +148,17 @@ def ids_pour(d):
 # Une dépense ou un investissement lié à un véhicule (un bien marqué « vehicule ») peut porter
 # km (compteur), quantite + unite (L ou u) et une catégorie véhicule. Les repères de vidange
 # sont stockés dans le bien : vidange = {intervalle, dernier, prochain} (km).
-CAT_VEHICULE = ("carburant", "entretien", "reparation", "service", "achat", "investissement", "autre")
-VIDANGE_DEFAUT = {"intervalle": 3000, "dernier": 0, "prochain": 0}
-ENGINS = ("voiture", "moto", "bus", "camion", "groupe", "autre")   # type d'un bien « vehicule » (rubrique My Car, plusieurs engins possibles)
+CAT_VEHICULE = tuple(REGLES["cat_vehicule"])   # app/regles.js; outils : 09/12
+VIDANGE_DEFAUT = REGLES["vidange_defaut"]   # app/regles.js
+ENGINS = tuple(REGLES["engins"])   # app/regles.js; type d'un bien « vehicule » (rubrique My Car, plusieurs engins possibles)
 
 
 # ---------------------------------------------------------------- v4 : carnet de la maison
 # Un bien marqué « maison » (terrain, construction) : ses investissements portent cat_maison ; le bien porte
 # projets = [{id, nom, budget (CFA, 0 = non fixé), echeance (AAAA-MM-JJ ou ""), note, suivi, taches}] (06/12 ; avant : un seul
 # « projet », lu comme le projet « p1 », voir projets_de).
-CAT_MAISON = ("terrain", "administratif", "arrosage", "eau", "maconnerie", "materiaux", "electricite", "main-oeuvre", "autre")
-MOTS_CAT_MAISON = [   # ordre significatif : le premier qui correspond l'emporte (« arrosage et trou » = arrosage)
-    ("terrain", ["achat terrain", "bornage", "lotissement"]),
-    ("administratif", ["titre foncier", "permis", "notaire", "mairie", "cadastre", "dossier", "timbre"]),
-    ("main-oeuvre", ["main d", "main-d", "ouvrier", "gardien", "manoeuvre", "manœuvre", "tâcheron", "tacheron"]),   # avant maçonnerie : « main-d'œuvre maçon »
-    ("arrosage", ["arrosage", "arroser"]),
-    ("eau", ["pompe", "forage", "puits", "citerne", "robinet", "eau"]),
-    ("maconnerie", ["fondation", "maçon", "macon", "brique", "parpaing", "béton", "beton", "dalle", "mur", "trou", "fouille"]),
-    ("materiaux", ["ciment", "sable", "gravier", "fer ", "tôle", "tole", "bois", "planche", "matériau", "materiau"]),
-    ("electricite", ["électric", "electric", "câble", "cable", "solaire", "panneau"]),
-]
+CAT_MAISON = tuple(REGLES["cat_maison"])   # app/regles.js; outils : 09/12
+MOTS_CAT_MAISON = [(c, m) for c, m in REGLES["mots_cat_maison"]]   # app/regles.js
 
 
 def deviner_cat_maison(libelle):
@@ -486,8 +452,8 @@ def montant_signe(v, quoi="Solde"):
     return int(m) if m.is_integer() else round(m, 2)
 
 
-DELAI_CORBEILLE = 30   # jours, par défaut, avant l'effacement définitif (réglable : parametres.corbeille_jours)
-JOURS_CORBEILLE_MAX = 365
+DELAI_CORBEILLE = REGLES["delai_corbeille"]   # app/regles.js; jours, par défaut, avant l'effacement définitif (réglable : parametres.corbeille_jours)
+JOURS_CORBEILLE_MAX = REGLES["jours_corbeille_max"]   # app/regles.js
 
 
 def delai_corbeille(d):
@@ -1338,7 +1304,7 @@ def nettoyer_fiche_bien(x, nom):
     return out
 
 
-STATUTS_PROJET = ("etude", "cours", "pause", "termine")
+STATUTS_PROJET = tuple(REGLES["statuts_projet"])   # app/regles.js
 
 
 def nettoyer_suivi_projet(pj, nom):
@@ -1524,7 +1490,7 @@ def nettoyer_biens(liste, d):
 # reclassées. {"restaurer": i} revient à l'état d'avant le changement i ; {"origine": true} remet les réglages
 # d'origine (postes, types de revenus, budgets, parités) sans toucher aux opérations, comptes, biens, événements
 # et opérations programmées. Restaurer est lui-même un changement : on peut donc l'annuler.
-ROLES_MEMBRE = ("epouse", "enfant", "autre")
+ROLES_MEMBRE = tuple(REGLES["roles_membre"])   # app/regles.js
 
 
 def nettoyer_foyers(liste, d):
@@ -1561,7 +1527,7 @@ def nettoyer_foyers(liste, d):
 SECTIONS_REGLAGES = ("postes", "budgets", "revenus", "evenements", "programmees", "comptes", "biens", "devises", "foyers")
 NOMS_SECTIONS = {"foyers": "foyers", "postes": "postes", "budgets": "budgets", "revenus": "types de revenus", "evenements": "événements",
                  "programmees": "opérations programmées", "comptes": "comptes", "biens": "biens", "devises": "parités"}
-GARDER_HISTORIQUE = 20
+GARDER_HISTORIQUE = REGLES["garder_historique"]   # app/regles.js
 
 
 def defauts_sections(d):

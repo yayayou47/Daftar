@@ -368,12 +368,13 @@ function periodeFinanciere(){const v=vueFin;
 }
 function feuillesFinancier(X){
   const P=periodeFinanciere(),items=sorted(P.items),F=[];
-  F.push(['Journal',feuille(X,[["Date","Nature","Montant (CFA)","Libellé","Poste / type de revenu","Courant ou exceptionnel","Dont ponctuel (CFA)","Pour","Événement","Compte","Vers","Personne","Bien","Remarque","Montant en devise","Échéance","Dette payée"]].concat(items.map(e=>[serial(e.date),NAT[e.nature].l,e.montant,e.libelle,
+  F.push(['Journal',feuille(X,[["Date","Nature","Montant (CFA)","Libellé","Poste / type de revenu","Courant ou exceptionnel","Dont ponctuel (CFA)","Pour","Événement","Compte","Vers","Personne","Bien","Remarque","Montant en devise","Échéance","Dette payée","Saisie le","Modifiée le"]].concat(items.map(e=>[serial(e.date),NAT[e.nature].l,e.montant,e.libelle,
     e.nature==='depense'?(CAT[e.categorie]||CAT.autre).label:e.nature==='revenu'?(REV[catRev(e)]||{label:''}).label:null,(e.nature==='depense'||e.nature==='revenu')?(estExc(e)?'exceptionnel':partPonct(e)?`courant, dont ponctuel (${(REV[e.cat_ponctuel]||{label:'Autre revenu'}).label})`:'courant'):null,partPonct(e)||null,e.nature==='depense'&&FOYERS.length?textePour(e):null,
     e.evenement?(EVT[e.evenement]||{}).nom||e.evenement:null,nomCpt(e.compte),e.vers?nomCpt(e.vers):null,e.personne||null,e.bien?(BIEN[e.bien]||{}).nom:null,e.remarque||null,
     e.montant_devise?`${e.montant_devise} ${devCpt(e.compte)}`:e.montant_vers?`${e.montant_vers} ${devCpt(e.vers)} reçus`:null,e.echeance?dmy(e.echeance):null,
-    e.dette?((all.find(x=>x.id===e.dette)||{}).personne||'dette supprimée'):null])),
-    [11,18,14,34,22,24,14,20,18,14,14,18,18,24,16,12,18],{A:'dd/mm/yyyy',C:'#,##0',G:'#,##0'},true)]);
+    e.dette?((all.find(x=>x.id===e.dette)||{}).personne||'dette supprimée'):null,
+    heureVraie(e.cree)?(q=>`${dmy(q.jour)} ${q.h}`)(quandOp(e.cree)):null,heureVraie(e.maj)&&new Date(e.maj)-new Date(e.cree)>60000?(q=>`${dmy(q.jour)} ${q.h}`)(quandOp(e.maj)):null])),
+    [11,18,14,34,22,24,14,20,18,14,14,18,18,24,16,12,18,19,19],{A:'dd/mm/yyyy',C:'#,##0',G:'#,##0'},true)]);
   const bp=byCat(items),tp=sum(deps(items));
   F.push(['Par poste',feuille(X,[["Poste","Montant (CFA)","Part","Budget mensuel (CFA)"]].concat(CATS.filter(c=>bp[c.id]).sort((a,b)=>bp[b.id]-bp[a.id]).map(c=>[c.label,bp[c.id],tp?bp[c.id]/tp:0,budgets[c.id]||null]),[["Total",tp,1,null]]),
     [18,15,9,20],{B:'#,##0',C:'0.0%',D:'#,##0'})]);
@@ -455,8 +456,9 @@ async function enregistrerFichier(nom,blob){
   if(C&&C.isNativePlatform&&C.isNativePlatform()&&P&&P.Filesystem&&P.Share){
     const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]);r.onerror=()=>rej(r.error);r.readAsDataURL(blob)});
     const w=await P.Filesystem.writeFile({path:nom,data:b64,directory:'CACHE'});
-    try{await P.Share.share({title:nom,files:[w.uri]})}catch(e){if(!/cancel/i.test(String(e&&e.message)))throw e}
-    return;
+    // partage annulé : false (11/12 : il était compté comme une sauvegarde faite)
+    try{await P.Share.share({title:nom,files:[w.uri]})}catch(e){if(!/cancel/i.test(String(e&&e.message)))throw e;return false}
+    return true;
   }
-  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=nom;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);
+  const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=nom;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);return true
 }

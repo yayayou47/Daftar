@@ -30,7 +30,7 @@ function element(id) {
     const etat = {id, value: VALEURS[id] ?? '', checked: false, hidden: false, disabled: false, textContent: '', innerHTML: '',
                   style: {setProperty() {}, removeProperty() {}}, dataset: {}, children: [], options: [], offsetHeight: 60, selectedIndex: 0, open: false, scrollTop: 0, offsetWidth: 800, clientWidth: 800,
                   classList: {add() {}, remove() {}, toggle() {}, contains: () => false}};
-    elements.set(id, new Proxy(etat, {get: (t, k) => (k in t ? t[k] : neutre[k]), set: (t, k, v) => { t[k] = v; return true; }}));
+    elements.set(id, new Proxy(etat, {get: (t, k) => (k in t ? t[k] : neutre[k]), set: (t, k, v) => { t[k] = k === 'innerHTML' || k === 'textContent' ? String(v ?? '') : v; return true; }}));   // comme le vrai DOM : innerHTML reçoit du texte (gabarits html`…`)
   }
   return elements.get(id);
 }
@@ -44,6 +44,10 @@ const localStorage = {getItem: k => (stockage.has(k) ? stockage.get(k) : null), 
 const contexte = {
   console, setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, clearInterval() {},
   requestAnimationFrame: () => 0, queueMicrotask, Intl, Promise, URL, URLSearchParams, structuredClone,
+  crypto: require('crypto').webcrypto, TextEncoder, TextDecoder, btoa, atob,   // export protégé par mot de passe (Web Crypto)
+  Blob, File: globalThis.File || class extends Blob { constructor(p, n, o) { super(p, o); this.name = n; } },
+  // FileReader réduit (lecture en data: URL, pour l'export du téléphone) : Node n'en a pas
+  FileReader: class { readAsDataURL(b) { b.arrayBuffer().then(x => { this.result = 'data:' + (b.type || '') + ';base64,' + Buffer.from(x).toString('base64'); this.onload && this.onload(); }, e => { this.error = e; this.onerror && this.onerror(); }); } },
   localStorage, sessionStorage: localStorage,
   document: docu, navigator: {userAgent: 'node', serviceWorker: undefined}, location: {search: '', hash: '', hostname: 'localhost', protocol: 'http:', origin: 'http://localhost', href: 'http://localhost/'},
   history: {pushState() {}, replaceState() {}, state: null},
@@ -76,9 +80,10 @@ for (const f of scripts) {
   await vm.runInContext('charger()', contexte);
   if (!vm.runInContext('ready', contexte)) throw new Error('charger() a échoué : données non chargées');
   const cas = JSON.parse(fs.readFileSync(0, 'utf8'));
-  const res = cas.map(c => {
-    try { return {ok: JSON.parse(JSON.stringify(vm.runInContext(c.expr, contexte), (k, v) => (Number.isNaN(v) ? 'NaN' : v)) ?? null)}; }
-    catch (e) { return {erreur: String(e && e.message || e)}; }
-  });
+  const res = [];   // une expression peut rendre une promesse (10/12 : copie de secours, asynchrone) : on l'attend
+  for (const c of cas) {
+    try { res.push({ok: JSON.parse(JSON.stringify(await vm.runInContext(c.expr, contexte), (k, v) => (Number.isNaN(v) ? 'NaN' : v)) ?? null)}); }
+    catch (e) { res.push({erreur: String(e && e.message || e)}); }
+  }
   process.stdout.write(JSON.stringify(res));
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

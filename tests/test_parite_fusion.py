@@ -15,6 +15,7 @@ import serveur  # noqa: E402
 
 JS = r"""
 const fs = require('fs'); global.window = {};
+eval(fs.readFileSync(process.argv[1].replace(/moteur\.js$/, 'regles.js'), 'utf8'));   // règles communes (11/12)
 eval(fs.readFileSync(process.argv[1], 'utf8'));
 const cas = JSON.parse(fs.readFileSync(0, 'utf8'));
 process.stdout.write(JSON.stringify(cas.map(c => window.AppYaMoteur.fusionnerReglages(c.prm, c.base, c.corps))));

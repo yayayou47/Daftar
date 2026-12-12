@@ -6,7 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 global.window = {};
-for (const f of ['moteur.js', 'demo.js']) eval(fs.readFileSync(path.join(__dirname, '..', 'app', f), 'utf8'));
+for (const f of ['regles.js', 'moteur.js', 'demo.js']) eval(fs.readFileSync(path.join(__dirname, '..', 'app', f), 'utf8'));
 const M = window.AppYaMoteur, copie = x => JSON.parse(JSON.stringify(x));
 const entree = JSON.parse(fs.readFileSync(0, 'utf8'));
 const demo = entree.demo ? window.AppYaDemo.generer(entree.demo) : null;

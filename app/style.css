@@ -79,6 +79,8 @@ a.btn{text-decoration:none;display:inline-flex;align-items:center}
 .pgrow .pgf input{width:auto;flex:1 1 8em;min-width:0}
 dialog.confirm::backdrop{background:rgba(20,24,32,.5)}
 dialog.confirm h3{margin:0 0 10px;font-size:1.05rem}
+.sante{list-style:none;margin:6.3px 0;padding:0;display:grid;gap:3.15px;font-size:.92em}.sante li{display:flex;gap:6.3px;align-items:baseline}.sante .ok{color:var(--ok)}.sante .warn{color:var(--warn)}
+.exchoix{border:0;margin:0 0 8.4px;padding:0;display:grid;gap:8.4px}.exchoix .check{align-items:flex-start}.exmdp{display:grid;gap:8.4px;margin-bottom:8.4px}.exmdp input,#dlgMdp input{width:100%}
 dl.resume{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;margin:0 0 10px}
 dl.resume dt{color:var(--muted);font-size:.88rem}
 dl.resume dd{margin:0;font-weight:600;overflow-wrap:anywhere}
@@ -348,9 +350,9 @@ h1.titre{display:flex;align-items:center;gap:10px}
 .subctl{margin-top:-6px}
 .partiel{grid-column:1/-1;font-size:.82rem;color:var(--muted);background:var(--bg);border:1px dashed var(--line);border-radius:8px;padding:6px 10px}
 /* carnet du véhicule (repris de l'ancienne application ; px à l'échelle 1,05) */
-:root{--road:#2b333d;--road-ink:#f2f3f1;--cv-carburant:#d98a0b;--cv-entretien:#2f8a57;--cv-achat:#3d6fa8;--cv-reparation:#c0392b;--cv-service:#7a5aa6;--cv-investissement:#1f8a8a;--cv-autre:#9a9890}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--road:#0c0f12;--road-ink:#e7e9ea;--cv-carburant:#f0a83a;--cv-entretien:#6cc08f;--cv-achat:#78a6dd;--cv-reparation:#ef7a6b;--cv-service:#b298d8;--cv-investissement:#5ec4c4;--cv-autre:#a8a69e}}
-:root[data-theme="dark"]{--road:#0c0f12;--road-ink:#e7e9ea;--cv-carburant:#f0a83a;--cv-entretien:#6cc08f;--cv-achat:#78a6dd;--cv-reparation:#ef7a6b;--cv-service:#b298d8;--cv-investissement:#5ec4c4;--cv-autre:#a8a69e}
+:root{--road:#2b333d;--road-ink:#f2f3f1;--cv-carburant:#d98a0b;--cv-entretien:#2f8a57;--cv-achat:#3d6fa8;--cv-reparation:#c0392b;--cv-service:#7a5aa6;--cv-investissement:#1f8a8a;--cv-outils:#8a6d3b;--cv-autre:#9a9890}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--road:#0c0f12;--road-ink:#e7e9ea;--cv-carburant:#f0a83a;--cv-entretien:#6cc08f;--cv-achat:#78a6dd;--cv-reparation:#ef7a6b;--cv-service:#b298d8;--cv-investissement:#5ec4c4;--cv-outils:#c4a26a;--cv-autre:#a8a69e}}
+:root[data-theme="dark"]{--road:#0c0f12;--road-ink:#e7e9ea;--cv-carburant:#f0a83a;--cv-entretien:#6cc08f;--cv-achat:#78a6dd;--cv-reparation:#ef7a6b;--cv-service:#b298d8;--cv-investissement:#5ec4c4;--cv-outils:#c4a26a;--cv-autre:#a8a69e}
 .dash{background:var(--road);color:var(--road-ink);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:9px}
 .dash .label{color:var(--road-ink);opacity:.75}
 .odo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 12px}
@@ -393,9 +395,9 @@ tr.sel td{background:var(--accent-soft)}
 #wCat{grid-column:1/-1}
 @media (max-width:672px){.vehf,.vidform{grid-template-columns:1fr}}
 /* carnet de la maison */
-:root{--cm-terrain:#8a6d3b;--cm-administratif:#6b7b90;--cm-arrosage:#2f97ad;--cm-eau:#1f5f99;--cm-maconnerie:#b5521d;--cm-materiaux:#c99a2e;--cm-electricite:#7a9a1e;--cm-main-oeuvre:#8e5aa8;--cm-autre:#9a968c}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--cm-terrain:#c4a26a;--cm-administratif:#93a3b8;--cm-arrosage:#6cc0d3;--cm-eau:#6fa3d6;--cm-maconnerie:#e8846a;--cm-materiaux:#e0b058;--cm-electricite:#b5c45a;--cm-main-oeuvre:#b58ac8;--cm-autre:#a8a59c}}
-:root[data-theme="dark"]{--cm-terrain:#c4a26a;--cm-administratif:#93a3b8;--cm-arrosage:#6cc0d3;--cm-eau:#6fa3d6;--cm-maconnerie:#e8846a;--cm-materiaux:#e0b058;--cm-electricite:#b5c45a;--cm-main-oeuvre:#b58ac8;--cm-autre:#a8a59c}
+:root{--cm-terrain:#8a6d3b;--cm-administratif:#6b7b90;--cm-arrosage:#2f97ad;--cm-eau:#1f5f99;--cm-maconnerie:#b5521d;--cm-materiaux:#c99a2e;--cm-electricite:#7a9a1e;--cm-main-oeuvre:#8e5aa8;--cm-outils:#b03a6e;--cm-autre:#9a968c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--cm-terrain:#c4a26a;--cm-administratif:#93a3b8;--cm-arrosage:#6cc0d3;--cm-eau:#6fa3d6;--cm-maconnerie:#e8846a;--cm-materiaux:#e0b058;--cm-electricite:#b5c45a;--cm-main-oeuvre:#b58ac8;--cm-outils:#e47fa8;--cm-autre:#a8a59c}}
+:root[data-theme="dark"]{--cm-terrain:#c4a26a;--cm-administratif:#93a3b8;--cm-arrosage:#6cc0d3;--cm-eau:#6fa3d6;--cm-maconnerie:#e8846a;--cm-materiaux:#e0b058;--cm-electricite:#b5c45a;--cm-main-oeuvre:#b58ac8;--cm-outils:#e47fa8;--cm-autre:#a8a59c}
 .dash.maidash{background:#3a3128}
 .maidash .big small{font-size:1.1rem;margin-left:6px;opacity:.75}
 .mjauge{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
@@ -618,8 +620,8 @@ main.wrap>header{position:sticky;top:0;z-index:41;background:var(--bg);margin:-8
 .prow.fiche:not(.edit)>.pdel{flex-basis:100%}
 .prow.fiche:not(.edit){flex-wrap:wrap}
 #posteBox .phdr,#cbBox .cbhead{display:none}
-#savePostes,#saveCpt,#saveBien,#evtSave,#pjSave,#revSave,#foySave{display:none}
-#savePostes.voir,#saveCpt.voir,#saveBien.voir,#evtSave.voir,#pjSave.voir,#revSave.voir,#foySave.voir{display:inline-flex}
+#savePostes,#saveCpt,#saveBien,#evtSave,#pjSave,#revSave,#foySave,#progSave{display:none}
+#savePostes.voir,#saveCpt.voir,#saveBien.voir,#evtSave.voir,#pjSave.voir,#revSave.voir,#foySave.voir,#progSave.voir{display:inline-flex}
 .foyblk{border-left:3px solid var(--accent);padding-left:10px;margin-bottom:10px;display:flex;flex-direction:column;gap:4px}.foyblk .mbList{padding-left:14px}
 .foyhead .fiche:not(.edit){background:transparent;border:0;padding:4px 0}
 .libp{white-space:nowrap}
@@ -748,6 +750,10 @@ span.jcredit.tagc{padding:2.1px 8.4px;font-size:.74rem;margin-top:-2.1px}
 .pctrs{list-style:none;margin:0 0 8.4px;padding:0;display:grid;gap:8.4px}
 .pctr{border:1px solid var(--line);border-radius:10.5px;padding:8.4px 10.5px;display:grid;gap:4.2px}
 .pctr-t{display:flex;justify-content:space-between;gap:8.4px;flex-wrap:wrap}.pctr-t span{font-family:var(--f-num)}
+.pctr-b{width:100%;padding:2.1px 0;background:transparent;border:0;color:var(--ink);font:inherit;text-align:left;cursor:pointer;align-items:center}
+.pctr-b:hover b{text-decoration:underline}.pctr-b .chev{font-family:var(--f-body);color:var(--muted);margin-left:-4.2px}
+.pctr[data-ctrli]{cursor:pointer}.pctr[data-ctrli]:hover{border-color:var(--accent)}.pctr[data-ctrli] .pctrh{cursor:auto}
+.pctrh{margin:4.2px 0 0;padding-top:4.2px;border-top:1px dashed var(--line)}
 .pctr-a{display:flex;align-items:center;gap:8.4px;flex-wrap:wrap}.pctr-a .hint{flex:1 1 12em}
 .ptform .btn .ic{margin-right:4.2px}
 .pjop .pjtr{grid-column:2;grid-row:2;justify-self:start}.pjop .pjcum{grid-row:2}

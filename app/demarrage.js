@@ -46,7 +46,7 @@ if(MODE_SYNC||MODE_AUTONOME){
     setTimeout(()=>{const c=navigator.serviceWorker.controller;if(c)c.postMessage('daftar-maj?')},3000);
     $('majRecharger').onclick=()=>{if(BROUILLONS.some(([,d])=>d())&&!confirm('Des modifications ne sont pas enregistrées. Recharger quand même ?'))return;location.reload()};
     $('majPlusTard').onclick=()=>{$('majBandeau').hidden=true}}
-  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(e=>note('stockage persistant',e));   // éviter que le navigateur efface les données du téléphone
+  if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().then(()=>majStockProtege()).catch(e=>note('stockage persistant',e));   // éviter que le navigateur efface les données du téléphone ; rappel d'export selon le résultat (10/12)
 }
 if(MODE_SYNC){
   setInterval(()=>synchroniser(),120000);addEventListener('online',()=>synchroniser());majSync();

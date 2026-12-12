@@ -107,6 +107,7 @@
       <li><b>Votre première opération</b> : « <span data-k="10">10</span> vivres », « <span data-k="400">400</span> salaire banque »… <span class="uS-acc"></span> ; Daftar reconnaît la nature, le poste et le compte.</li>
     </ol>
     <div class="row"><a class="btn" href="?demo" id="accDemo">Voir la démo (3 ans de données simulées)</a><button class="btn ghost" type="button" id="accComptes">Créer mes comptes</button><button class="btn ghost" type="button" id="accSaisir">Saisir une opération</button><button class="btn ghost" type="button" id="accFermer">Fermer</button></div>
+    <p class="hint accreprise" id="accReprise" hidden>Vous aviez déjà Daftar et vos données ont disparu ? <button class="btn ghost small" type="button" id="accImporter">Reprendre une sauvegarde</button> : choisissez votre dernier fichier exporté (<code>appya-AAAA-MM-JJ.json</code>, en général dans Téléchargements).</p>
   </section>
   <div class="alerte prog-bandeau" id="progBandeau" hidden role="status">
     <div><b id="progN"></b> <span class="hint" id="progDet"></span>
@@ -473,6 +474,7 @@
     <div class="phead"><h3 class="sub">Sauvegarde de vos données</h3></div>
     <div class="hint" id="savTexte"></div>
     <div class="hint" id="savStock" hidden></div>
+    <ul class="sante" id="savSante" hidden aria-label="État des sauvegardes"></ul>
     <div class="row savactions"><button class="btn" type="button" id="savExport"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-exporter"/></svg><span>Exporter mes données</span></button><button class="btn ghost" type="button" id="savImporter"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-sauve"/></svg><span>Importer des données</span></button><span id="savMsg" class="muted" role="status"></span></div>
     <input type="file" id="savFichier" accept=".json,application/json" hidden>
     <details class="savsec" id="secCorb"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-corbeille"/></svg><span class="savtit">Corbeille</span><span class="hint" id="corbResume"></span></summary><div class="savcorps">
@@ -602,6 +604,34 @@ SOFTWARE.</pre></details>
     <div class="row full"><button class="btn" type="submit"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-pieces"/></svg><span>Enregistrer l'achat</span></button><button class="btn ghost" type="button" id="aAnnuler">Annuler</button><span id="aMsg" class="muted" role="status"></span></div>
   </form>
 </dialog>
+<dialog id="dlgSauvOblig" class="confirm" aria-labelledby="soTitre" aria-describedby="soTxt" data-oblig="1">
+  <h3 id="soTitre">Sauvegarde du mois</h3>
+  <p id="soTxt"></p>
+  <p class="hint">Le fichier <code>appya-AAAA-MM-JJ.json</code> va dans Téléchargements. Envoyez-le aussi hors du téléphone (WhatsApp, Drive, e-mail) : il servira si le téléphone est perdu. Pour le reprendre : menu ≡ › Sauvegarde › Importer.</p>
+  <p class="hint" id="soMsg" role="alert"></p>
+  <div class="row"><button class="btn" id="soSauver" type="button">Sauvegarder maintenant</button><button class="btn ghost" id="soEnvoyer" type="button" hidden>Envoyer le fichier…</button></div>
+</dialog>
+<dialog id="dlgExport" class="confirm" aria-labelledby="exTitre">
+  <h3 id="exTitre">Exporter mes données</h3>
+  <fieldset class="exchoix"><legend class="sr">Protection du fichier</legend>
+    <label class="check"><input type="radio" name="exProt" id="exSans" value="non" checked> <span><b>Sans mot de passe</b> <span class="hint">: le fichier s'ouvre tel quel, chez quiconque l'a.</span></span></label>
+    <label class="check"><input type="radio" name="exProt" id="exAvec" value="oui"> <span><b>Avec un mot de passe</b> <span class="hint">: illisible sans lui. Conseillé si le fichier part sur WhatsApp, Drive ou par e-mail.</span></span></label>
+  </fieldset>
+  <div id="exMdpW" class="exmdp" hidden>
+    <label class="bChamp"><span class="bLab">Mot de passe (6 caractères au moins)</span><input type="password" id="exMdp1" autocomplete="new-password" minlength="6"></label>
+    <label class="bChamp"><span class="bLab">Le même, pour confirmer</span><input type="password" id="exMdp2" autocomplete="new-password" minlength="6"></label>
+    <p class="hint warn">Notez-le bien : sans lui, personne ne peut ouvrir le fichier, pas même Daftar.</p>
+  </div>
+  <p class="hint" id="exErr" role="alert"></p>
+  <div class="row"><button class="btn" id="exOk" type="button">Exporter</button><button class="btn ghost" id="exNon" type="button">Annuler</button></div>
+</dialog>
+<dialog id="dlgMdp" class="confirm" aria-labelledby="mdpTitre">
+  <h3 id="mdpTitre">Fichier protégé</h3>
+  <p class="hint" id="mdpTxt"></p>
+  <label class="bChamp"><span class="bLab">Mot de passe</span><input type="password" id="mdpVal" autocomplete="current-password"></label>
+  <p class="hint warn" id="mdpErr" role="alert"></p>
+  <div class="row"><button class="btn" id="mdpOk" type="button">Ouvrir</button><button class="btn ghost" id="mdpNon" type="button">Annuler</button></div>
+</dialog>
 <dialog id="dlgRet" class="confirm" aria-labelledby="retTitre">
   <h3 id="retTitre">Rétablir un réglage</h3>
   <p class="hint">Cochez ce qui doit revenir à son état d'avant son dernier changement. Le reste ne bouge pas ; ce retour s'annule comme un autre changement.</p>
@@ -627,13 +657,14 @@ SOFTWARE.</pre></details>
     <button type="button" data-c="00">00</button><button type="button" data-c="0">0</button><button type="button" data-c="000">000</button><button type="button" data-c="ok" class="clav-ok">OK</button>
   </div>
 </div>
+<script src="regles.js"></script>
 <script src="moteur.js"></script>
 <script src="releve.js"></script>
 <script src="noyau.js"></script>
-<script src="vues.js"></script>
+<script src="vues.js"></script><script src="projets.js"></script>
 <script src="saisie.js"></script>
 <script src="stats.js"></script>
-<script src="reglages.js"></script>
+<script src="reglages.js"></script><script src="sauvegarde.js"></script>
 <script src="demarrage.js"></script>
 </body>
 </html>

@@ -18,7 +18,7 @@ importScripts('version.js');
 const CACHE = 'appya-' + self.DAFTAR_VERSION.numero;
 // chemins relatifs au dossier du service : '/' sur l'ordinateur, '/Daftar/' sur GitHub Pages
 const BASE = new URL('./', self.location).pathname;
-const FICHIERS = ['index.html', 'style.css', 'noyau.js', 'vues.js', 'saisie.js', 'stats.js', 'reglages.js', 'demarrage.js', 'version.js', 'mode.js', 'moteur.js', 'releve.js', 'demo.js', 'pdf.min.js', 'pdf.worker.min.js', 'xlsx.full.min.js', 'daftar.svg', 'manifest.webmanifest', 'daftar-192.png', 'daftar-512.png', 'daftar-512-masque.png'].map(f => BASE + f);
+const FICHIERS = ['index.html', 'style.css', 'noyau.js', 'vues.js', 'projets.js', 'saisie.js', 'stats.js', 'reglages.js', 'sauvegarde.js', 'demarrage.js', 'version.js', 'mode.js', 'regles.js', 'moteur.js', 'releve.js', 'demo.js', 'pdf.min.js', 'pdf.worker.min.js', 'xlsx.full.min.js', 'daftar.svg', 'manifest.webmanifest', 'daftar-192.png', 'daftar-512.png', 'daftar-512-masque.png'].map(f => BASE + f);
 
 function cle(req) {
   const url = new URL(req.url);

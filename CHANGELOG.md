@@ -4,7 +4,56 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
-## Non publié
+## 1.4.32 — 2026-12-12
+
+- Sauvegardes automatiques (téléphone, lien web) : une base devenue vide ne fait plus partir la dernière sauvegarde qui
+  contient des opérations ; elle reste gardée, en plus des 3 de chaque sorte, tant qu'aucune nouvelle sauvegarde n'en a.
+- Projets : toucher un contrat (nom, barre de progression ou reste à payer) déplie l'historique de ses paiements (du plus récent au plus ancien, payé et reste
+  après chacun) ; une ligne se modifie d'un toucher.
+- Projets : les champs d'un nouveau contrat n'apparaissent qu'après « Ajouter un contrat » (Annuler les replie).
+- Projets : « Modifier » sur chaque contrat (nom, montant convenu, contact ; ses paiements restent rattachés) ; dans l'historique
+  d'un contrat, toucher une tranche ouvre ce paiement pour le modifier (date, montant, compte…).
+- Données perdues sur le téléphone (plainte d'un utilisateur : tout effacé au réveil, sauvegardes automatiques comprises) :
+  - l'APK n'avait pas la permission d'écrire dans Documents sur Android 10 et plus ancien : la copie de secours
+    (Documents/Daftar) n'y était jamais écrite. Les permissions sont maintenant déclarées (limitées à ces versions) ;
+  - une base vide (données de l'application effacées) n'écrase plus la copie de secours ; avant, elle la remplaçait 3 s
+    après le démarrage ;
+  - une copie par jour est gardée hors de l'application (Documents/Daftar/sauvegardes, 7 jours) ;
+  - au démarrage sur une base vide, Daftar cherche toutes les copies de Documents/Daftar et propose la plus complète ; si
+    Android refuse de l'ouvrir, il indique de passer par « Importer ».
+  - lien web (le cas de cet utilisateur : rien ne peut être gardé hors du navigateur) : rappel d'export chaque jour si le
+    navigateur n'a pas protégé le stockage, tous les 3 jours sinon (7 jours pour l'APK), avec un texte qui dit le risque ;
+    l'accueil d'une base vide propose « Reprendre une sauvegarde » (fichier exporté).
+  - sauvegarde mensuelle automatique et obligatoire : l'APK écrit une copie par mois dans
+    Documents/Daftar/sauvegardes (12 gardées) ; sur le lien web, sans export depuis 30 jours, une fenêtre qui ne se ferme
+    qu'une fois le fichier enregistré ou envoyé (WhatsApp, Drive, e-mail).
+  - un export annulé dans le partage de l'APK n'est plus compté comme une sauvegarde faite.
+  - export avec ou sans mot de passe, au choix à chaque export (AES-GCM 256, clé tirée du mot de passe par
+    PBKDF2-SHA256) ; l'import demande le mot de passe d'un fichier protégé.
+  - écran Sauvegarde : état des sauvegardes (données, place occupée, dernier export, sauvegardes automatiques, copie
+    dans Documents).
+- Architecture (revue) : gabarits HTML qui échappent d'eux-mêmes (carte d'un projet et cartes des projets d'abord) ;
+  sauvegardes regroupées dans app/sauvegarde.js ; projets sortis de vues.js dans app/projets.js ; listes et valeurs par
+  défaut des règles (natures, postes, catégories…) écrites une seule fois dans app/regles.js, lues par le serveur et par
+  le moteur du téléphone.
+
+- Remboursement d'un prêt (carte du prêt, liste des prêts, journal) : le compte qui reçoit l'argent est choisi dans le
+  formulaire même (« Reçu sur le compte »), et non plus dans « Autres réglages » ; il est proposé à celui du prêt, avec le
+  rappel « prêté depuis … » : un prêt en espèces peut être remboursé sur la banque ou Airtel Money. Même champ visible
+  pour le paiement d'une dette (« Payé avec »).
+
+- Catégorie « Matériel et outils » pour les travaux d'une maison (pelle, pioche, truelle, brouette, marteau…) et pour les
+  engins (cric, clé, tournevis…), reconnue d'après le libellé ; couleur propre dans les graphiques, en clair et en sombre.
+
+- Heure des opérations : le journal (Mes finances, historique d'un compte, Maison, Engins) affiche l'heure de saisie à la
+  seconde (« à 14:47:48 », ou « saisie le 06/12/26 à 14:47:48 » pour une opération notée un autre jour), et « modifiée le …
+  à … » quand elle a été changée ensuite ; aussi dans le bandeau de modification et dans l'export Excel (colonnes « Saisie
+  le » et « Modifiée le »). Ces heures étaient déjà enregistrées : les opérations anciennes les montrent aussi, sauf celles
+  reprises de l'ancien carnet, dont l'heure n'est pas connue.
+
+- Opérations programmées (menu ≡ › Programmées) : chaque frais, abonnement ou intérêt se lit en une ligne (libellé,
+  montant, périodicité, compte, prochaine échéance) ; « Modifier » ouvre ses champs, avec « Enregistrer » et « Annuler »
+  sous la ligne ; une ligne ajoutée s'ouvre directement et redevient une ligne une fois enregistrée.
 
 ## 1.4.31 — 2026-12-08
 

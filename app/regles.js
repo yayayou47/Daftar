@@ -1,0 +1,508 @@
+/* Daftar — règles métier communes (11/12, revue d'architecture, point 4) : listes et valeurs par défaut écrites UNE SEULE
+   fois, lues par serveur.py (lire_regles : le JSON qui suit « DAFTAR_REGLES = ») ET par app/moteur.js
+   (version autonome). Avant, chacune était recopiée dans les deux fichiers. Ce fichier ne contient QUE du JSON après le
+   signe = : pas de commentaire à l'intérieur, pas de virgule finale, guillemets doubles.
+   L'ordre de postes_defaut et de mots_cat_maison compte : le premier qui correspond l'emporte. */
+(typeof self !== 'undefined' ? self : globalThis).DAFTAR_REGLES = {
+ "natures": [
+  "depense",
+  "revenu",
+  "virement",
+  "pret",
+  "remboursement",
+  "investissement",
+  "cession",
+  "dette",
+  "paiement"
+ ],
+ "types_compte": [
+  "especes",
+  "courant",
+  "epargne",
+  "carte",
+  "mobile",
+  "tiers"
+ ],
+ "types_bien": [
+  "actif",
+  "passif"
+ ],
+ "postes_defaut": [
+  {
+   "id": "foyer",
+   "label": "Foyer, vivres",
+   "pour": "foyer",
+   "couleur": "#2f6fa8",
+   "mots": [
+    "riz",
+    "huile",
+    "savon",
+    "sucre",
+    "farine",
+    "alimentaire",
+    "vivres",
+    "lait",
+    "pain",
+    "viande",
+    "poisson",
+    "légumes",
+    "marché",
+    "famille"
+   ]
+  },
+  {
+   "id": "loyer",
+   "label": "Loyer, logement",
+   "pour": "general",
+   "couleur": "#c58b2a",
+   "mots": [
+    "loyer",
+    "contribution",
+    "logement"
+   ]
+  },
+  {
+   "id": "aides",
+   "label": "Aides et dons",
+   "pour": "general",
+   "couleur": "#c0533a",
+   "mots": [
+    "aide",
+    "aumône",
+    "aumone",
+    "prestation",
+    "baptême",
+    "mariage",
+    "funéraire",
+    "don"
+   ]
+  },
+  {
+   "id": "enfants",
+   "label": "Enfants, école",
+   "pour": "foyer",
+   "couleur": "#2e8a57",
+   "mots": [
+    "scolarité",
+    "école",
+    "fourniture",
+    "enfant"
+   ]
+  },
+  {
+   "id": "sante",
+   "label": "Santé",
+   "couleur": "#d9772f",
+   "mots": [
+    "médic",
+    "soin",
+    "examen",
+    "pharmacie",
+    "hôpital",
+    "analyse",
+    "clinique"
+   ]
+  },
+  {
+   "id": "voiture",
+   "label": "Voiture",
+   "pour": "general",
+   "couleur": "#6b7b90",
+   "mots": [
+    "carburant",
+    "essence",
+    "gasoil",
+    "assurance",
+    "fiche technique",
+    "amende",
+    "vidange",
+    "lavage",
+    "garage",
+    "pneu",
+    "mécan",
+    "voiture"
+   ]
+  },
+  {
+   "id": "tel",
+   "label": "Téléphone, internet",
+   "pour": "moi",
+   "couleur": "#2f97ad",
+   "mots": [
+    "crédit",
+    "forfait",
+    "internet",
+    "téléphone"
+   ]
+  },
+  {
+   "id": "transport",
+   "label": "Transport",
+   "couleur": "#8a9a2e",
+   "mots": [
+    "transport",
+    "taxi",
+    "moto",
+    "clando",
+    "bus"
+   ]
+  },
+  {
+   "id": "repas",
+   "label": "Repas, boissons",
+   "pour": "moi",
+   "couleur": "#9363b0",
+   "mots": [
+    "dej",
+    "déj",
+    "diner",
+    "dîner",
+    "café",
+    "jus",
+    "boisson",
+    "repas"
+   ]
+  },
+  {
+   "id": "habillement",
+   "label": "Habillement",
+   "couleur": "#4f6dbf",
+   "mots": [
+    "vêtement",
+    "habit",
+    "chaussure",
+    "tissu",
+    "pagne",
+    "couture",
+    "tailleur"
+   ]
+  },
+  {
+   "id": "coiffure",
+   "label": "Coiffure, parfumerie",
+   "couleur": "#a0663c",
+   "mots": [
+    "coiff",
+    "tresse",
+    "mèche",
+    "parfum",
+    "crème",
+    "cosmétique"
+   ]
+  },
+  {
+   "id": "perso",
+   "label": "Perso",
+   "pour": "moi",
+   "couleur": "#cc5f86",
+   "mots": [
+    "cadeau"
+   ]
+  },
+  {
+   "id": "autre",
+   "label": "Autre",
+   "couleur": "#9a968c",
+   "mots": []
+  }
+ ],
+ "comptes_defaut": [
+  {
+   "id": "especes",
+   "nom": "Espèces",
+   "type": "especes",
+   "mots": [
+    "espèces",
+    "especes",
+    "cash",
+    "liquide"
+   ],
+   "releves": []
+  }
+ ],
+ "revenus_defaut": [
+  {
+   "id": "salaire",
+   "label": "Salaire",
+   "courant": true,
+   "mots": [
+    "salaire",
+    "paie",
+    "traitement",
+    "salary"
+   ]
+  },
+  {
+   "id": "prime",
+   "label": "Primes et indemnités",
+   "courant": true,
+   "mots": [
+    "prime",
+    "indemnité",
+    "indemnite"
+   ]
+  },
+  {
+   "id": "interets",
+   "label": "Intérêts",
+   "courant": true,
+   "mots": [
+    "intérêt",
+    "interet",
+    "intérêts",
+    "interets"
+   ]
+  },
+  {
+   "id": "mission",
+   "label": "Frais de mission",
+   "courant": false,
+   "mots": [
+    "frais de mission",
+    "mission",
+    "perdiem",
+    "per diem"
+   ]
+  },
+  {
+   "id": "atelier",
+   "label": "Ateliers, séminaires",
+   "courant": false,
+   "mots": [
+    "atelier",
+    "séminaire",
+    "seminaire",
+    "colloque",
+    "formation"
+   ]
+  },
+  {
+   "id": "consultance",
+   "label": "Consultance, expertise",
+   "courant": false,
+   "mots": [
+    "consultance",
+    "consultant",
+    "expertise",
+    "consultation"
+   ]
+  },
+  {
+   "id": "enseignement",
+   "label": "Enseignement, vacations",
+   "courant": false,
+   "mots": [
+    "vacation",
+    "cours",
+    "enseignement",
+    "heures complémentaires"
+   ]
+  },
+  {
+   "id": "jury",
+   "label": "Jury, soutenance, correction",
+   "courant": false,
+   "mots": [
+    "jury",
+    "soutenance",
+    "correction",
+    "surveillance"
+   ]
+  },
+  {
+   "id": "autre",
+   "label": "Autre revenu",
+   "courant": false,
+   "mots": []
+  }
+ ],
+ "types_evenement": [
+  "mariage",
+  "bapteme",
+  "circoncision",
+  "funerailles",
+  "fete",
+  "voyage-tourisme",
+  "voyage-mission",
+  "voyage-vacances",
+  "sante",
+  "etudes",
+  "projet",
+  "autre"
+ ],
+ "statuts_projet": [
+  "etude",
+  "cours",
+  "pause",
+  "termine"
+ ],
+ "periodes_prog": [
+  1,
+  2,
+  3,
+  6,
+  12
+ ],
+ "cat_vehicule": [
+  "carburant",
+  "entretien",
+  "reparation",
+  "service",
+  "achat",
+  "investissement",
+  "outils",
+  "autre"
+ ],
+ "engins": [
+  "voiture",
+  "moto",
+  "bus",
+  "camion",
+  "groupe",
+  "autre"
+ ],
+ "vidange_defaut": {
+  "intervalle": 3000,
+  "dernier": 0,
+  "prochain": 0
+ },
+ "cat_maison": [
+  "terrain",
+  "administratif",
+  "arrosage",
+  "eau",
+  "maconnerie",
+  "materiaux",
+  "electricite",
+  "main-oeuvre",
+  "outils",
+  "autre"
+ ],
+ "mots_cat_maison": [
+  [
+   "terrain",
+   [
+    "achat terrain",
+    "bornage",
+    "lotissement"
+   ]
+  ],
+  [
+   "administratif",
+   [
+    "titre foncier",
+    "permis",
+    "notaire",
+    "mairie",
+    "cadastre",
+    "dossier",
+    "timbre"
+   ]
+  ],
+  [
+   "main-oeuvre",
+   [
+    "main d",
+    "main-d",
+    "ouvrier",
+    "gardien",
+    "manoeuvre",
+    "manœuvre",
+    "tâcheron",
+    "tacheron"
+   ]
+  ],
+  [
+   "outils",
+   [
+    "outil",
+    "pelle",
+    "pioche",
+    "truelle",
+    "brouette",
+    "marteau",
+    "burin",
+    "scie",
+    "machette",
+    "houe",
+    "daba",
+    "râteau",
+    "rateau",
+    "niveau à",
+    "cordeau",
+    "décamètre",
+    "decametre",
+    "mètre ruban",
+    "tamis"
+   ]
+  ],
+  [
+   "arrosage",
+   [
+    "arrosage",
+    "arroser"
+   ]
+  ],
+  [
+   "eau",
+   [
+    "pompe",
+    "forage",
+    "puits",
+    "citerne",
+    "robinet",
+    "eau"
+   ]
+  ],
+  [
+   "maconnerie",
+   [
+    "fondation",
+    "maçon",
+    "macon",
+    "brique",
+    "parpaing",
+    "béton",
+    "beton",
+    "dalle",
+    "mur",
+    "trou",
+    "fouille"
+   ]
+  ],
+  [
+   "materiaux",
+   [
+    "ciment",
+    "sable",
+    "gravier",
+    "fer ",
+    "tôle",
+    "tole",
+    "bois",
+    "planche",
+    "matériau",
+    "materiau"
+   ]
+  ],
+  [
+   "electricite",
+   [
+    "électric",
+    "electric",
+    "câble",
+    "cable",
+    "solaire",
+    "panneau"
+   ]
+  ]
+ ],
+ "delai_corbeille": 30,
+ "jours_corbeille_max": 365,
+ "roles_membre": [
+  "epouse",
+  "enfant",
+  "autre"
+ ],
+ "garder_historique": 20
+};

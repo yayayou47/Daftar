@@ -5,6 +5,13 @@
    (premier affichage) est dans demarrage.js, chargé en dernier. */
 /* erreur sans conséquence pour les données (stockage du navigateur refusé, notification, historique…) : notée dans la
    console au lieu d'être avalée en silence (revue du 2026-11-25 : plus aucun catch vide sans raison écrite) */
+/* gabarits HTML qui échappent d'eux-mêmes (11/12, revue d'architecture) : html`<b>${nom}</b>` échappe CHAQUE valeur insérée,
+   sauf du HTML déjà sûr (HtmlSur : un autre html`…`, brut(…), les icônes icn / icnB). Tableau : ses éléments, mis bout à
+   bout (plus de .join('')) ; null, undefined et false : rien. Pour du code nouveau, à la place de `…${esc(x)}…`. */
+class HtmlSur{constructor(s){this.s=s}toString(){return this.s}valueOf(){return this.s}}
+const brut=s=>s instanceof HtmlSur?s:new HtmlSur(String(s??''));
+const valHtml=v=>v==null||v===false?'':v instanceof HtmlSur?v.s:Array.isArray(v)?v.map(valHtml).join(''):String(v).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function html(parts,...vals){let o=parts[0];for(let i=0;i<vals.length;i++)o+=valHtml(vals[i])+parts[i+1];return new HtmlSur(o)}
 function note(quoi,e){try{console.warn('[Daftar] '+quoi+' :',e&&e.message||e)}catch(_){}}
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){note('lecture du réglage '+k,e);return null}};
 /* réglage propre à l'appareil : si le navigateur refuse le stockage (navigation privée…), on le dit une fois */
@@ -107,7 +114,7 @@ function iconeBien(b){if(!b)return 'i-patrimoine';if(b.vehicule)return ICONES_EN
   if(/ (terrain|parcelle|champ|ferme|verger|jardin|lot)/.test(t))return 'i-terrain';
   if(/ (moto|voiture|camion|bus) /.test(t))return ICONES_ENGIN[t.match(/ (moto|voiture|camion|bus) /)[1]];
   return b.maison?'i-house':'i-patrimoine'}
-const icnB=(n,c='')=>`<svg class="ic${c?' '+c:''}" aria-hidden="true" focusable="false"><use href="#${n}"/></svg>`;
+const icnB=(n,c='')=>brut(`<svg class="ic${c?' '+c:''}" aria-hidden="true" focusable="false"><use href="#${n}"/></svg>`);
 const TYPES_EVT={mariage:'Mariage',bapteme:'Baptême',circoncision:'Circoncision',funerailles:'Funérailles',fete:'Fête','voyage-tourisme':'Voyage (tourisme)','voyage-mission':'Voyage (mission)','voyage-vacances':'Voyage (vacances)',sante:'Santé',etudes:'Études',projet:'Projet',autre:'Autre'};
 /* Nature d'une opération : s = sens sur le compte (+1 entrée, −1 sortie, 0 virement) */
 const VERSION_APP=DAFTAR_VERSION.nom+' '+DAFTAR_VERSION.numero;   // nom et numéro : app/version.js (seul endroit)
@@ -150,6 +157,17 @@ const $=id=>document.getElementById(id);
 const doux=()=>window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth';
 const pad=n=>String(n).padStart(2,'0');
 const iso=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+/* heure d'une opération (09/12, demande de l'utilisateur) : « cree » = instant de l'enregistrement, « maj » = dernière
+   modification, à la seconde, gardés depuis toujours. Les horodatages fabriqués à la reprise de l'ancien carnet (31/10,
+   00:00:0N UTC) ne disent pas l'heure : ils ne sont pas affichés. */
+const hms=d=>`${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+function heureVraie(t){return !!t&&!/T00:00:\d\d/.test(t)&&!isNaN(new Date(t).getTime())}
+function quandOp(t){const d=new Date(t);return {jour:iso(d),h:hms(d)}}
+function heureOp(e,long){if(!heureVraie(e.cree))return '';const c=quandOp(e.cree);
+  let s=c.jour===e.date&&!long?`à ${c.h}`:`saisie le ${dmy(c.jour)} à ${c.h}`;
+  if(heureVraie(e.maj)&&new Date(e.maj)-new Date(e.cree)>60000){const m=quandOp(e.maj);s+=` · modifiée le ${dmy(m.jour)} à ${m.h}`}
+  return s}
+const tagHeure=e=>{const h=heureOp(e);return h?` · <span class="hop">${h}</span>`:''};
 const nLignes=n=>`${n} ligne${n>1?'s':''}`;   // « 1 ligne », « 2 lignes » (revue du 05/12)
 const dmy=s=>s?`${s.slice(8)}/${s.slice(5,7)}/${s.slice(2,4)}`:'';
 /* Devises d'affichage : taux = francs CFA pour 1 unité. Les données restent en francs CFA. */
@@ -236,69 +254,7 @@ async function locSauver(){
   await kvSet('etat',{donnees:LOC.donnees,file:LOC.file,rev:LOC.rev,dernier:LOC.dernier,demoV:LOC.demoV,modifie:LOC.modifie});
   copieHorsBientot()}
 
-/* ================= APK Android : copie hors de l'application (2026-12-01, demande de l'utilisateur) =================
-   Dans l'application Android, les données vivent dans la WebView (IndexedDB), effacées avec les données de l'application
-   ou sa désinstallation. Après chaque écriture (3 s plus tard, une fois pour une rafale), une copie complète va dans le
-   stockage partagé du téléphone : Documents/Daftar/daftar-donnees.json (même format que l'export, réimportable). Android
-   ne laisse pas une nouvelle installation réécrire le fichier d'une ancienne : on en prend alors un autre, daté. À la
-   première ouverture (base vide), si la copie se lit, Daftar propose de la reprendre. Un navigateur (lien web), lui,
-   ne peut rien écrire hors de son propre stockage. */
-const COPIE_DOSSIER='Daftar';
-const copieHors=()=>{const C=window.Capacitor;return MODE_AUTONOME&&!MODE_DEMO&&C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.Filesystem?C.Plugins.Filesystem:null};
-let copieT=0;
-function copieHorsBientot(){if(!copieHors())return;clearTimeout(copieT);copieT=setTimeout(()=>{ecrireCopieHors().catch(e=>note('copie dans Documents',e))},3000)}
-async function ecrireCopieHors(){
-  const F=copieHors();if(!F||!LOC.donnees)return;
-  const data=JSON.stringify(LOC.donnees),ecrire=n=>F.writeFile({path:COPIE_DOSSIER+'/'+n,data,directory:'DOCUMENTS',encoding:'utf8',recursive:true});
-  let nom=lsGet('daftar-copie-nom')||'daftar-donnees.json';
-  try{await ecrire(nom)}
-  catch(e){const n2='daftar-donnees-'+new Date().toISOString().slice(0,19).replace(/[T:]/g,'-')+'.json';
-    try{await ecrire(n2);nom=n2;lsSet('daftar-copie-nom',n2)}
-    catch(e2){lsSet('daftar-copie-erreur',String(e2&&e2.message||e2));throw e2}}
-  lsSet('daftar-copie-faite',new Date().toISOString());lsSet('daftar-copie-erreur','');
-}
-/* base vide dans l'APK : reprendre la copie de Documents/Daftar si elle se lit (sinon : « Importer », qui ouvre le sélecteur) */
-async function reprendreCopieHors(){
-  const F=copieHors();if(!F)return null;
-  try{const r=await F.readFile({path:COPIE_DOSSIER+'/'+(lsGet('daftar-copie-nom')||'daftar-donnees.json'),directory:'DOCUMENTS',encoding:'utf8'});
-    const d=window.AppYaMoteur.verifierImport(JSON.parse(r.data));
-    if(!d.operations.length||!confirm(`Une copie de vos données Daftar a été trouvée dans Documents/Daftar (${d.operations.length} opérations). La reprendre ?`))return null;
-    return d}
-  catch(e){note('copie de Documents illisible ou absente',e);return null}
-}
-
-/* ================= sauvegardes automatiques (2026-11-30, demande de l'utilisateur : traçabilité) =================
-   Chaque jour à l'heure choisie (20:00 par défaut), une copie complète des données ; le 1er du mois à minuit, la
-   situation à la fin du mois écoulé ; 3 de chaque sorte. Sur l'ordinateur, c'est serveur.py qui les prend (sauv_auto_si_dues,
-   même règle). Ici (téléphone, version autonome), dans IndexedDB : « sauvegarde:jour-AAAA-MM-JJ », « sauvegarde:mois-AAAA-MM »,
-   liste dans « sauvegardes ». Le téléphone ne travaille que Daftar ouvert : la sauvegarde est prise à l'heure si Daftar est ouvert,
-   sinon à la prochaine ouverture ou avant la prochaine écriture, à partir de l'état ENREGISTRÉ, qui est exactement celui
-   de l'instant voulu tant qu'il n'a pas été modifié depuis (LOC.modifie). Modifié depuis (ou date inconnue) : sauvegarde sautée. */
-const HEURE_SAUV_DEFAUT='20:00',GARDER_SAUV_AUTO={jour:3,mois:3},RE_HEURE=/^([01]\d|2[0-3]):[0-5]\d$/;
-const heureSauvAuto=()=>{const h=lsGet('daftar-sauvegarde-heure');return h&&RE_HEURE.test(h)?h:HEURE_SAUV_DEFAUT};
-function echeancesSauvAuto(m,heure){
-  const [hh,mm]=heure.split(':').map(Number),t=new Date(m.getFullYear(),m.getMonth(),m.getDate(),hh,mm);
-  if(t>m)t.setDate(t.getDate()-1);
-  const debut=new Date(m.getFullYear(),m.getMonth(),1),fin=new Date(m.getFullYear(),m.getMonth(),0);
-  return [['jour-'+iso(t),t],['mois-'+iso(fin).slice(0,7),debut]];
-}
-const sauvAutoLocales=()=>(MODE_SYNC||MODE_AUTONOME)&&!MODE_DEMO&&!!window.indexedDB;
-let sauvAutoEnCours=null;
-function sauvAutoDues(m){
-  if(!sauvAutoLocales()||!LOC.lu)return Promise.resolve([]);
-  return sauvAutoEnCours=(sauvAutoEnCours||Promise.resolve()).catch(()=>{}).then(async()=>{   // une à la fois (minuterie et écriture)
-    const liste=(await kvGet('sauvegardes-auto'))||[],prises=[];
-    for(const [cle,instant] of echeancesSauvAuto(m||new Date(),heureSauvAuto())){
-      if(liste.some(p=>p.cle===cle)||!LOC.modifie||LOC.modifie>instant.toISOString())continue;
-      const e=await kvGet('etat');if(!e||!e.donnees)continue;
-      await kvSet('sauv:'+cle,{quand:instant.toISOString(),donnees:e.donnees});
-      liste.push({cle,quand:instant.toISOString(),operations:(e.donnees.operations||[]).length});prises.push(cle)}
-    if(!prises.length)return prises;
-    for(const [sorte,garder] of Object.entries(GARDER_SAUV_AUTO)){
-      const L=liste.filter(p=>p.cle.startsWith(sorte+'-')).sort((a,b)=>a.cle<b.cle?-1:1);
-      for(const p of L.slice(0,Math.max(0,L.length-garder))){await kvDel('sauv:'+p.cle);liste.splice(liste.indexOf(p),1)}}
-    await kvSet('sauvegardes-auto',liste);return prises});
-}
+/* copie hors de l'application et sauvegardes automatiques : dans sauvegarde.js (11/12) */
 const maintenant=()=>new Date().toISOString();
 const nouvelIdOp=()=>'t'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 function verifLocale(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d.date||''))throw new Error('Date invalide.');if(!(+d.montant>0))throw new Error('Le montant doit être positif.');if(!String(d.libelle||'').trim())throw new Error('Le libellé est obligatoire.')}
@@ -703,7 +659,7 @@ function guessOp(lib){
   if(v&&v.poste&&r.nature==='depense'&&(fort||nom))r.categorie=v.poste;
   // poste partagé (posteDedie) : engin seulement s'il est cité par son nom ou qu'un mot fort est écrit
   if(v&&((r.nature==='depense'&&r.categorie===v.poste&&(posteDedie(v.poste)||fort||nom))||(r.nature==='investissement'&&BIEN[r.bien]&&BIEN[r.bien].vehicule))){
-    r.vehicule=r.nature==='investissement'?r.bien:v.id;const c=guessCatV(lib);r.cat_vehicule=r.nature==='investissement'?(c==='achat'?'achat':'investissement'):c}
+    r.vehicule=r.nature==='investissement'?r.bien:v.id;const c=guessCatV(lib);r.cat_vehicule=r.nature==='investissement'?(c==='achat'||c==='outils'?c:'investissement'):c}
   if(r.nature==='investissement'&&BIEN[r.bien]&&BIEN[r.bien].maison)r.cat_maison=guessCatM(lib);
   if(r.nature==='revenu')r.cat_revenu=guessCatR(lib);
   if(r.nature==='depense'||r.nature==='revenu')r.evenement=guessEvt(lib);
@@ -774,7 +730,7 @@ function fermerOuvertDansPage(){let f=false;
 let retourPop=null;   // retour d'une modification : la position à retrouver une fois l'étape précédente rétablie
 addEventListener('popstate',ev=>{
   const ouv=[...document.querySelectorAll('dialog[open]')];
-  if(ouv.length){ouv.forEach(d=>d.close());try{history.pushState(etatNav(),'')}catch(e){note('historique (bouton retour)',e)}return}   // retour = fermer la fenêtre
+  if(ouv.length){ouv.forEach(d=>{if(!d.dataset.oblig)d.close()});try{history.pushState(etatNav(),'')}catch(e){note('historique (bouton retour)',e)}return}   // retour = fermer la fenêtre
   if(!retourPop&&fermerOuvertDansPage()){render();if(typeof renderPour==='function')renderPour();try{history.pushState(etatNav(),'')}catch(e){note('historique (bouton retour)',e)}return}
   const st=ev.state;if(!st||!st.v)return;
   navRetour=true;try{if(st.v!=='donnees'&&editId)resetForm();view=st.v;saisieSeule=!!st.s;menuReglages=!!st.m;carteCredit=st.c?{k:st.c.slice(0,st.c.indexOf('|')),key:st.c.slice(st.c.indexOf('|')+1)}:null;carteCompte=st.h||null;carteProjet=st.j||null;if(st.t)showTab(st.t,false,true);render();
