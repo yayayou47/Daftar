@@ -352,6 +352,28 @@ def synchroniser(d, corps):
             except ValueError as e:
                 rejets.append({"id": cid, "erreur": str(e)})
             continue
+        if ch.get("type") == "corbeille":
+            # corbeille gérée sur le téléphone (2026-12-15, demande de l'utilisateur : tout se fait sur le téléphone, la liaison
+            # ne sert qu'à synchroniser) : {"action": "effacer", "ids"} (ce que le téléphone y voyait ; les ids déjà effacés
+            # ici sont ignorés) ou {"action": "delai", "jours"} ; rétablir passe par un « set » (même id)
+            corps_c = ch.get("corps")
+            if not isinstance(corps_c, dict) or corps_c.get("action") not in ("effacer", "delai"):
+                rejets.append({"id": cid, "erreur": "Action de corbeille mal formée."})
+                continue
+            try:
+                if corps_c["action"] == "effacer":
+                    ids = corps_c.get("ids")
+                    if not isinstance(ids, list):
+                        raise ValueError("Aucune opération désignée.")
+                    la = {x.get("id") for x in d.get("corbeille") or []}
+                    ids = [str(i) for i in ids if str(i) in la]
+                    if ids:
+                        corbeille(d, {"action": "effacer", "ids": ids})
+                else:
+                    corbeille(d, corps_c)
+            except ValueError as e:
+                rejets.append({"id": cid, "erreur": str(e)})
+            continue
         if ch.get("type") == "releve":
             # solde noté (ou retiré, solde null) sur le téléphone hors ligne : {compte, date, solde}
             try:
@@ -406,7 +428,11 @@ def synchroniser(d, corps):
     return {"rev": d.get("rev", 0),
             "operations": [o for o in ops if o.get("rev", 0) > depuis or o.get("id") in a_renvoyer],
             "supprimees": [t for t in d.get("supprimees", []) if t.get("rev", 0) > depuis],
-            "parametres": prm, "version": d.get("version"), "conflits": conflits, "rejets": rejets}
+            "parametres": prm, "version": d.get("version"), "conflits": conflits, "rejets": rejets,
+            # le téléphone garde sa copie de la corbeille et de l'historique des réglages (2026-12-15) : corbeille à chaque
+            # fois (petite), historique (≈ 200 ko) seulement si les réglages ont changé depuis sa révision
+            "corbeille": d.get("corbeille") or [],
+            **({"historique": d.get("historique") or []} if int(prm.get("rev") or 0) > depuis or not depuis else {})}
 
 
 def appliquer_releve(d, ch):

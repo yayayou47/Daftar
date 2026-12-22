@@ -4,6 +4,18 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.34 — 2026-12-22
+
+- Foyer : les dépenses communes d'un foyer sont réparties à parts égales entre ses membres ; chaque membre montre sa part
+  propre et sa part du commun, et chaque ligne (commun, membres, Moi) son évolution en % par rapport à la période
+  d'avant. Le coût d'un enfant par mois compte désormais sa part du commun.
+- Dépenses par poste : toucher un poste (Foyer, Santé, Habillement…) montre en tête du journal le coût de chaque membre de
+  chaque foyer pour ce poste, du plus cher au moins cher, avec sa part du foyer ; le commun y est réparti à parts égales.
+- Téléphone relié à l'ordinateur : la corbeille et l'historique des réglages sont aussi DANS le téléphone (reçus à la
+  synchronisation). Consulter, rétablir, effacer, vider, changer le délai, revenir en arrière ou aux réglages d'origine
+  se fait sans liaison ; ces actions partent à l'ordinateur avec les saisies. « Annuler » après un réglage existe aussi sur
+  le téléphone. L'heure des sauvegardes automatiques se change sur le téléphone même hors ligne.
+
 ## 1.4.33 — 2026-12-12
 
 - Projets : « Modifier le contrat » aussi dans la carte dépliée d'un contrat, sous l'historique de ses paiements.

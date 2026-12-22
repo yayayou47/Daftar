@@ -202,6 +202,7 @@ function renderVue(){
   const evB=filtre.startsWith('e:')&&EVT[filtre.slice(2)]&&EVT[filtre.slice(2)].budget?etatEvt(filtre.slice(2)):null;
   $('jSub').innerHTML=`${nLignes(jl.length)} · dépenses ${fmtM(fj.dep)}${fj.exc?` + ${fmtM(fj.exc)} exceptionnelles`:''}${fj.ent+fj.entX+fj.rem?` · entrées ${fmtM(fj.ent+fj.entX+fj.rem)}`:''} ${U()}`+
     (evB?` · <b>${fmtM(evB.dep)} / budget ${fmtM(evB.budget)} ${U()} (${Math.round(evB.pc)} %)</b>`:'')+(filt.length?` · ${esc(filt.join(', '))} · <a href="#" id="clr" style="color:var(--accent)">tout afficher</a>`:'');
+  const jf=filtre.startsWith('k:')?String(membresDuPoste(jl)):'';$('jFoy').innerHTML=jf;$('jFoy').hidden=!jf;
   const clr=$('clr');if(clr)clr.onclick=ev=>{ev.preventDefault();filtre='';query='';$('q').value='';render()};
   const page=jl.slice(0,shown);const dayDep={},dayDepC={},dayEnt={};jl.forEach(e=>{if(e.nature==='depense'){dayDep[e.date]=(dayDep[e.date]||0)+e.montant;if(!e.evenement)dayDepC[e.date]=(dayDepC[e.date]||0)+e.montant}if(sens(e)>0)dayEnt[e.date]=(dayEnt[e.date]||0)+e.montant});
   let html='',curD=null;const SJ=seuilsJour();
@@ -1220,6 +1221,33 @@ function partsPour(items){const r={};
   const add=(k,e,v)=>{const x=r[k]=r[k]||{tot:0,cats:{},n:0};x.tot+=v;x.cats[e.categorie]=(x.cats[e.categorie]||0)+v;x.n++};
   for(const e of items){if(e.nature!=='depense'||!perso(e))continue;const p=pourDe(e);if(!p.length){if((CAT[e.categorie]||{}).pour!=='general')add('_hors',e,e.montant)}else p.forEach(id=>add(id,e,e.montant/p.length))}
   return r}
+// part de chacun (demande du 19/12) : le commun d'un foyer est réparti à PARTS ÉGALES entre ses membres déclarés ; un foyer
+// sans membre garde son commun. Moi : ses seules dépenses. {tot, propre, commun, cats} par membre (et « moi »).
+function partsMembres(P){const r={};
+  for(const f of FOYERS){const n=f.membres.length,C=P[f.id]||{tot:0,cats:{}};if(!n)continue;
+    for(const m of f.membres){const x=P[m.id]||{tot:0,cats:{}},y=r[m.id]={propre:x.tot,commun:C.tot/n,tot:x.tot+C.tot/n,cats:{...x.cats}};
+      for(const k in C.cats)y.cats[k]=(y.cats[k]||0)+C.cats[k]/n}}
+  const M=P.moi||{tot:0,cats:{}};r.moi={propre:M.tot,commun:0,tot:M.tot,cats:{...M.cats}};
+  return r}
+// journal filtré sur un poste (demande du 19/12, « Dépenses par poste » › Foyer…) : pour chaque foyer, le coût de chaque
+// membre dans ce poste (ses dépenses + sa part du commun, réparti à parts égales), du plus cher au moins cher, et sa part
+// du foyer ; puis Moi, et ce qui n'a pas de personne. ops = lignes du journal affichées.
+function membresDuPoste(ops){
+  if(!foyerActif())return '';
+  const P=partsPour(ops),M=partsMembres(P),r0=v=>Math.round(v);
+  const fs=FOYERS.filter(f=>f.membres.length&&((P[f.id]||{}).tot||f.membres.some(m=>(P[m.id]||{}).tot)));
+  if(!fs.length)return '';
+  const mx=Math.max(1,...MEMBRES().map(m=>(M[m.id]||{tot:0}).tot),M.moi.tot),w=v=>Math.max(v?1.5:0,v/mx*100);
+  const ligne=(nom,sous,x,tot)=>html`<div class="foyl fixe"><span class="foyn"><b>${nom}</b>${sous?html`<span class="hint">${sous}</span>`:''}</span><span class="foyb"><i style="width:${w(x.propre)}%"></i>${x.commun?html`<i class="c" style="width:${w(x.commun)}%"></i>`:''}</span><span class="foym num">${fmtM(r0(x.tot))}${x.commun?html`<span class="hint">dont ${fmtM(r0(x.commun))} du commun</span>`:''}</span><span class="foyevo">${tot?fmt1(x.tot/tot*100)+' %':''}${tot?html`<span class="sr"> du foyer</span>`:''}</span></div>`;
+  const blocs=fs.map(f=>{const n=f.membres.length,C=(P[f.id]||{tot:0}).tot,ms=f.membres.map(m=>({m,x:M[m.id]})).sort((a,b)=>b.x.tot-a.x.tot);
+    const tot=ms.reduce((a,o)=>a+o.x.tot,0);
+    return html`<div class="foycard"><div class="phead"><h3 class="sub">${f.nom}</h3><span class="hint">${fmtM(r0(tot))} ${U()}${C?` · commun ${fmtM(r0(C))} ÷ ${n} = ${fmtM(r0(C/n))} par membre`:''}</span></div>
+      <div class="foybars">${ms.map(o=>ligne(o.m.nom,ROLES[o.m.role]||'',o.x,tot))}</div></div>`});
+  const H=(P._hors||{}).tot||0;
+  return html`<div class="jfoy"><h3 class="csous">Par membre du foyer</h3>${blocs}${M.moi.tot?html`<div class="foybars">${ligne('Moi','dépenses pour vous-même',M.moi,0)}</div>`:''}
+    <p class="hint foyleg"><span class="lk k-s1"></span>dépenses du membre <span class="lk k-c"></span>part du commun, réparti à parts égales entre les membres du foyer · % : part du foyer${H?` · ${fmtM(r0(H))} ${U()} sans personne précisée, non réparties`:''}</p></div>`}
+// évolution par rapport à la même période d'avant : null si rien à comparer
+const evolution=(a,b)=>b>0?(a-b)/b:null;
 // mois de l'année y comptés pour la moyenne mensuelle : depuis le début du suivi, jusqu'au mois en cours
 function moisDeLAnnee(y){let a=0,b=11;if(y===now.getFullYear())b=now.getMonth();if(DEBUT_SUIVI&&+DEBUT_SUIVI.slice(0,4)===y)a=+DEBUT_SUIVI.slice(5,7)-1;return Math.max(1,b-a+1)}
 function renderFoyer(){
@@ -1231,19 +1259,32 @@ function renderFoyer(){
   const lignes=[];
   for(const f of FOYERS)lignes.push({k:f.id,lab:'Commun',f},...f.membres.map(m=>({k:m.id,lab:m.nom,sous:ROLES[m.role]+(m.naissance&&ageDe(m.naissance)!==null?` · ${ageDe(m.naissance)} ans`:''),f})));
   const tousTot=lignes.reduce((a,l)=>a+((P[l.k]||{}).tot||0),0)+((P.moi||{}).tot||0)||1;
-  const barre=l=>{const x=P[l.k]||{tot:0,n:0};return `<button type="button" class="foyl" data-f="${l.f===undefined&&l.k!=='moi'?l.k:l.k==='moi'?'o:':'m:'+l.k}"><span class="foyn"><b>${esc(l.lab)}</b>${l.sous?`<span class="hint">${esc(l.sous)}</span>`:''}</span>
-    <span class="foyb"><i style="width:${Math.max(x.tot?1.5:0,x.tot/tousTot*100)}%"></i></span><span class="foym num">${fmtM(r0(x.tot))}${foyMode!=='mois'&&x.tot?`<span class="hint">${fmtM(r0(x.tot/nm))}/mois</span>`:''}</span></button>`};
-  const table=ls=>{const cats=CATS.filter(c=>ls.some(l=>(P[l.k]||{cats:{}}).cats[c.id]));if(!cats.length)return '';return `<div class="tbl fige cartes"><table><thead><tr><th>Pour</th>${cats.map(c=>`<th>${esc(c.label)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${ls.map(l=>{const x=P[l.k]||{tot:0,cats:{}};
-    return `<tr class="click" data-f="m:${l.k}"><td>${esc(l.lab)}</td>${cats.map(c=>`<td>${x.cats[c.id]?fmtM(r0(x.cats[c.id])):'–'}</td>`).join('')}<td><b>${fmtM(r0(x.tot))}</b></td></tr>`}).join('')}</tbody></table></div>`};
-  // indicateurs (demande du 28/11) : coût du foyer, sa part dans vos dépenses, coût d'un enfant par mois, évolution
-  const totFoy=lignes.reduce((a,l)=>a+((P[l.k]||{}).tot||0),0),totDep=its.filter(e=>e.nature==='depense'&&perso(e)).reduce((a,e)=>a+e.montant,0);
-  const E=MEMBRES().filter(m=>m.role==='enfant'),totE=E.reduce((a,m)=>a+((P[m.id]||{}).tot||0),0);
   // même période d'avant : mois (ou année) précédent, jusqu'au même jour si la période est en cours
   const enCours=foyMode==='mois'?cur.y===now.getFullYear()&&cur.m===now.getMonth():cur.y===now.getFullYear();
   const av=foyMode==='mois'?(cur.m?{y:cur.y,m:cur.m-1}:{y:cur.y-1,m:11}):{y:cur.y-1};
   const jusqu=d=>{if(!enCours)return true;const j=new Date(d+'T12:00');return foyMode==='mois'?j.getDate()<=now.getDate():(j.getMonth()<now.getMonth()||(j.getMonth()===now.getMonth()&&j.getDate()<=now.getDate()))};
   const itsAv=(foyMode==='mois'?monthItems(av.y,av.m):yearItems(av.y)).filter(e=>(!DEBUT_SUIVI||e.date>=DEBUT_SUIVI)&&jusqu(e.date));
-  const PA=partsPour(itsAv),totAv=FOYERS.reduce((a,f)=>a+((PA[f.id]||{}).tot||0)+f.membres.reduce((b,m)=>b+((PA[m.id]||{}).tot||0),0),0);
+  const PA=partsPour(itsAv),M=partsMembres(P),MA=partsMembres(PA);
+  const perAv=foyMode==='mois'?'le mois précédent':'l\'année précédente';
+  // une ligne : membre = sa part propre + sa part du commun ; Commun = total (réparti) ; Moi
+  const totL=(l,A,B)=>l.lab==='Commun'?((A[l.k]||{}).tot||0):l.k==='moi'||l.f&&l.f.membres.length?((B[l.k]||{}).tot||0):((A[l.k]||{}).tot||0);
+  const puce=l=>{const a=totL(l,P,M),b=totL(l,PA,MA),e=evolution(a,b);
+    const t=b>0?`${fmtC(r0(b))} ${U()} ${perAv}${enCours?' à la même date':''}`:`rien ${perAv}${enCours?' à la même date':''}`;
+    return `<span class="foyevo"${e===null?'':` style="color:${e>0?'var(--warn)':'var(--ok)'}"`} title="${esc(t)}">${e===null?(a?'nouveau':'—'):`${e>0?'+':''}${fmt1(e*100)} %`}<span class="sr"> par rapport à ${esc(t)}</span></span>`};
+  const barre=l=>{const memb=l.f&&l.lab!=='Commun'&&l.f.membres.length,x=memb?M[l.k]:l.k==='moi'?M.moi:(P[l.k]||{tot:0}),n=l.f?l.f.membres.length:0;
+    const w=v=>Math.max(v?1.5:0,v/tousTot*100);
+    const seg=memb?`<i style="width:${w(x.propre)}%"></i><i class="c" style="width:${w(x.commun)}%"></i>`:`<i style="width:${w(x.tot)}%"></i>`;
+    const det=memb&&x.commun?`<span class="hint">dont ${fmtM(r0(x.commun))} du commun</span>`:l.lab==='Commun'&&n&&x.tot?`<span class="hint">${fmtM(r0(x.tot/n))} par membre</span>`:'';
+    return `<button type="button" class="foyl" data-f="${l.k==='moi'?'o:':'m:'+l.k}"><span class="foyn"><b>${esc(l.lab)}</b>${l.sous?`<span class="hint">${esc(l.sous)}</span>`:''}</span>
+    <span class="foyb">${seg}</span><span class="foym num">${fmtM(r0(x.tot))}${det}${foyMode!=='mois'&&x.tot?`<span class="hint">${fmtM(r0(x.tot/nm))}/mois</span>`:''}</span>${puce(l)}</button>`};
+  // tableau par poste : membres avec leur part du commun ; la ligne Commun n'y reste que si le foyer n'a pas de membre
+  const table=ls=>{ls=ls.filter(l=>!(l.lab==='Commun'&&l.f.membres.length));const src=l=>(l.lab==='Commun'?P[l.k]:M[l.k])||{tot:0,cats:{}};
+    const cats=CATS.filter(c=>ls.some(l=>src(l).cats[c.id]));if(!cats.length)return '';return `<div class="tbl fige cartes"><table><thead><tr><th>Pour</th>${cats.map(c=>`<th>${esc(c.label)}</th>`).join('')}<th>Total</th></tr></thead><tbody>${ls.map(l=>{const x=src(l);
+    return `<tr class="click" data-f="m:${l.k}"><td>${esc(l.lab)}</td>${cats.map(c=>`<td>${x.cats[c.id]?fmtM(r0(x.cats[c.id])):'–'}</td>`).join('')}<td><b>${fmtM(r0(x.tot))}</b></td></tr>`}).join('')}</tbody></table></div>`};
+  // indicateurs (demande du 28/11) : coût du foyer, sa part dans vos dépenses, coût d'un enfant par mois, évolution
+  const totFoy=lignes.reduce((a,l)=>a+((P[l.k]||{}).tot||0),0),totDep=its.filter(e=>e.nature==='depense'&&perso(e)).reduce((a,e)=>a+e.montant,0);
+  const E=MEMBRES().filter(m=>m.role==='enfant'),totE=E.reduce((a,m)=>a+((M[m.id]||{}).tot||0),0);
+  const totAv=FOYERS.reduce((a,f)=>a+((PA[f.id]||{}).tot||0)+f.membres.reduce((b,m)=>b+((PA[m.id]||{}).tot||0),0),0);
   const evo=totAv>0?(totFoy-totAv)/totAv:null;
   const tuile=(l,v,sous,col)=>`<div class="stat"><span class="label">${lblIc(l)}</span><span class="v"${col?` style="color:${col}"`:''}>${valAbr(l,v)}</span><span class="s">${sous}</span></div>`;
   let h=`<div class="hero foyhero">`+
@@ -1253,9 +1294,9 @@ function renderFoyer(){
     tuile(foyMode==='mois'?'Vs mois précédent':'Vs année précédente',evo===null?'—':`${evo>=0?'+':''}${fmt1(evo*100)} %`,totAv?`${fmtM(r0(totAv))} ${U()}${enCours?' à la même date':''}`:'pas de dépense à comparer',evo===null?'':evo>0?'var(--warn)':'var(--ok)')+
     `</div>`;
   for(const f of FOYERS){const ls=lignes.filter(l=>l.f===f),tot=ls.reduce((a,l)=>a+((P[l.k]||{}).tot||0),0);
-    const enf=f.membres.filter(m=>m.role==='enfant'),te=enf.reduce((a,m)=>a+((P[m.id]||{}).tot||0),0);
+    const enf=f.membres.filter(m=>m.role==='enfant'),te=enf.reduce((a,m)=>a+((M[m.id]||{}).tot||0),0);
     h+=`<div class="foycard"><div class="phead"><h3 class="sub">${esc(f.nom)}</h3><span class="hint">${fmtM(r0(tot))} ${U()}${foyMode!=='mois'?` · ${fmtM(r0(tot/nm))} ${U()}/mois`:''}${FOYERS.length>1&&enf.length&&te?` · enfants ${fmtM(r0(te/enf.length/nm))} ${U()} par enfant et par mois`:''}</span></div>
-      <div class="foybars">${ls.map(barre).join('')}</div>${table(ls)}</div>`}
+      <div class="foybars">${ls.map(barre).join('')}</div>${f.membres.length?`<p class="hint foyleg"><span class="lk k-s1"></span>part propre <span class="lk k-c"></span>part du commun, réparti à parts égales entre les ${f.membres.length} membre${f.membres.length>1?'s':''} · % : évolution par rapport ${perAv==='le mois précédent'?'au mois précédent':'à l\'année précédente'}${enCours?' à la même date':''}</p>`:''}${table(ls)}</div>`}
   const moi={k:'moi',lab:'Moi',sous:'dépenses pour vous-même'};
   h+=`<div class="foycard"><div class="foybars">${barre(moi)}</div></div>`;
   // dépenses générales (voiture, loyer, aides, bureau…) : absentes d'ici, comptées dans Mes finances. Postes « à préciser »

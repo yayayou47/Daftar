@@ -16,10 +16,11 @@ JOUR = "2026-11-25"
 _cache = {}
 
 
-def page(*expressions, autonome=False):
+def page(*expressions, autonome=False, sync=False):
     """Évalue des expressions JS dans la page chargée avec la démo ; rend leurs valeurs (NaN → "NaN").
-    autonome : version téléphone / lien web (données dans l'appareil)."""
-    sortie = subprocess.run(["node", os.path.join(RACINE, "tests", "page.js"), "demo", JOUR] + (["autonome"] if autonome else []),
+    autonome : version téléphone / lien web (données dans l'appareil) ; sync : téléphone relié (ordinateur simulé,
+    joignable à la 1re synchronisation seulement)."""
+    sortie = subprocess.run(["node", os.path.join(RACINE, "tests", "page.js"), "demo", JOUR] + (["autonome"] if autonome else ["sync"] if sync else []),
                             input=json.dumps([{"expr": e} for e in expressions]), capture_output=True, text=True)
     if sortie.returncode:
         raise AssertionError("tests/page.js a échoué :\n" + sortie.stderr[-3000:])
@@ -394,6 +395,16 @@ class Calculs(unittest.TestCase):
                  "return [h0.includes('ctrForm'),h0.includes('data-ctra'),h1.includes('id=\"cNom\"'),h1.includes('data-ctrano'),h1.includes('data-ctra>'),ferme]})()")[0]
         self.assertEqual(r, [False, True, True, True, False, False])
 
+    def test_telephone_relie_hors_ligne_corbeille_et_retour(self):
+        # 15/12 (demande de l'utilisateur : tout se fait sur le téléphone, la liaison ne sert qu'à synchroniser) : hors ligne,
+        # la corbeille du téléphone reçoit ses suppressions, rétablit (« set » même id), efface (file « corbeille »), change
+        # le délai ; le retour en arrière se calcule sur sa copie de l'historique et part comme un réglage ordinaire
+        r = page("(async()=>{const r=[],F=()=>LOC.file.map(c=>c.type).join(','),C=async()=>(await req('GET','/api/corbeille')).operations.map(o=>o.id);const a=all[0].id,b=all[1].id;await api.del(a);r.push((await C()).includes(a),F());await req('POST','/api/corbeille',{action:'retablir',ids:[a]});r.push((await C()).includes(a),LOC.donnees.operations.some(o=>o.id===a),F());await api.del(b);await req('POST','/api/corbeille',{action:'effacer',ids:[b]});r.push((await C()).includes(b),F(),LOC.file[LOC.file.length-1].corps);await api.del(a);LOC.donnees.corbeille=[];reappliquerEnAttente();r.push((await C()).includes(a));const b0=JSON.stringify(LOC.donnees.parametres.budgets||{});const P0=LOC.donnees.parametres.postes[0].id;await api.params({budgets:{[P0]:12345}});const H=await req('GET','/api/historique');await req('PUT','/api/parametres',{restaurer:H.length-1});const q=LOC.file[LOC.file.length-1];r.push(H.length>0,JSON.stringify(LOC.donnees.parametres.budgets||{})===b0,q.type,Object.keys(q.corps),q.corps.budgets[P0]===undefined,q.base.budgets[P0]);await req('POST','/api/corbeille',{action:'delai',jours:9});r.push(LOC.donnees.parametres.corbeille_jours,LOC.file[LOC.file.length-1].corps);return r})()", sync=True)[0]
+        self.assertEqual(r[:9], [True, "del", False, True, "set", False, "set,del,corbeille", {"action": "effacer", "ids": ["demo2"]}, True])
+        self.assertEqual(r[9:12], [True, True, "params"])
+        self.assertIn("budgets", r[12])
+        self.assertEqual(r[13:], [True, 12345, 9, {"action": "delai", "jours": 9}])
+
     def test_modifier_un_contrat(self):
         # 12/12 : « Modifier » sur chaque contrat ouvre sa fiche pré-remplie (une seule à la fois, l'ajout se replie) ;
         # l'historique dit qu'un paiement se modifie en le touchant
@@ -711,6 +722,39 @@ class Calculs(unittest.TestCase):
         generales = {x["id"] for x in d["parametres"]["postes"] if x.get("pour") == "general"}
         self.assertEqual(sum(parts.values()), sum(o["montant"] for o in ops if o.get("pour") or o["categorie"] not in generales))
         self.assertTrue(generales >= {"voiture", "loyer", "aides"})
+
+    def test_membres_dans_le_journal_d_un_poste(self):
+        # « Dépenses par poste » › Foyer : chaque membre avec son coût, le commun réparti à parts égales ; rien sans filtre de poste
+        foy, sante, sans = page("(view='mois',filtre='k:foyer',render(),$('jFoy').hidden?null:$('jFoy').innerHTML)",
+                                "(filtre='k:sante',render(),$('jFoy').innerHTML)", "(filtre='',render(),$('jFoy').hidden)")
+        self.assertIn("Par membre du foyer", foy)
+        for nom in ("Halima", "Adam", "Zara"):
+            self.assertIn(nom, foy)
+            self.assertIn(nom, sante)
+        self.assertIn("par membre", foy)
+        self.assertIn("du commun", foy)
+        self.assertTrue(sans)
+
+    def test_part_de_chaque_membre_du_foyer(self):
+        # le commun d'un foyer est réparti à parts égales entre ses membres ; rien ne se perd ; évolution par ligne
+        r = page("(()=>{const P=partsPour(yearItems(2026).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI)),M=partsMembres(P),f=FOYERS[0],n=f.membres.length;"
+                 "return {n,commun:(P[f.id]||{tot:0}).tot,propres:f.membres.map(m=>(P[m.id]||{tot:0}).tot),"
+                 "parts:f.membres.map(m=>[M[m.id].propre,M[m.id].commun,M[m.id].tot]),"
+                 "cats:f.membres.map(m=>Object.values(M[m.id].cats).reduce((a,v)=>a+v,0)),moi:M.moi.tot,moiP:(P.moi||{tot:0}).tot}})()",
+                 "[evolution(120,100),evolution(80,100),evolution(5,0)]")
+        x, evo = r
+        self.assertGreater(x["n"], 1)
+        self.assertGreater(x["commun"], 0)
+        for (propre, commun, tot), p0, c in zip(x["parts"], x["propres"], x["cats"]):
+            self.assertAlmostEqual(propre, p0)
+            self.assertAlmostEqual(commun, x["commun"] / x["n"])
+            self.assertAlmostEqual(tot, p0 + x["commun"] / x["n"])
+            self.assertAlmostEqual(c, tot)
+        self.assertAlmostEqual(sum(t for _, _, t in x["parts"]), sum(x["propres"]) + x["commun"])
+        self.assertAlmostEqual(x["moi"], x["moiP"])
+        self.assertAlmostEqual(evo[0], 0.2)
+        self.assertAlmostEqual(evo[1], -0.2)
+        self.assertIsNone(evo[2])
 
     def test_patrimoine(self):
         p, liq, biens = page("patrimoine()", "MES().reduce((s,c)=>s+etatCompte(c).solde,0)", "BIENS.map(b=>etatBien(b).valeur)")

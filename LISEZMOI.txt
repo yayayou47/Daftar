@@ -424,9 +424,17 @@ changent seulement sa période. En tête, quatre indicateurs : dépenses du
 foyer (et par mois), part du foyer dans toutes vos dépenses, coût d'un
 enfant par mois, évolution par rapport au mois ou à l'année d'avant (à la
 même date si la période est en cours). Chaque foyer (Foyer 1, Foyer 2…)
-montre son commun et chacun de ses membres (épouse, enfants…), avec la moyenne par mois et le coût d'un enfant par mois ; un
-tableau croise les membres et les postes (santé, transport, habillement,
-coiffure…). « Moi » regroupe vos dépenses pour vous-même. Toucher une ligne
+montre son commun et chacun de ses membres (épouse, enfants…), avec la moyenne par mois et le coût d'un enfant par mois.
+Le commun est réparti à parts égales entre les membres du foyer : la part
+d'un membre = ses propres dépenses + sa part du commun (barre en deux
+couleurs, « dont … du commun »). Chaque ligne montre aussi son évolution
+en % par rapport au mois ou à l'année d'avant (à la même date si la
+période est en cours). Un tableau croise les membres et les postes (santé,
+transport, habillement, coiffure…), commun réparti compris.
+Dans « Dépenses par poste », toucher un poste (Foyer, Santé…) montre en
+tête du journal le coût de chaque membre pour ce poste, foyer par foyer,
+du plus cher au moins cher, avec sa part du foyer en % ; le commun du
+poste est réparti à parts égales entre les membres. « Moi » regroupe vos dépenses pour vous-même. Toucher une ligne
 ouvre son journal. Les foyers et leurs membres se déclarent dans Données et
 réglages › Foyers (prénom, rôle, date de naissance facultative, autres mots
 qui désignent le membre).
@@ -538,8 +546,10 @@ réglable de 1 à 365 jours : « Effacer pour de bon après … jours »), ou
 quand vous la retirez vous-même (« Effacer », à toucher deux fois) ou
 videz la corbeille (avec confirmation). Le même délai vaut pour les
 comptes supprimés. Raccourcir le délai annonce d'abord ce qui serait
-effacé tout de suite. Sur le téléphone relié à l'ordinateur, la corbeille
-est celle de l'ordinateur : il faut la liaison pour la voir.
+effacé tout de suite. Le téléphone relié à l'ordinateur a sa propre copie
+de la corbeille : il la consulte et agit dessus même sans liaison
+(rétablir, effacer, vider, délai) ; ses actions partent à l'ordinateur à
+la synchronisation, comme les saisies.
 
 Ajouter, modifier ou supprimer une opération (aussi un lot collé, un
 remboursement, un paiement), retirer un compte, un bien, un événement, un
@@ -553,9 +563,10 @@ de son dernier changement : ceux que vous cochez reviennent à leur état
 d'avant ce changement (les lignes déplacées retrouvent leur poste), les
 autres ne bougent pas. « Revenir aux réglages d'origine »
 remet postes, budgets, types de revenus et parités comme à l'installation,
-sans toucher aux opérations ni aux comptes ; ce retour s'annule aussi. Sur
-le téléphone relié, cet historique est lu sur l'ordinateur (liaison
-nécessaire) : sans liaison, les boutons restent grisés.
+sans toucher aux opérations ni aux comptes ; ce retour s'annule aussi. Le
+téléphone relié garde une copie de cet historique (reçue à la
+synchronisation) : retour en arrière et réglages d'origine s'y font même
+sans liaison, puis partent à l'ordinateur comme un réglage ordinaire.
 
 Exporter (menu ≡ › Fichiers › Exporter vers Excel) : Tout, Mes finances,
 Engins ou Maison.
@@ -654,7 +665,9 @@ il garde la situation à la fin du mois écoulé ; les 3 derniers mois
 restent. Sur le téléphone, si la base devient vide, la dernière sauvegarde
 qui contient des opérations n'est jamais remplacée par des sauvegardes
 vides : elle reste dans la liste. L'heure se règle dans Sauvegarde et retour › Sauvegardes
-automatiques ; le téléphone relié à l'ordinateur prend la même heure.
+automatiques ; le téléphone relié prend l'heure de l'ordinateur tant
+qu'il n'en a pas choisi une ; changée sur le téléphone, elle vaut pour lui
+même hors ligne, et l'ordinateur la prend s'il est joignable.
 Chaque sauvegarde se télécharge (fichier daftar-sauvegarde-….json, au
 format de carnet.json) pour vérifier un solde à une date ou repartir de
 cet état. Le téléphone ne la fait que Daftar ouvert : à l'heure s'il est

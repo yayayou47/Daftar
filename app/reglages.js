@@ -269,7 +269,8 @@ const quand=d=>{const x=new Date(d);return isNaN(x)?String(d):x.toLocaleDateStri
    propose les types de réglages (postes, foyers, comptes…), chacun avec la date de son dernier changement, et remet ceux
    qu'on coche dans leur état d'avant ce changement (regler : retablir_sections). L'historique lui-même (20 points) reste
    enregistré. Lu par GET /api/historique dans les trois versions (résumés avec « sections » = types modifiés) ; téléphone
-   relié : lu et appliqué sur l'ordinateur. */
+   relié : sur sa copie de l'historique (reçue à la synchronisation), même hors ligne ; le résultat part à l'ordinateur
+   comme un réglage ordinaire (15/12). */
 const NOMS_REG={postes:'Postes',budgets:'Budgets',revenus:'Types de revenus',evenements:'Événements',programmees:'Opérations programmées',
   comptes:'Comptes',biens:'Biens et projets',devises:'Parités des devises',foyers:'Foyers'};
 let histLecture=null,histErreur='',HRES=null;
@@ -277,7 +278,7 @@ const NOMS_RESUME={revenus:'types de revenus',evenements:'événements',programm
 const majuscule=t=>t?t[0].toUpperCase()+t.slice(1):t;
 function renderHistorique(){
   if(histLecture)return histLecture;
-  if(!HRES)$('histList').innerHTML=`<p class="hint">${MODE_SYNC?'Lecture de l\'historique sur l\'ordinateur…':'Lecture de l\'historique…'}</p>`;
+  if(!HRES)$('histList').innerHTML=`<p class="hint">Lecture de l'historique…</p>`;
   return histLecture=req('GET','/api/historique').then(h=>{HRES=Array.isArray(h)?h:null;histErreur=''},e=>{HRES=null;histErreur=e.message})
     .finally(()=>{histLecture=null;dessinerHistorique()});
 }
@@ -314,16 +315,15 @@ $('origineBtn').onclick=async()=>{
 /* ================= corbeille des opérations (2026-12-01, demande de l'utilisateur) =================
    Une opération supprimée va dans la corbeille (serveur.py corbeille / moteur.js) ; elle n'est effacée pour de bon qu'à
    la fin du délai (parametres.corbeille_jours, 30 par défaut, même délai que les comptes supprimés), ou ici :
-   « Effacer » (en deux temps) ou « Vider la corbeille » (avec confirmation). Téléphone relié : lue sur l'ordinateur. */
+   « Effacer » (en deux temps) ou « Vider la corbeille » (avec confirmation). Téléphone relié (15/12) : sa copie, reçue à la synchronisation ; ses actions partent dans la file. */
 let CORBE=[],CORB_JOURS=30;
 const finCorbOp=(o,j)=>addJ(String(o.supprimee||'').slice(0,10),j+1);   // premier jour où purger_corbeille l'efface
 async function renderCorbeille(){
   const box=$('corbList');
   try{const r=await req('GET','/api/corbeille');CORBE=r.operations||[];CORB_JOURS=r.jours;$('corbJours').value=r.jours;
-    const n=CORBE.length,att=MODE_SYNC?LOC.file.filter(c=>c.type==='del').length:0;
+    const n=CORBE.length;
     $('corbResume').textContent=n?`${n} opération${n>1?'s':''} · ${r.jours} j`:`vide · ${r.jours} j`;
-    box.innerHTML=(att?`<p class="hint">${att} suppression${att>1?'s':''} pas encore envoyée${att>1?'s':''} à l'ordinateur : elle${att>1?'s':''} apparaîtr${att>1?'ont':'a'} ici après la synchronisation.</p>`:'')+
-      (n?CORBE.slice(0,200).map((o,i)=>`<div class="histrow"><span><b>${esc(o.libelle||'(sans libellé)')}</b> <span class="hint">${dmy(o.date)} · ${fmt(+o.montant||0)} · ${esc((NAT[o.nature]||NAT.depense).l)} · ${esc(nomCpt(o.compte||'especes'))} · supprimée le ${quand(o.supprimee)} · effacée pour de bon le ${dmy(finCorbOp(o,r.jours))}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><button type="button" class="btn ghost small" data-cr="${i}">${icone('i-annuler')}<span>Rétablir</span></button><button type="button" class="btn ghost small" data-ce="${i}" aria-label="Effacer pour de bon « ${esc(o.libelle||'')} »">Effacer</button></span></div>`).join('')
+    box.innerHTML=(n?CORBE.slice(0,200).map((o,i)=>`<div class="histrow"><span><b>${esc(o.libelle||'(sans libellé)')}</b> <span class="hint">${dmy(o.date)} · ${fmt(+o.montant||0)} · ${esc((NAT[o.nature]||NAT.depense).l)} · ${esc(nomCpt(o.compte||'especes'))} · supprimée le ${quand(o.supprimee)} · effacée pour de bon le ${dmy(finCorbOp(o,r.jours))}</span></span><span class="row" style="gap:6px;flex-wrap:nowrap"><button type="button" class="btn ghost small" data-cr="${i}">${icone('i-annuler')}<span>Rétablir</span></button><button type="button" class="btn ghost small" data-ce="${i}" aria-label="Effacer pour de bon « ${esc(o.libelle||'')} »">Effacer</button></span></div>`).join('')
         +(n>200?`<p class="hint">… et ${n-200} autres, plus anciennes.</p>`:''):'<p class="hint">La corbeille est vide.</p>');
     $('corbVider').disabled=!n;$('corbJoursOk').disabled=false}
   catch(e){box.innerHTML=`<p class="hint">Corbeille indisponible : ${esc(e.message)}</p>`;$('corbVider').disabled=true;$('corbJoursOk').disabled=true;$('corbResume').textContent=''}

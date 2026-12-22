@@ -489,7 +489,7 @@
     <div id="sauvList" class="evlist"></div>
     </div></details>
     <details class="savsec" id="secRetour"><summary><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-annuler"/></svg><span class="savtit">Retour en arrière</span><span class="hint">dernier changement de réglages</span></summary><div class="savcorps">
-    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Avant chaque changement de réglages (postes, comptes, biens, événements, types de revenus, opérations programmées, parités, foyers), Daftar garde l'état d'avant. Seul le dernier changement est affiché ; « Rétablir… » propose chaque type de réglage avec la date de son dernier changement : ceux que vous cochez reviennent à leur état d'avant ce changement (avec le classement des lignes déplacées), les autres ne bougent pas. Un retour se défait comme un autre changement. Les opérations du journal ne sont pas concernées : une opération supprimée se retrouve dans la corbeille, ci-dessus. Sur le téléphone relié, cet historique est lu sur l'ordinateur : il faut la liaison.</div></details>
+    <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Avant chaque changement de réglages (postes, comptes, biens, événements, types de revenus, opérations programmées, parités, foyers), Daftar garde l'état d'avant. Seul le dernier changement est affiché ; « Rétablir… » propose chaque type de réglage avec la date de son dernier changement : ceux que vous cochez reviennent à leur état d'avant ce changement (avec le classement des lignes déplacées), les autres ne bougent pas. Un retour se défait comme un autre changement. Les opérations du journal ne sont pas concernées : une opération supprimée se retrouve dans la corbeille, ci-dessus. Le téléphone relié en garde une copie : le retour en arrière s'y fait même sans liaison, puis part à l'ordinateur à la synchronisation.</div></details>
     <div id="histList" class="evlist"></div>
     <span id="histMsg" class="muted" role="status"></span>
     </div></details>
@@ -519,6 +519,7 @@
 
   <section class="panel" aria-label="Journal" id="journal" tabindex="-1">
     <div class="phead"><h2>Journal</h2><span class="muted" id="jSub" style="font-size:.85rem"></span></div>
+    <div id="jFoy" hidden></div>
     <div class="filters">
       <input type="search" class="search" id="q" placeholder="Rechercher : vivres, salaire, Ali…" aria-label="Rechercher">
     </div>

@@ -174,6 +174,26 @@ class Corbeille(unittest.TestCase):
         self.assertEqual(serveur.delai_corbeille(d), 30)
 
 
+    def test_corbeille_geree_sur_le_telephone(self):
+        # 15/12 : le téléphone reçoit la corbeille (et l'historique quand les réglages ont changé) ; ses actions de corbeille
+        # arrivent par la synchronisation ; une opération déjà effacée ici est ignorée, sans refus
+        d = carnet()
+        d["corbeille"] = [{"id": "a", "libelle": "x", "supprimee": heure()}, {"id": "b", "libelle": "y", "supprimee": heure()}]
+        serveur.marquer_parametres(d)
+        r = serveur.synchroniser(d, {"depuis": 0, "horloge": heure(), "changements": []})
+        self.assertEqual(ids(r["corbeille"]), ["a", "b"])
+        self.assertIn("historique", r)
+        r = serveur.synchroniser(d, {"depuis": d["rev"], "horloge": heure(), "changements": [
+            {"type": "corbeille", "id": "c1", "maj": heure(), "corps": {"action": "effacer", "ids": ["a", "zz"]}},
+            {"type": "corbeille", "id": "c2", "maj": heure(), "corps": {"action": "delai", "jours": 12}},
+            {"type": "corbeille", "id": "c3", "maj": heure(), "corps": {"action": "vider"}}]})
+        self.assertEqual(ids(d["corbeille"]), ["b"])
+        self.assertEqual(serveur.delai_corbeille(d), 12)
+        self.assertEqual([x["id"] for x in r["rejets"]], ["c3"])       # « vider » n'est jamais envoyé : le téléphone envoie ses ids
+        self.assertIn("historique", r)                                  # délai changé = réglages changés
+        r = serveur.synchroniser(d, {"depuis": d["rev"], "horloge": heure(), "changements": []})
+        self.assertNotIn("historique", r)                               # rien de neuf : l'historique (lourd) n'est pas renvoyé
+
 
 class VersementsTiers(unittest.TestCase):
     """« Versé au compte de » retiré (2026-12-01) : une ancienne dépense liée devient dépense + revenu du compte du tiers."""

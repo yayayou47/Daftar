@@ -264,10 +264,13 @@ function appliquerReleve(prm,ch){(prm.comptes||[]).forEach(c=>{if(c.id!==ch.comp
    dans l'ordre, ce qui est encore en attente d'envoi (soldes notés, réglages faits hors ligne) */
 function reappliquerEnAttente(){const M=window.AppYaMoteur;
   for(const c of LOC.file){if(c.type==='releve')appliquerReleve(LOC.donnees.parametres,c);
+    else if(c.type==='del'&&M){if(c.doc&&c.doc.id===c.id)M.mettreALaCorbeille(LOC.donnees,c.doc,c.maj)}   // supprimée ici, pas encore reçue
+    else if(c.type==='set'&&M)M.horsCorbeille(LOC.donnees,c.id)
+    else if(c.type==='corbeille'&&M){try{const k=c.corps||{};if(k.action==='effacer'){const la=new Set((LOC.donnees.corbeille||[]).map(x=>x.id)),ids=(k.ids||[]).filter(i=>la.has(i));if(ids.length)M.corbeille(LOC.donnees,{action:'effacer',ids})}
+      else M.corbeille(LOC.donnees,k)}catch(e){note('corbeille en attente',e)}}
     else if(c.type==='params'&&M){try{   // avec base : fusion avec ce que l'ordinateur a changé entre-temps (sinon remplacement)
       const corps=c.base&&M.fusionnerReglages?M.fusionnerReglages(LOC.donnees.parametres,c.base,c.corps).corps:JSON.parse(JSON.stringify(c.corps));
-      M.regler(LOC.donnees,corps)}catch(e){c.erreur='Réglage non appliqué sur ce téléphone : '+e.message;note('réglage en attente',e)}}}
-  delete LOC.donnees.historique}
+      M.regler(LOC.donnees,corps)}catch(e){c.erreur='Réglage non appliqué sur ce téléphone : '+e.message;note('réglage en attente',e)}}}}
 async function releveLocal(compte,date,solde,heure){await locPret();
   const ch={type:'releve',id:nouvelIdOp(),maj:maintenant(),compte,date,solde,...(heure?{heure}:{}),doc:{libelle:`solde de ${nomCpt(compte)} au ${dmy(date)}`}};
   LOC.file=LOC.file.filter(x=>!(x.type==='releve'&&x.compte===compte&&x.date===date)).concat([ch]);   // le dernier solde noté à cette date remplace le précédent
@@ -314,10 +317,13 @@ async function reqLocale(method,url,body){
   if(MODE_AUTONOME)return reqAutonome(method,url,body);
   const p=url.split('?')[0];
   if(method==='GET'&&p==='/api/info'){try{return await reqServeur(method,url)}catch(e){return {version:'',fichier:"dans le téléphone, synchronisé avec l'ordinateur",sauvegardes:"sur l'ordinateur",app:'appya'}}}
-  /* corbeille et historique des réglages : gardés sur l'ordinateur seulement ; le téléphone les lit (et agit dessus) relié */
-  if(method==='GET'&&(p==='/api/corbeille'||p==='/api/historique')){try{return await reqServeur(method,url)}
-    catch(e){throw new Error(e.horsLigne?(p==='/api/corbeille'?'La corbeille est gardée sur l\'ordinateur':'L\'historique des réglages est gardé sur l\'ordinateur')+' : reliez le téléphone (Tailscale actif, ordinateur allumé).':e.message)}}
+  /* 15/12 (demande de l'utilisateur : tout ce qui est sur l'ordinateur se consulte et se modifie sur le téléphone, la liaison
+     ne sert qu'à synchroniser) : le téléphone garde sa copie de la corbeille et de l'historique des réglages (reçues à la
+     synchronisation) ; il agit dessus hors ligne, et ses actions partent à l'ordinateur dans la file, comme les saisies */
   await locPret();
+  const M=window.AppYaMoteur;
+  if(method==='GET'&&p==='/api/corbeille')return M.etatCorbeille(LOC.donnees);
+  if(method==='GET'&&p==='/api/historique')return M.resumeHistorique(LOC.donnees);
   const ops=LOC.donnees.operations;
   if(method==='GET'&&p==='/api/donnees')return JSON.parse(JSON.stringify(LOC.donnees));
   if(p==='/api/operations'&&method==='POST'){const docs=Array.isArray(body)?body:[body];docs.forEach(verifLocale);
@@ -327,22 +333,42 @@ async function reqLocale(method,url,body){
   if(m&&method==='PUT'){verifLocale(body);const i=ops.findIndex(o=>o.id===m[1]);if(i<0)throw new Error('Ligne introuvable.');
     const o={...body,id:m[1],maj:maintenant()};ops[i]=o;enFile({type:'set',id:o.id,maj:o.maj,doc:o});await locSauver();syncBientot();return o}
   if(m&&method==='DELETE'){const i=ops.findIndex(o=>o.id===m[1]);if(i<0)throw new Error('Ligne introuvable.');
-    ops.splice(i,1);enFile({type:'del',id:m[1],maj:maintenant()});await locSauver();syncBientot();return {supprime:m[1]}}
+    const maj=maintenant();M.mettreALaCorbeille(LOC.donnees,ops[i],maj);ops.splice(i,1);enFile({type:'del',id:m[1],maj,doc:LOC.donnees.corbeille[LOC.donnees.corbeille.length-1]});
+    await locSauver();syncBientot();return {supprime:m[1]}}
   /* réglages et reclassements : faits dans le téléphone (même hors ligne), mis en file d'attente comme les saisies et
-     appliqués par l'ordinateur à la synchronisation. Seuls le retour en arrière, les réglages d'origine et la corbeille (gardés sur l'ordinateur) demandent la liaison. */
-  const M=window.AppYaMoteur;
-  if(p==='/api/parametres'&&method==='PUT'&&M&&body&&body.restaurer==null&&body.retablir_sections==null&&!body.origine){   // retour en arrière, réglages d'origine : sur l'ordinateur, qui garde l'historique
+     appliqués par l'ordinateur à la synchronisation. Retour en arrière et réglages d'origine (15/12) : calculés ici sur
+     l'historique du téléphone, puis envoyés comme un réglage ordinaire (les sections qui changent) + les lignes reclassées */
+  if(p==='/api/parametres'&&method==='PUT'&&M&&body&&(body.restaurer!=null||body.retablir_sections!=null||body.origine)){
+    const SECT=['postes','budgets','revenus','evenements','programmees','comptes','biens','devises','foyers'],prm=LOC.donnees.parametres||{};
+    const essai=JSON.parse(JSON.stringify(LOC.donnees)),res=M.regler(essai,JSON.parse(JSON.stringify(body))),apres=essai.parametres||{};
+    const corps={},base={},js=JSON.stringify;
+    for(const k of SECT){const a=k in prm?prm[k]:undefined,b=k in apres?apres[k]:undefined;if(js(a)!==js(b)){corps[k]=b===undefined?null:JSON.parse(js(b));if(a!==undefined)base[k]=JSON.parse(js(a))}}
+    const avant=new Map(ops.map(o=>[o.id,js([o.categorie,o.cat_revenu])])),maj=maintenant();
+    LOC.donnees=essai;
+    if(Object.keys(corps).length)LOC.file=LOC.file.concat([{type:'params',id:nouvelIdOp(),maj,corps,base,doc:{libelle:'retour en arrière : '+Object.keys(corps).join(', ')}}]);
+    for(const o of essai.operations)if(avant.has(o.id)&&avant.get(o.id)!==js([o.categorie,o.cat_revenu])){o.maj=maj;enFile({type:'set',id:o.id,maj,doc:o})}
+    await locSauver();syncBientot();return JSON.parse(JSON.stringify(res))}
+  if(p==='/api/parametres'&&method==='PUT'&&M&&body){
     /* base = sections touchées telles que le téléphone les voyait : l'ordinateur n'appliquera que ce qui a changé
        (fusion élément par élément), sans effacer ce qui a été réglé sur l'ordinateur entre-temps */
     const prm=LOC.donnees.parametres||{},base={};
     for(const k of ['postes','budgets','revenus','evenements','programmees','comptes','biens','devises'])if(k in body&&k in prm)base[k]=JSON.parse(JSON.stringify(prm[k]));
-    const essai=JSON.parse(JSON.stringify(LOC.donnees)),res=M.regler(essai,JSON.parse(JSON.stringify(body)));delete essai.historique;
+    const essai=JSON.parse(JSON.stringify(LOC.donnees)),res=M.regler(essai,JSON.parse(JSON.stringify(body)));
     LOC.donnees=essai;LOC.file=LOC.file.concat([{type:'params',id:nouvelIdOp(),maj:maintenant(),corps:body,base,doc:{libelle:'réglages : '+Object.keys(body).join(', ')}}]);
     await locSauver();syncBientot();return JSON.parse(JSON.stringify(res))}
   if(p==='/api/reclasser'&&method==='POST'&&M){
     const avant=new Map(ops.map(o=>[o.id,o.categorie])),res=M.reclasser(LOC.donnees,body||{});
     for(const o of LOC.donnees.operations)if(avant.get(o.id)!==o.categorie){o.maj=maintenant();enFile({type:'set',id:o.id,maj:o.maj,doc:o})}
     await locSauver();syncBientot();return res}
+  if(p==='/api/corbeille'&&method==='POST'&&M){
+    const essai=JSON.parse(JSON.stringify(LOC.donnees)),b=body||{},maj=maintenant(),lib=t=>({libelle:'corbeille : '+t});
+    let corps=b,res;
+    if(b.action==='vider'){const ids=(essai.corbeille||[]).map(x=>x.id);corps={action:'effacer',ids};res={effacees:ids.length};if(ids.length)M.corbeille(essai,corps)}
+    else res=M.corbeille(essai,b);
+    LOC.donnees=essai;
+    if(b.action==='retablir')for(const o of res.retablies||[]){const x={...o,maj};delete x.rev;enFile({type:'set',id:o.id,maj,doc:x})}   // l'ordinateur la retire de sa corbeille (même id)
+    else if(corps.action!=='effacer'||corps.ids.length)LOC.file=LOC.file.concat([{type:'corbeille',id:nouvelIdOp(),maj,corps,doc:lib(corps.action==='delai'?`délai ${corps.jours} j`:`${corps.ids.length} effacée(s)`)}]);
+    await locSauver();syncBientot();return JSON.parse(JSON.stringify(res))}
   try{const r=await reqServeur(method,url,body);await synchroniser();return r}
   catch(e){throw new Error(e.horsLigne?"Ce réglage se fait quand le téléphone est relié à l'ordinateur (Tailscale actif, ordinateur allumé). Les saisies, elles, marchent hors ligne.":e.message)}
 }
@@ -373,6 +399,8 @@ async function unPassage(){
       const sup=new Set((r.supprimees||[]).filter(t=>!attente.has(t.id)).map(t=>t.id));
       if(sup.size)LOC.donnees.operations=ops.filter(o=>!sup.has(o.id));
       Object.assign(LOC.donnees,{parametres:r.parametres,version:r.version});
+      if(Array.isArray(r.corbeille))LOC.donnees.corbeille=r.corbeille;   // ordinateur d'avant le 15/12 : rien reçu, copie gardée
+      if(Array.isArray(r.historique))LOC.donnees.historique=r.historique;
       reappliquerEnAttente();   // soldes et réglages notés sur le téléphone, pas encore reçus par l'ordinateur
       LOC.rev=r.rev;LOC.dernier=maintenant();LOC.etat='ok';LOC.msg='';
       await locSauver();
@@ -420,9 +448,9 @@ const api={
      et l'ordinateur la retire de sa corbeille s'il l'avait déjà reçue (synchroniser → hors_corbeille). */
   async retablir(e){
     if(MODE_SYNC){await locPret();const o={...docOp(e),id:e.id,cree:e.cree||new Date().toISOString().slice(0,19)+'Z',maj:maintenant()};
-      LOC.donnees.operations.push(o);enFile({type:'set',id:o.id,maj:o.maj,doc:o});await locSauver();syncBientot();all.push(norm(o));return}
+      LOC.donnees.operations.push(o);window.AppYaMoteur.horsCorbeille(LOC.donnees,o.id);enFile({type:'set',id:o.id,maj:o.maj,doc:o});await locSauver();syncBientot();all.push(norm(o));return}
     await req('POST','/api/corbeille',{action:'retablir',ids:[e.id]});await charger(true)},
-  async params(body){const r=await req('PUT','/api/parametres',body);if(!MODE_SYNC)annulable('Réglages enregistrés.',annulerDernierReglage);return r},
+  async params(body){const r=await req('PUT','/api/parametres',body);annulable('Réglages enregistrés.',annulerDernierReglage);return r},
   async reclasser(changements){return req('POST','/api/reclasser',{changements})},
   /* noter (ou retirer, solde null) le solde d'un compte à une date. Téléphone synchronisé : file d'attente, comme
      une saisie, donc possible hors ligne ; ailleurs : réglage direct (liste des comptes). */

@@ -255,7 +255,7 @@ function libSauvAuto(p){
 async function lireSauvAuto(){
   if(!sauvAutoLocales())return reqServeur('GET','/api/sauvegardes-auto');   // ordinateur : sauvegardes du serveur
   await locCharger();await sauvAutoDues();
-  if(MODE_SYNC){try{const r=await reqServeur('GET','/api/sauvegardes-auto');if(r&&RE_HEURE.test(r.heure||''))lsSet('daftar-sauvegarde-heure',r.heure)}   // même heure que l'ordinateur
+  if(MODE_SYNC&&!lsGet('daftar-sauvegarde-heure')){try{const r=await reqServeur('GET','/api/sauvegardes-auto');if(r&&RE_HEURE.test(r.heure||''))lsSet('daftar-sauvegarde-heure',r.heure)}   // même heure que l'ordinateur
     catch(e){note("heure des sauvegardes de l'ordinateur",e)}}
   const L=((await kvGet('sauvegardes-auto'))||[]).map(p=>p.cle==='avant-import'?{...p,local:p.cle,sorte:p.cle,cle:p.quand.slice(0,10)}:({...p,local:p.cle,sorte:p.cle.slice(0,4),cle:p.cle.slice(5)}));
   const rang={jour:0,mois:1,'avant-import':2};
@@ -288,7 +288,10 @@ $('sauvList').addEventListener('click',async ev=>{const b=ev.target.closest('[da
   catch(e){$('sauvAutoMsg').textContent='Téléchargement impossible : '+e.message}});
 $('sauvHeure').onchange=async()=>{const h=$('sauvHeure').value;
   if(!RE_HEURE.test(h)){$('sauvAutoMsg').textContent='Heure invalide.';return}
-  try{if(!sauvAutoLocales()||MODE_SYNC)await reqServeur('PUT','/api/sauvegardes-auto',{heure:h});   // téléphone relié : l'ordinateur suit la même heure
+  /* téléphone relié (15/12) : l'heure vaut d'abord pour ce téléphone, même hors ligne ; l'ordinateur la prend s'il est joignable */
+  if(MODE_SYNC&&sauvAutoLocales()){lsSet('daftar-sauvegarde-heure',h);let pc=true;try{await reqServeur('PUT','/api/sauvegardes-auto',{heure:h})}catch(e){pc=false;note("heure des sauvegardes de l'ordinateur",e)}
+    $('sauvAutoMsg').textContent=`Sauvegarde du jour à ${h}${pc?'':" sur ce téléphone (l'ordinateur, pas joignable, garde la sienne)"}.`;renderSauvAuto();return}
+  try{if(!sauvAutoLocales())await reqServeur('PUT','/api/sauvegardes-auto',{heure:h});
     if(sauvAutoLocales())lsSet('daftar-sauvegarde-heure',h);
     $('sauvAutoMsg').textContent=`Sauvegarde du jour à ${h}.`;renderSauvAuto()}
   catch(e){$('sauvAutoMsg').textContent=(MODE_SYNC?"Heure non changée : l'ordinateur doit être joignable. ":'')+e.message;renderSauvAuto()}};

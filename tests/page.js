@@ -67,6 +67,12 @@ if (html.includes('<script>')) throw new Error('index.html contient encore un sc
 for (const f of scripts) {
   vm.runInContext(fs.readFileSync(path.join(RACINE, 'app', f), 'utf8'), contexte, {filename: f});
   if (f === 'mode.js' && process.argv[4] === 'autonome') { contexte.APPYA_AUTONOME = true; contexte.indexedDB = {}; }   // version téléphone / lien web (req() est remplacé : la base locale n'est pas lue)
+  if (f === 'mode.js' && process.argv[4] === 'sync') {   // téléphone relié (15/12) : base locale en mémoire, ordinateur simulé (reqServeur, plus bas)
+    contexte.isSecureContext = true; localStorage.setItem('appya-test-sync', '1'); contexte.navigator = {userAgent: 'node'};
+    const kv = new Map(), rq = f => { const q = {}; Promise.resolve().then(() => { q.result = f(); q.onsuccess && q.onsuccess(); }); return q; };
+    const tx = () => { const t = {objectStore: () => ({get: k => rq(() => structuredClone(kv.get(k))), put: (v, k) => { kv.set(k, structuredClone(v)); Promise.resolve().then(() => t.oncomplete && t.oncomplete()); }, delete: k => { kv.delete(k); Promise.resolve().then(() => t.oncomplete && t.oncomplete()); }})}; return t; };
+    contexte.indexedDB = {open: () => { const q = {}; Promise.resolve().then(() => { q.result = {transaction: tx}; q.onsuccess && q.onsuccess(); }); return q; }};
+  }
 }
 
 (async () => {
@@ -76,6 +82,10 @@ for (const f of scripts) {
     vm.runInContext(fs.readFileSync(path.join(RACINE, 'app', 'demo.js'), 'utf8'), contexte, {filename: 'demo.js'});
     contexte.__D__ = vm.runInContext('AppYaDemo.generer(today)', contexte);
   } else contexte.__D__ = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
+  if (process.argv[4] === 'sync') {   // l'ordinateur : envoie les données à la 1re synchronisation, puis n'est plus joignable
+    vm.runInContext('SYNC_ENVOIS=[];reqServeur=async(m,u,b)=>{if(u==="/api/sync"&&!SYNC_ENVOIS.length){SYNC_ENVOIS.push(b);const d=JSON.parse(JSON.stringify(__D__));return {rev:1,operations:d.operations,supprimees:[],parametres:d.parametres,version:d.version,conflits:[],rejets:[],corbeille:d.corbeille||[],historique:d.historique||[]}}'
+      + 'if(typeof SYNC_REPONSE==="function"&&u==="/api/sync"){SYNC_ENVOIS.push(b);return SYNC_REPONSE(b)}const e=new Error("hors ligne");e.horsLigne=true;throw e}', contexte);
+  } else
   vm.runInContext('req=async(m,u)=>{if(m==="GET"&&u.startsWith("/api/info"))return {fichier:"test",sauvegardes:"test"};if(m==="GET"&&u.startsWith("/api/donnees"))return JSON.parse(JSON.stringify(__D__));throw new Error("hors test : "+m+" "+u)}', contexte);
   await vm.runInContext('charger()', contexte);
   if (!vm.runInContext('ready', contexte)) throw new Error('charger() a échoué : données non chargées');
