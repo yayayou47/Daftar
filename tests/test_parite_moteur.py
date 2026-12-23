@@ -152,6 +152,13 @@ class Parite(unittest.TestCase):
             {"nature": "investissement", "bien": "villa", "projet": "chambre", "contrat": "macon"}, {"nature": "investissement", "bien": "villa", "projet": "chambre", "contrat": "inconnu"},
             {"nature": "investissement", "bien": "villa", "projet": "cloture", "contrat": "macon"}, {"nature": "investissement", "bien": "villa", "contrat": "macon"},
             {"nature": "depense", "projet": "chambre", "contrat": "macon"}, {"nature": "investissement", "bien": "villa", "projet": "chambre", "contrat": ""},
+            # type de matériau et quantité (22/12) : maison seulement ; unité par défaut du type ; inconnu refusé
+            {"nature": "investissement", "bien": "villa", "materiau": "ciment", "quantite": 3}, {"nature": "investissement", "bien": "villa", "materiau": "ciment", "quantite": 3, "unite": "kg"},
+            {"nature": "investissement", "bien": "villa", "materiau": "sable", "quantite": 1.5, "unite": "zz"}, {"nature": "investissement", "bien": "villa", "quantite": 4},
+            {"nature": "investissement", "bien": "villa", "materiau": "beton"}, {"nature": "investissement", "bien": "villa", "materiau": 5},
+            {"nature": "investissement", "bien": "villa", "materiau": "ciment", "quantite": -2}, {"nature": "investissement", "bien": "villa", "materiau": "ciment", "quantite": "abc"},
+            {"nature": "investissement", "bien": "villa", "materiau": "", "quantite": 0}, {"nature": "investissement", "bien": "villa", "materiau": "toString"},
+            {"nature": "depense", "materiau": "ciment", "quantite": 3}, {"nature": "investissement", "bien": "corolla", "materiau": "ciment"},
         ]
         docs = [{**base, **v} for v in variantes]
         appels = [{"fn": "nettoyer", "args": [doc, PARTAGE]} for doc in docs]

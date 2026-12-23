@@ -159,6 +159,9 @@ ENGINS = tuple(REGLES["engins"])   # app/regles.js; type d'un bien « vehicule �
 # « projet », lu comme le projet « p1 », voir projets_de).
 CAT_MAISON = tuple(REGLES["cat_maison"])   # app/regles.js; outils : 09/12
 MOTS_CAT_MAISON = [(c, m) for c, m in REGLES["mots_cat_maison"]]   # app/regles.js
+# type de matériau d'un investissement dans une maison (22/12) : ciment, fer… ; unité par défaut du type
+MATERIAUX = {m["id"]: m for m in REGLES["materiaux"]}   # app/regles.js
+UNITES_MATERIAU = tuple(u[0] for u in REGLES["unites_materiau"])   # app/regles.js
 
 
 def deviner_cat_maison(libelle):
@@ -1078,6 +1081,15 @@ def nettoyer(doc, d):
         out["prog"], out["prog_date"] = doc["prog"], doc["prog_date"]
     if nature == "investissement" and out.get("bien") in ids_maisons(d):
         out["cat_maison"] = doc.get("cat_maison") if doc.get("cat_maison") in CAT_MAISON else deviner_cat_maison(libelle)
+        # type de matériau et quantité (22/12, demande de l'utilisateur : « 3 sacs de ciment »)
+        if doc.get("materiau") not in (None, ""):
+            if not isinstance(doc["materiau"], str) or doc["materiau"] not in MATERIAUX:
+                raise ValueError("Type de matériau inconnu : %s" % doc["materiau"])
+            out["materiau"] = doc["materiau"]
+        if doc.get("quantite") not in (None, "", 0):
+            out["quantite"] = montant_positif(doc.get("quantite"), "Quantité")
+            defaut = MATERIAUX[out["materiau"]]["unite"] if out.get("materiau") else "u"
+            out["unite"] = doc.get("unite") if doc.get("unite") in UNITES_MATERIAU else defaut
     if nature in ("depense", "investissement") and doc.get("vehicule"):
         if doc["vehicule"] not in ids_vehicules(d):
             raise ValueError("Véhicule inconnu : %s" % doc["vehicule"])

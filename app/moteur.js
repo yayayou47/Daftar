@@ -22,6 +22,8 @@
   const CAT_VEHICULE = R.cat_vehicule;   // outils : 09/12
   const CAT_MAISON = R.cat_maison;
   const MOTS_CAT_MAISON = R.mots_cat_maison;
+  const MATERIAUX = Object.fromEntries(R.materiaux.map(m => [m.id, m]));   // 22/12
+  const UNITES_MATERIAU = R.unites_materiau.map(u => u[0]);
   const RE_ID = /^[a-z0-9_-]{1,40}$/, RE_COULEUR = /^#[0-9a-fA-F]{6}$/, RE_DATE = /^\d{4}-\d{2}-\d{2}$/, RE_MOIS = /^\d{4}-(0[1-9]|1[0-2])$/, RE_DEVISE = /^[A-Z]{3}$/;
   const copie = x => JSON.parse(JSON.stringify(x));
   const erreur = m => { throw new Error(m); };
@@ -220,8 +222,19 @@
       out.evenement = doc.evenement;
     }
     if (doc.prog && ids(d, 'programmees').has(doc.prog) && RE_DATE.test(String(doc.prog_date || ''))) { out.prog = doc.prog; out.prog_date = doc.prog_date; }
-    if (nature === 'investissement' && idsMaisons(d).includes(out.bien))
+    if (nature === 'investissement' && idsMaisons(d).includes(out.bien)) {
       out.cat_maison = CAT_MAISON.includes(doc.cat_maison) ? doc.cat_maison : devinerCatMaison(libelle);
+      // type de matériau et quantité (22/12, même règle que serveur.py)
+      if (![undefined, null, ''].includes(doc.materiau)) {
+        if (typeof doc.materiau !== 'string' || !Object.prototype.hasOwnProperty.call(MATERIAUX, doc.materiau)) erreur('Type de matériau inconnu : ' + doc.materiau);
+        out.materiau = doc.materiau;
+      }
+      if (![undefined, null, '', 0].includes(doc.quantite)) {
+        out.quantite = montantPositif(doc.quantite, 'Quantité');
+        const defaut = out.materiau ? MATERIAUX[out.materiau].unite : 'u';
+        out.unite = UNITES_MATERIAU.includes(doc.unite) ? doc.unite : defaut;
+      }
+    }
     if ((nature === 'depense' || nature === 'investissement') && doc.vehicule) {
       if (!idsVehicules(d).includes(doc.vehicule)) erreur('Véhicule inconnu : ' + doc.vehicule);
       out.vehicule = doc.vehicule;

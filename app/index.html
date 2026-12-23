@@ -298,6 +298,7 @@
     <div class="chart" id="maiChart"></div>
     <div class="slegende" id="maiLegend"></div>
     <div class="tbl cartes fige"><table id="maiTbl"></table></div>
+    <div id="maiMat"></div>
   </section>
 
   <section class="panel" aria-label="Perspectives de la maison" id="maiPersp" hidden>
@@ -376,6 +377,8 @@
       </fieldset>
       <fieldset class="full vehf" id="wMai" hidden><legend class="label">Maison</legend>
         <div class="field"><label class="label" for="fCatM">Catégorie des travaux</label><select id="fCatM"></select></div>
+        <div class="field"><label class="label" for="fMat">Type de matériau</label><select id="fMat"></select></div>
+        <div class="field"><label class="label" for="fMatQ">Quantité</label><div class="qty"><input id="fMatQ" inputmode="decimal" placeholder="3" autocomplete="off" aria-describedby="fMatHint"><select id="fMatU" aria-label="Unité"></select></div><span class="hint" id="fMatHint" aria-live="polite"></span></div>
       </fieldset>
       <div class="row full"><button class="btn" type="submit" id="addBtn">Ajouter</button><span id="addMsg" class="muted"></span></div>
       <div class="field full"><label class="label" for="fRem">Remarque (facultatif)</label><input type="text" id="fRem" autocomplete="off"></div>

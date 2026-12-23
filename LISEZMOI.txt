@@ -474,7 +474,21 @@ travaux par année ou par mois et par catégorie (arrosage, eau-pompe-forage,
 maçonnerie, matériaux, main-d'œuvre, matériel et outils, électricité, administratif…),
 perspectives (budget du projet, reste à investir, date d'achèvement au
 rythme actuel, effort mensuel pour tenir l'échéance, valeur projetée) et
-journal des travaux. Les projets se règlent dans Données et réglages ›
+journal des travaux.
+
+Type de matériau et quantité : un achat pour une maison a un type (ciment,
+fer à béton, briques, sable, tôles, bois, portes et fenêtres, peinture…) et
+une quantité avec son unité, remplis d'après le libellé et modifiables :
+  27000 ciment 35 cimaf 3 sacs   → Ciment, 3 sacs (9 000 F le sac)
+  9000 sac de ciment 35 (1)      → Ciment, 1 sac
+  300000 brique rouge 4 000      → Briques, 4 000 pièces
+Le « 35 » d'un ciment (sa classe), une dimension (8 cm, 90×210) ou le numéro
+d'une tranche ne sont pas pris pour une quantité. Le tableau « Matériaux
+achetés » (vue Maison et carte d'un projet) donne la quantité, le montant et
+le prix moyen par type ; les achats sans quantité comptent dans le montant,
+pas dans le prix moyen.
+
+Les projets se règlent dans Données et réglages ›
 Événements et projets › Projets : un projet se rattache à une maison ou à
 tout autre bien (terrain, engin…), avec un nom, un budget, une échéance,
 une description, un statut (à l'étude, en cours, en pause, terminé), le

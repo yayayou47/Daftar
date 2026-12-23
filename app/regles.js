@@ -366,6 +366,224 @@
   "dernier": 0,
   "prochain": 0
  },
+ "materiaux": [
+  {
+   "id": "ciment",
+   "label": "Ciment",
+   "unite": "sac",
+   "mots": [
+    "ciment",
+    "ciments",
+    "cimaf",
+    "cpj",
+    "cem"
+   ]
+  },
+  {
+   "id": "fer",
+   "label": "Fer à béton",
+   "unite": "barre",
+   "mots": [
+    "fer",
+    "fers",
+    "ferraille",
+    "armature",
+    "armatures",
+    "etrier",
+    "etriers",
+    "treillis"
+   ]
+  },
+  {
+   "id": "brique",
+   "label": "Briques, parpaings",
+   "unite": "u",
+   "mots": [
+    "brique",
+    "briques",
+    "parpaing",
+    "parpaings",
+    "briquaillon",
+    "briquaillons",
+    "agglo",
+    "agglos",
+    "hourdis"
+   ]
+  },
+  {
+   "id": "sable",
+   "label": "Sable",
+   "unite": "benne",
+   "mots": [
+    "sable"
+   ]
+  },
+  {
+   "id": "gravier",
+   "label": "Gravier",
+   "unite": "benne",
+   "mots": [
+    "gravier",
+    "graviers",
+    "gravillon",
+    "gravillons",
+    "caillou",
+    "cailloux",
+    "concasse"
+   ]
+  },
+  {
+   "id": "remblai",
+   "label": "Remblai, latérite",
+   "unite": "benne",
+   "mots": [
+    "remblai",
+    "remblais",
+    "laterite",
+    "terre"
+   ]
+  },
+  {
+   "id": "tole",
+   "label": "Tôles",
+   "unite": "u",
+   "mots": [
+    "tole",
+    "toles"
+   ]
+  },
+  {
+   "id": "bois",
+   "label": "Bois (chevrons, planches…)",
+   "unite": "u",
+   "mots": [
+    "bois",
+    "chevron",
+    "chevrons",
+    "planche",
+    "planches",
+    "lambourde",
+    "lambourdes",
+    "lambour",
+    "lambours",
+    "madrier",
+    "madriers",
+    "piquet",
+    "piquets",
+    "contreplaque"
+   ]
+  },
+  {
+   "id": "quincaillerie",
+   "label": "Clous, quincaillerie",
+   "unite": "kg",
+   "mots": [
+    "clou",
+    "clous",
+    "pointe",
+    "pointes",
+    "vis",
+    "boulon",
+    "boulons",
+    "charniere",
+    "charnieres",
+    "cadenas"
+   ]
+  },
+  {
+   "id": "menuiserie",
+   "label": "Portes et fenêtres",
+   "unite": "u",
+   "mots": [
+    "porte",
+    "portes",
+    "fenetre",
+    "fenetres",
+    "grille",
+    "grilles",
+    "portail",
+    "portails",
+    "persienne",
+    "persiennes"
+   ]
+  },
+  {
+   "id": "peinture",
+   "label": "Peinture",
+   "unite": "kg",
+   "mots": [
+    "peinture",
+    "peintures",
+    "vernis",
+    "diluant",
+    "enduit"
+   ]
+  },
+  {
+   "id": "carrelage",
+   "label": "Carrelage",
+   "unite": "m2",
+   "mots": [
+    "carreau",
+    "carreaux",
+    "carrelage",
+    "faience"
+   ]
+  },
+  {
+   "id": "plomberie",
+   "label": "Plomberie",
+   "unite": "u",
+   "mots": [
+    "tuyau",
+    "tuyaux",
+    "pvc",
+    "raccord",
+    "raccords",
+    "coude",
+    "coudes",
+    "lavabo",
+    "wc",
+    "douche"
+   ]
+  },
+  {
+   "id": "electricite",
+   "label": "Électricité",
+   "unite": "u",
+   "mots": [
+    "cable",
+    "cables",
+    "interrupteur",
+    "interrupteurs",
+    "prise",
+    "prises",
+    "ampoule",
+    "ampoules",
+    "disjoncteur",
+    "gaine",
+    "gaines"
+   ]
+  },
+  {
+   "id": "carburant",
+   "label": "Carburant",
+   "unite": "L",
+   "mots": [
+    "essence",
+    "gasoil",
+    "gazoil",
+    "carburant"
+   ]
+  },
+  {
+   "id": "autre",
+   "label": "Autre",
+   "unite": "u",
+   "mots": []
+  }
+ ],
+ "unites_materiau": [["sac", "sac", "sacs"], ["barre", "barre", "barres"], ["benne", "benne", "bennes"], ["voyage", "voyage", "voyages"], ["u", "pièce", "pièces"], ["kg", "kg", "kg"], ["L", "L", "L"], ["m", "m", "m"], ["m2", "m²", "m²"], ["m3", "m³", "m³"], ["rouleau", "rouleau", "rouleaux"], ["paquet", "paquet", "paquets"]],
  "cat_maison": [
   "terrain",
   "administratif",

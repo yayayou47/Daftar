@@ -384,7 +384,7 @@ function opTag0(e){
     case 'virement':return `<span class="nat">Virement</span> · ${cn} → ${dotCpt(e.vers)}${esc(nomCpt(e.vers))}`;
     case 'pret':return `<span class="nat out">Prêt</span> · ${esc(e.personne)} · ${cn}${e.echeance?` · échéance ${dmy(e.echeance)}`:''}`;
     case 'remboursement':return `<span class="nat in">Remboursement</span> · ${esc(e.personne)} · ${cn}`;
-    case 'investissement':return `<span class="nat inv">Investissement</span> · ${esc((BIEN[e.bien]||{}).nom||'')} · ${cn}`;
+    case 'investissement':return `<span class="nat inv">Investissement</span> · ${esc((BIEN[e.bien]||{}).nom||'')}${tagMat(e)?' · '+esc(tagMat(e)):''} · ${cn}`;
     case 'cession':return `<span class="nat in">Vente d'un bien</span> · ${esc((BIEN[e.bien]||{}).nom||'')} · ${cn}`;
     case 'dette':return `<span class="nat out">Dette</span> · ${esc(e.personne)}${e.recu?` · emprunt reçu sur ${cn}`:` · à payer${CAT[e.categorie]?' ('+esc(CAT[e.categorie].label)+')':''}`}${e.echeance?` · échéance ${dmy(e.echeance)}`:''}`;
     case 'paiement':{const x=all.find(y=>y.id===e.dette);return `<span class="nat">Emprunt remboursé</span>${x?' · '+esc(x.personne):''} · ${cn}`}
@@ -1044,6 +1044,13 @@ const MOTS_CATM=[['terrain',['achat terrain','bornage','lotissement']],['adminis
   ['arrosage',['arrosage','arroser']],['eau',['pompe','forage','puits','citerne','robinet','eau']],
   ['maconnerie',['fondation','maçon','macon','brique','parpaing','béton','beton','dalle','mur','trou','fouille']],
   ['materiaux',['ciment','sable','gravier','fer ','tôle','tole','bois','planche','matériau','materiau']],['electricite',['électric','electric','câble','cable','solaire','panneau']]];
+// matériaux achetés (22/12, demande de l'utilisateur) : par type, quantité par unité, montant, prix moyen (lignes avec quantité)
+function tableMateriaux(ops){const G={};
+  for(const e of ops){if(e.nature!=='investissement'||!e.materiau)continue;const x=G[e.materiau]=G[e.materiau]||{mont:0,n:0,u:{},sans:0};x.mont+=e.montant;x.n++;
+    if(e.quantite>0){const y=x.u[e.unite]=x.u[e.unite]||{q:0,m:0};y.q+=e.quantite;y.m+=e.montant}else x.sans+=e.montant}
+  const ids=MATERIAUX.map(m=>m.id).filter(id=>G[id]);if(!ids.length)return '';const q2=v=>Math.round(v*100)/100;
+  return html`<h3 class="csous">${icn('i-chantier')}Matériaux achetés</h3><div class="tbl cartes"><table class="mattbl"><thead><tr><th>Type</th><th>Quantité</th><th>Montant</th><th>Prix moyen</th></tr></thead><tbody>${ids.map(id=>{const x=G[id],us=Object.entries(x.u);
+    return html`<tr><td>${MAT[id].label}<span class="hint"> · ${x.n} achat${x.n>1?'s':''}</span></td><td>${us.length?us.map(([u,y])=>fmtQte(q2(y.q),u)).join(' + '):'–'}</td><td>${fmtM(x.mont)}${x.sans&&us.length?html`<span class="hint"> dont ${fmtM(x.sans)} sans quantité</span>`:''}</td><td>${us.length?us.map(([u,y])=>`${fmtC(Math.round(y.m/y.q))} F / ${libUnite(u,1)}`).join(' · '):'–'}</td></tr>`})}</tbody></table></div>`}
 function guessCatM(lib){const L=String(lib||'').toLowerCase();for(const [c,ms] of MOTS_CATM)if(ms.some(m=>L.includes(m)))return c;return 'autre'}
 const MAISONS=()=>BIENS.filter(b=>b.maison);
 const MAISON=()=>{const l=MAISONS();return l.find(b=>b.id===maiSelId)||l[0]||null};
@@ -1091,6 +1098,7 @@ function renderMaison(){
     `<thead><tr><th>${maiAll?'Année':'Mois'}</th>${used.map(c=>`<th>${esc(c.l)}</th>`).join('')}<th>Total</th></tr></thead><tbody>`+
     bk.filter(b=>b.tot).map(b=>`<tr class="click${maiSel===b.key?' sel':''}" data-k="${b.key}"><td>${esc(b.label)}</td>${used.map(c=>`<td>${cell(b.cats[c.id])}</td>`).join('')}<td><b>${fmtM(b.tot)}</b></td></tr>`).join('')+
     `<tr class="tot"><td>Total</td>${used.map(c=>`<td>${cell(pc[c.id])}</td>`).join('')}<td>${fmtM(tot)}</td></tr></tbody>`;
+  $('maiMat').innerHTML=String(tableMateriaux(items));
   /* perspectives : rythme d'investissement, budget du projet, échéance, valeur projetée */
   const p=[],il=addJ(today,-364),inv12=sum(ops.filter(e=>e.date>=il)),prem=ops[0]?ops[0].date:'',ans=prem?Math.max(1/12,(nbJ(prem,today)-1)/365.25):0,parAn=ans?s.I/ans:0;
   const rythme=inv12||parAn,src=inv12?'des 12 derniers mois':'moyen depuis le début des travaux';
@@ -1123,7 +1131,7 @@ function renderMaison(){
   let jl=items.slice().reverse();
   if(maiSel!==null)jl=jl.filter(e=>maiAll?e.date.startsWith(maiSel+'-'):+e.date.slice(5,7)-1===maiSel);
   $('maiJSub').textContent=`${nLignes(jl.length)} · ${fmt(sum(jl))} ${U()}`;
-  $('maiList').innerHTML=jl.length?jl.map(e=>`<div class="item${editId===e.id?' editing':''}" data-id="${e.id}"><button type="button" class="lib"><span class="sr">Modifier : </span><span>${esc(e.libelle)}</span><span class="tag"><span class="dot" aria-hidden="true" style="background:${colM(e.cat_maison)}"></span>${esc((CATM[e.cat_maison]||CATM.autre).l)} · ${dmy(e.date)} · ${esc(nomCpt(e.compte))}${e.remarque?` · ${esc(e.remarque)}`:''}${tagHeure(e)}</span></button><span class="amt">${fmt(e.montant)}<span class="sr"> ${U()}</span></span><button type="button" class="del" data-del="${e.id}" aria-label="Supprimer ${esc(e.libelle)}">✕</button></div>`).join(''):'<div class="empty">Aucuns travaux pour ce filtre.</div>';
+  $('maiList').innerHTML=jl.length?jl.map(e=>`<div class="item${editId===e.id?' editing':''}" data-id="${e.id}"><button type="button" class="lib"><span class="sr">Modifier : </span><span>${esc(e.libelle)}</span><span class="tag"><span class="dot" aria-hidden="true" style="background:${colM(e.cat_maison)}"></span>${esc((CATM[e.cat_maison]||CATM.autre).l)}${tagMat(e)?' · '+esc(tagMat(e)):''} · ${dmy(e.date)} · ${esc(nomCpt(e.compte))}${e.remarque?` · ${esc(e.remarque)}`:''}${tagHeure(e)}</span></button><span class="amt">${fmt(e.montant)}<span class="sr"> ${U()}</span></span><button type="button" class="del" data-del="${e.id}" aria-label="Supprimer ${esc(e.libelle)}">✕</button></div>`).join(''):'<div class="empty">Aucuns travaux pour ce filtre.</div>';
 }
 function choixBucketMai(k){if(maiAll){cur.y=+k;maiAll=false;maiSel=null}else maiSel=maiSel===k?null:k;render();if(maiSel!==null)allerJournal('maiJournal')}
 $('maiChart').addEventListener('click',ev=>{const b=ev.target.closest('[data-k]');if(b)choixBucketMai(maiAll?b.dataset.k:+b.dataset.k)});

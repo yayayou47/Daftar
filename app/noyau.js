@@ -436,7 +436,7 @@ const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:Str
   recu:n==='dette'&&x.recu===true,dette:(n==='depense'||n==='paiement')?String(x.dette||''):'',
   categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):n==='dette'&&CAT[x.categorie]?x.categorie:'',remarque:String(x.remarque||''),cree:String(x.cree||''),
   montant_devise:+x.montant_devise||0,montant_vers:n==='virement'?+x.montant_vers||0:0,
-  vehicule:x.vehicule||'',cat_vehicule:x.cat_vehicule||'',cat_maison:x.cat_maison||'',km:+x.km||0,quantite:+x.quantite||0,unite:x.unite||'',
+  vehicule:x.vehicule||'',cat_vehicule:x.cat_vehicule||'',cat_maison:x.cat_maison||'',materiau:n==='investissement'?String(x.materiau||''):'',km:+x.km||0,quantite:+x.quantite||0,unite:x.unite||'',
   cat_revenu:n==='revenu'?String(x.cat_revenu||''):'',pour:n==='depense'&&Array.isArray(x.pour)?x.pour.slice():[],ponctuel:n==='revenu'?+x.ponctuel||0:0,cat_ponctuel:n==='revenu'&&x.ponctuel?String(x.cat_ponctuel||'autre'):'',mois:n==='revenu'&&/^\d{4}-\d{2}$/.test(x.mois||'')?x.mois:'',evenement:(n==='depense'||n==='revenu')?String(x.evenement||''):'',prog:x.prog||'',prog_date:x.prog_date||''}};
 const api={
   async add(doc){const x=await req('POST','/api/operations',doc);all.push(norm(x));return x},
@@ -656,6 +656,45 @@ function extrairePersonne(lib){
   return personneConnue(t.join(' ').trim());
 }
 /* Nature, comptes, poste, bien et personne devinés à partir du seul libellé (aucun signe dans les notes) */
+/* ===== type de matériau et quantité d'un achat pour une maison (22/12, demande de l'utilisateur : ciment, fer…) =====
+   Listes : app/regles.js (materiaux, unites_materiau), validées par nettoyer (serveur.py ET moteur.js).
+   guessMat(lib) → {materiau, quantite, unite} (quantite et unite seulement si un nombre est lu), ou {} sans matériau reconnu. */
+const MATERIAUX=DAFTAR_REGLES.materiaux,MAT=Object.fromEntries(MATERIAUX.map(m=>[m.id,m]));
+const UNITES_MAT=Object.fromEntries(DAFTAR_REGLES.unites_materiau.map(([id,un,pl])=>[id,{un,pl}]));
+const libUnite=(u,q)=>{const x=UNITES_MAT[u]||UNITES_MAT.u;return q>=2?x.pl:x.un};
+const fmtQte=(q,u)=>`${(+q).toLocaleString('fr-FR',{maximumFractionDigits:2})} ${libUnite(u,q)}`;
+// une unité écrite (pluriels, faute courante « bene »)
+const MOTS_UNITE=[['sac',/^sacs?$/],['barre',/^barres?$/],['benne',/^ben+es?$/],['voyage',/^voyages?$/],['kg',/^(kg|kgs|kilos?)$/],['L',/^(l|litres?)$/],
+  ['m2',/^(m2|m²)$/],['m3',/^(m3|m³)$/],['rouleau',/^rouleaux?$/],['paquet',/^paquets?$/]];
+const uniteEcrite=w=>(MOTS_UNITE.find(([,r])=>r.test(w))||[''])[0];
+// mot propre du matériau : mot entier, ou début de mot pour un mot-clé de 5 lettres et plus (« briquaillons »)
+function matDe(L){const mots=L.split(/[^a-z0-9²³]+/).filter(Boolean);
+  for(const m of MATERIAUX)if(m.mots.some(k=>mots.some(w=>w===k||(k.length>=5&&w.startsWith(k)))))return m.id;
+  return ''}
+const NOMBRE_Q='(\\d{1,3}(?: \\d{3})+(?![\\d,.])|\\d+(?:[.,]\\d+)?)';
+const DIM_Q=/^\s*(mm|cm|ml\b|m\b|[x×*]\s*\d|%|f\b|fcfa|cfa|frs?\b)/;   // dimension (8 cm, 0,9m×5,85m, 90×210) ou prix
+const CLASSE_Q=['ciment','ciments','cimaf','cpj','cem','tranche','n','no'];   // « ciment 35 » : classe du ciment, pas une quantité
+function qteDe(L){
+  if(/^tranche\b/.test(L))return null;   // paiement en tranches : la quantité est celle de la commande, pas de ce paiement
+  const n=s=>+s.replace(/ /g,'').replace(',','.');let x;
+  // 1. nombre suivi d'une unité : « 3 sacs », « ( 1kg) », « 2 bennes »
+  const r1=new RegExp(NOMBRE_Q+'\\s*([a-z²³][a-z0-9²³]*)','g');
+  while((x=r1.exec(L))){const u=uniteEcrite(x[2]);if(u)return {q:n(x[1]),u}}
+  // 2. entre parenthèses : « (3) », « ( 1 avec Ali) » ; pas « (8 cm) » ni « (0,9m×5,85m) »
+  const r2=new RegExp('\\(\\s*'+NOMBRE_Q+'([^)]*)\\)','g');
+  while((x=r2.exec(L)))if(!DIM_Q.test(x[2]))return {q:n(x[1])};
+  // 3. premier nombre hors parenthèses qui n'est ni une dimension, ni un prix, ni la classe d'un ciment : « 6 toles », « brique 4 000 »
+  const r3=new RegExp(NOMBRE_Q,'g');
+  while((x=r3.exec(L))){const av=L.slice(0,x.index),ap=L.slice(x.index+x[0].length);
+    if(DIM_Q.test(ap)||av.lastIndexOf('(')>av.lastIndexOf(')')||CLASSE_Q.includes(av.trim().split(' ').pop()))continue;
+    return {q:n(x[1])}}
+  // 4. unité écrite sans nombre : « sable bene » = 1 benne
+  for(const w of L.split(/[^a-z0-9²³]+/)){const u=uniteEcrite(w);if(['sac','benne','voyage','barre','rouleau','paquet'].includes(u))return {q:1,u}}
+  return null}
+function guessMat(lib){const L=normTxt(lib),m=matDe(L);if(!m)return {};
+  const q=qteDe(L),r={materiau:m};if(q&&q.q>0){r.quantite=q.q;r.unite=q.u||MAT[m].unite}return r}
+// « Ciment · 3 sacs » : étiquette d'un achat pour une maison
+const tagMat=e=>e.nature==='investissement'&&(e.materiau||(!e.vehicule&&e.quantite>0))?[e.materiau?(MAT[e.materiau]||MAT.autre).label:'',e.quantite>0?fmtQte(e.quantite,e.unite):''].filter(Boolean).join(' · '):'';
 function guessOp(lib){
   const L=normTxt(lib),cites=comptesCites(L),dc=defCourant(),de=defEpargne();
   const r={nature:'depense',compte:cites[0]||'especes',vers:'',personne:'',bien:'',categorie:''};
@@ -688,7 +727,7 @@ function guessOp(lib){
   // poste partagé (posteDedie) : engin seulement s'il est cité par son nom ou qu'un mot fort est écrit
   if(v&&((r.nature==='depense'&&r.categorie===v.poste&&(posteDedie(v.poste)||fort||nom))||(r.nature==='investissement'&&BIEN[r.bien]&&BIEN[r.bien].vehicule))){
     r.vehicule=r.nature==='investissement'?r.bien:v.id;const c=guessCatV(lib);r.cat_vehicule=r.nature==='investissement'?(c==='achat'||c==='outils'?c:'investissement'):c}
-  if(r.nature==='investissement'&&BIEN[r.bien]&&BIEN[r.bien].maison)r.cat_maison=guessCatM(lib);
+  if(r.nature==='investissement'&&BIEN[r.bien]&&BIEN[r.bien].maison){r.cat_maison=guessCatM(lib);Object.assign(r,guessMat(lib))}
   if(r.nature==='revenu')r.cat_revenu=guessCatR(lib);
   if(r.nature==='depense'||r.nature==='revenu')r.evenement=guessEvt(lib);
   if(r.nature==='depense'){const p=guessPour(lib);if(p.length)r.pour=p}

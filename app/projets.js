@@ -167,10 +167,11 @@ function renderCarteProjet(){
       <label class="sr" for="tCout">Coût estimé, facultatif</label><input id="tCout" inputmode="decimal" autocomplete="off" placeholder="coût estimé (${U_SAISIE()})"><button class="btn small" type="submit">${icn('i-plus')}<span>Ajouter</span></button>
       <p class="hint ptmsg" role="status"></p></form>
     ${T.faites?html`<details class="pfaites"${faitesVu?' open':''}><summary>${icn('i-coche')} Déjà fait (${T.faites})</summary><ul class="ptaches">${(pj.taches||[]).filter(t=>t.fait).map(liT)}</ul></details>`:''}
+    ${P.bien?tableMateriaux(P.ops):''}
     <h3 class="csous">${icn('i-journal')}${P.ops.length?html`${P.evt?'Dépenses':'Investissements'} du projet (${P.ops.length})`:html`Aucun${P.evt?'e dépense notée':' investissement noté'}`}</h3>
     ${P.ops.length?(()=>{let c=0;const l=P.ops.map(e=>({e,c:c+=e.montant})).slice(-30).reverse();
       return html`<p class="hint">Touchez une ligne pour la modifier ; cumul = total dépensé à cette date.${C.length?' L\'étiquette nomme le contrat payé.':''}</p>
-      <ul class="cops pjops">${l.map(({e,c})=>html`<li><button type="button" class="pjop" data-pjop="${e.id}"><span>${dmy(e.date)}</span><span class="hint">${e.libelle}${CPT[e.compte]?html` · ${CPT[e.compte].nom}`:''}</span><b>${fmtC(e.montant)}</b>${e.contrat&&nomC[e.contrat]?html`<span class="tagc pjtr">${nomC[e.contrat]}</span>`:''}<span class="hint pjcum">cumul ${fmtC(c)}</span></button></li>`)}</ul>
+      <ul class="cops pjops">${l.map(({e,c})=>html`<li><button type="button" class="pjop" data-pjop="${e.id}"><span>${dmy(e.date)}</span><span class="hint">${e.libelle}${tagMat(e)?html` · ${tagMat(e)}`:''}${CPT[e.compte]?html` · ${CPT[e.compte].nom}`:''}</span><b>${fmtC(e.montant)}</b>${e.contrat&&nomC[e.contrat]?html`<span class="tagc pjtr">${nomC[e.contrat]}</span>`:''}<span class="hint pjcum">cumul ${fmtC(c)}</span></button></li>`)}</ul>
       <div class="row" style="gap:8px;margin-top:10px"><button type="button" class="btn ghost small" data-pjj="${P.k}">${P.ops.length>30?html`Tout voir (${P.ops.length})`:'Voir'} au journal</button></div>`})():''}`;
   $('projetTitre').focus({preventScroll:true});   // le titre (pas un champ) : pas de clavier
 }

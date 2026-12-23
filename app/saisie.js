@@ -11,6 +11,8 @@ function fillSelects(){
   $('fNat').innerHTML=optsNat(v.nat||'depense');$('fCpt').innerHTML=optsComptes(v.cpt||'especes');
   $('fCat').innerHTML=optsPostes(CAT[v.cat]?v.cat:'autre');$('fVers').innerHTML=optsComptes(v.vers);$('fBien').innerHTML=optsBiens(v.bien);
   $('dlPers').innerHTML=creances().map(c=>`<option value="${esc(c.nom)}">`).join('');
+  const mt=$('fMat').value,mu=$('fMatU').value;$('fMat').innerHTML=`<option value="">— aucun —</option>`+MATERIAUX.map(m=>`<option value="${m.id}">${esc(m.label)}</option>`).join('');$('fMat').value=mt;
+  $('fMatU').innerHTML=Object.entries(UNITES_MAT).map(([id,u])=>`<option value="${id}">${esc(u.pl)}</option>`).join('');$('fMatU').value=UNITES_MAT[mu]?mu:'sac';
   const cm=$('fCatM').value;$('fCatM').innerHTML=CATS_M.map(c=>`<option value="${c.id}"${c.id===cm?' selected':''}>${esc(c.l)}</option>`).join('');
   const cr=$('fCatR').value;$('fCatR').innerHTML=REVENUS.map(r=>`<option value="${r.id}"${r.id===cr?' selected':''}>${esc(r.label)} (${r.courant?'courant':'ponctuel'})</option>`).join('');
   const cp=$('fCatP').value,RP=REVENUS.filter(r=>!r.courant);$('fCatP').innerHTML=RP.map(r=>`<option value="${r.id}"${r.id===cp?' selected':''}>${esc(r.label)}</option>`).join('');
@@ -58,6 +60,13 @@ $('fPour').addEventListener('change',ev=>{const c=ev.target;if(c.type!=='checkbo
   else{let mb=pourEffectif().filter(x=>MEMBRE[x]);mb=c.checked?mb.concat([c.dataset.m]):mb.filter(x=>x!==c.dataset.m);pourSel=mb.length?mb:[fo]}
   touched.pour=true;renderPour()});
 /* carburant (05/12) : litres = montant ÷ prix du litre de l'engin, tant que la quantité n'est pas tapée à la main */
+// type de matériau et quantité d'un achat pour une maison (22/12) : lus dans le libellé tant qu'ils ne sont pas touchés
+function majMat(){const g=guessMat($('fLib').value);
+  if(!touched.mat)$('fMat').value=g.materiau||'';
+  if(!touched.matq)$('fMatQ').value=g.quantite?String(g.quantite).replace('.',','):'';
+  if(!touched.matu)$('fMatU').value=(!touched.matq&&g.unite)||(MAT[$('fMat').value]||MAT.autre).unite;
+  const q=num($('fMatQ').value),m=amtVal(),u=$('fMatU').value;
+  $('fMatHint').textContent=q>0&&m>0?`soit ${fmtC(Math.round(m/q))} FCFA par ${libUnite(u,1)}`:''}
 function majLitres(v){const h=$('fQtyHint');if(!h)return;
   if(!v||$('fCatV').value!=='carburant'||$('fUnit').value!=='L'){h.textContent='';return}
   const m=amtVal(),p=prixLitre(v);
@@ -133,6 +142,7 @@ function majChamps(){
     const vid=$('fCatV').value==='entretien'&&isVidange({libelle:$('fLib').value})&&km>0;$('vidBox').hidden=!vid;
     if(vid){if(!touched.vidnext)$('fVidNext').value=Math.round(km+vd.intervalle);$('fVidU').textContent=UK(v);$('fVidInt').textContent=`(compteur + intervalle de ${nb(vd.intervalle)}, modifiable)`}}
   majLitres(ctx&&!sansEngin?v:null);
+  if(!$('wMai').hidden)majMat();
   $('fCptLab').textContent={revenu:'Reçu sur',remboursement:'Reçu sur',virement:'Depuis le compte',dette:'Reçu sur'}[n]||'Payé avec';
   majDevise();   // devise du compte choisi (04/12) ; l'aide du montant suit au changement de champ
   // « Emprunt remboursé » : seulement en modifiant un paiement existant (il se note depuis Patrimoine › Dettes)
@@ -204,6 +214,9 @@ function majDevise(){const d=devSaisie(),D=devInfo(d);
 function amtHint(){majDevise();const v=amtVal(),d=devSaisie();
   $('fAmtHint').textContent=v>0?(d==='XAF'?`= ${fmtC(v)} FCFA`:`≈ ${fmtC(v)} FCFA au taux de ${String(devInfo(d).taux).replace('.',',')} FCFA pour 1 ${d}`)+(amtNeg()?' · sortie':''):($('fAmt').value.trim()?'Montant non reconnu':d==='XAF'?AMT_HINT():`Montant en ${d}, par exemple 12,50`)}
 $('fQty').addEventListener('input',()=>{touched.qty=!!$('fQty').value.trim();majChamps()});
+$('fMat').addEventListener('change',()=>{touched.mat=true;majChamps()});
+$('fMatQ').addEventListener('input',()=>{touched.matq=!!$('fMatQ').value.trim();majChamps()});
+$('fMatU').addEventListener('change',()=>{touched.matu=true;majChamps()});
 $('fAmt').addEventListener('input',()=>{amtHint();if(!$('wVeh').hidden)majChamps();if($('fNat').value==='cession')majChamps();if(amtNeg()&&!touched.nat&&['revenu','remboursement'].includes($('fNat').value)){$('fNat').value='depense';majChamps()}});
 ['input','change','compositionend'].forEach(t=>$('fLib').addEventListener(t,deviner));
 $('fAchat').addEventListener('change',()=>majProjetSaisie($('fNat').value));   // achat du bien : pas de projet (06/12)   // claviers de téléphone : la saisie prédictive n'émet pas toujours « input »
@@ -280,7 +293,7 @@ majClavier();
 function majAbrege(){$('abregeK').checked=ABREGE;$('abregeKInfo').textContent=ABREGE?'Activé : les grands montants des cartes sont abrégés (K = milliers, M = millions) ; le montant exact apparaît en survolant le chiffre. Le journal et les tableaux restent en entier.':'Désactivé : les cartes affichent les montants en entier.'}
 $('abregeK').addEventListener('change',()=>{ABREGE=$('abregeK').checked;lsSet('daftar-abrege',ABREGE?'1':'0');majAbrege();render();status(ABREGE?'Montants abrégés dans les cartes.':'Montants en entier dans les cartes.')});
 majAbrege();
-function resetForm(){['fAmt','fLib','fRem','fPers','fEch','fKm','fQty'].forEach(i=>$(i).value='');$('fAchat').checked=false;achatFixe='';$('fRecu').checked=false;detteLien='';$('fMV').value='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
+function resetForm(){$('fMat').value='';['fAmt','fLib','fRem','fPers','fEch','fKm','fQty','fMatQ'].forEach(i=>$(i).value='');$('fAchat').checked=false;achatFixe='';$('fRecu').checked=false;detteLien='';$('fMV').value='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
 /* fenêtre de confirmation : résumé lisible de l'opération avant l'enregistrement (Échap ou « Modifier » = annuler) */
 /* ================= annuler : message en bas de l'écran, 10 secondes ================= */
 let toastT=null,HIST=null;
@@ -356,6 +369,7 @@ function confirmerOp(doc,opt={}){
   if(doc.echeance)lignes.push(['Échéance',dmy(doc.echeance)]);
   if(doc.bien)lignes.push(['Bien',(BIEN[doc.bien]||{}).nom||doc.bien]);
   if(doc.cat_maison)lignes.push(['Travaux',(CATS_M.find(c=>c.id===doc.cat_maison)||{}).l||doc.cat_maison]);
+  if(doc.cat_maison&&(doc.materiau||doc.quantite))lignes.push(['Matériau',tagMat({nature:'investissement',...doc})+(doc.quantite>0?` · ${fmtC(Math.round(doc.montant/doc.quantite))} FCFA par ${libUnite(doc.unite,1)}`:'')]);
   if(doc.vehicule){lignes.push(['Engin',((BIEN[doc.vehicule]||{}).nom||doc.vehicule)+' · '+((CATS_V.find(c=>c.id===doc.cat_vehicule)||{}).l||doc.cat_vehicule)]);
     if(doc.km)lignes.push(['Compteur',`${nb(doc.km)} ${UK(BIEN[doc.vehicule])}`]);if(doc.quantite)lignes.push(['Quantité',`${String(doc.quantite).replace('.',',')} ${doc.unite}`])}
   if(doc.remarque)lignes.push(['Remarque',doc.remarque]);
@@ -390,6 +404,8 @@ function startEdit(id){
   $('fDate').value=e.date;$('fAmt').value=e.montant_devise&&enDevise(e.compte)?String(e.montant_devise).replace('.',','):versSaisie(e.montant);$('fMV').value=e.montant_vers?String(e.montant_vers).replace('.',','):'';$('fLib').value=e.libelle;$('fNat').value=e.nature;$('fCpt').value=e.compte;
   $('fCat').value=e.categorie||'autre';$('fVers').value=e.vers;$('fPers').value=e.personne;$('fEch').value=e.echeance;$('fBien').value=e.bien;$('fAchat').checked=!!e.achat;achatFixe=e.achat?e.bien:'';$('fRecu').checked=!!e.recu;detteLien=e.dette||'';$('fRem').value=e.remarque;
   $('fCatM').value=e.cat_maison||guessCatM(e.libelle);$('fCatV').value=e.cat_vehicule||guessCatV(e.libelle);$('fKm').value=e.km||'';$('fQty').value=e.quantite?String(e.quantite).replace('.',','):'';$('fUnit').value=e.unite==='u'?'u':'L';$('fVid').checked=false;
+  {const g=e.materiau||(e.quantite>0&&!e.vehicule)?{materiau:e.materiau,quantite:e.quantite,unite:e.unite}:guessMat(e.libelle);   // ancienne ligne : lu dans le libellé
+    $('fMat').value=g.materiau||'';$('fMatQ').value=g.quantite?String(g.quantite).replace('.',','):'';$('fMatU').value=UNITES_MAT[g.unite]?g.unite:(MAT[g.materiau]||MAT.autre).unite}
   $('fCatR').value=e.nature==='revenu'?catRev(e):'autre';$('fEvt').value=e.evenement||'';
   $('fProjet').innerHTML=e.projet?`<option value="${esc(e.projet)}"></option>`:'';$('fProjet').value=e.projet||'';
   $('fContrat').innerHTML=e.contrat?`<option value="${esc(e.contrat)}"></option>`:'';$('fContrat').value=e.contrat||'';   // gardé par majContrat   // gardé par majProjetSaisie
@@ -397,7 +413,7 @@ function startEdit(id){
   $('fMoisR').innerHTML=e.mois?`<option value="${e.mois}"></option>`:'';$('fMoisR').value=e.nature==='revenu'&&e.mois?e.mois:'';   // gardé par majChamps
   $('fPonct').value=e.nature==='revenu'&&e.ponctuel?versSaisie(e.ponctuel):'';if(e.cat_ponctuel&&REV[e.cat_ponctuel])$('fCatP').value=e.cat_ponctuel;
   $('fVeh').value=e.vehicule&&BIEN[e.vehicule]?e.vehicule:'';
-  touched={qty:e.quantite>0?1:0,nat:1,cpt:1,cat:1,vers:1,pers:1,recu:1,bien:1,catv:1,catm:1,rev:1,evt:1,veh:1,pour:1,projet:1,contrat:1};majChamps();
+  touched={qty:e.quantite>0?1:0,mat:1,matq:1,matu:1,nat:1,cpt:1,cat:1,vers:1,pers:1,recu:1,bien:1,catv:1,catm:1,rev:1,evt:1,veh:1,pour:1,projet:1,contrat:1};majChamps();
   $('editBar').hidden=false;$('editWhat').textContent=`${e.libelle}, ${fmtC(e.montant)} FCFA${heureOp(e,true)?' · '+heureOp(e,true):''}`;
   $('addBtn').textContent='Enregistrer les modifications';$('addMsg').textContent='';amtHint();render();
   window.scrollTo({top:0,behavior:doux()});
@@ -414,7 +430,8 @@ function docOp(o){
   if(o.nature==='cession')d.bien=o.bien;
   if(o.vehicule&&(o.nature==='depense'||o.nature==='investissement')){d.vehicule=o.vehicule;d.cat_vehicule=o.cat_vehicule||'autre';
     if(o.km>0)d.km=o.km;if(o.quantite>0){d.quantite=o.quantite;d.unite=o.unite||'L'}}
-  if(o.nature==='investissement'&&o.cat_maison)d.cat_maison=o.cat_maison;
+  if(o.nature==='investissement'&&o.cat_maison){d.cat_maison=o.cat_maison;   // maison : type de matériau et quantité (22/12)
+    if(o.materiau)d.materiau=o.materiau;if(!o.vehicule&&o.quantite>0){d.quantite=o.quantite;d.unite=o.unite||(MAT[o.materiau]||MAT.autre).unite}}
   if(o.nature==='revenu'){d.cat_revenu=o.cat_revenu||guessCatR(o.libelle);if(o.ponctuel>0){d.ponctuel=o.ponctuel;d.cat_ponctuel=o.cat_ponctuel||'autre'}if(o.mois&&o.mois!==String(o.date).slice(0,7))d.mois=o.mois}
   if((o.nature==='depense'||o.nature==='revenu')&&o.evenement)d.evenement=o.evenement;
   if(o.nature==='depense'&&Array.isArray(o.pour)&&o.pour.length)d.pour=o.pour.slice();
@@ -451,7 +468,7 @@ $('oneForm').addEventListener('submit',async ev=>{
     const doc=docOp({date:$('fDate').value,montant,libelle,nature,compte:nature==='dette'&&!$('fRecu').checked?'especes':$('fCpt').value,categorie:$('fCat').value,vers:$('fVers').value,
       personne:nature==='pret'||nature==='remboursement'?personneConnue($('fPers').value.trim()):nature==='dette'?$('fPers').value.trim():'',
       recu:nature==='dette'&&$('fRecu').checked,dette:detteLien,montant_devise:amtDev()||0,montant_vers:montantVers()||0,echeance:$('fEch').value,bien:$('fBien').value,
-      vehicule:vehChoisi,cat_maison:$('wMai').hidden?'':$('fCatM').value,cat_vehicule:$('fCatV').value,km,quantite:qte,unite:$('fUnit').value,
+      vehicule:vehChoisi,cat_maison:$('wMai').hidden?'':$('fCatM').value,cat_vehicule:$('fCatV').value,km,quantite:avecVeh?qte:$('wMai').hidden?0:num($('fMatQ').value)||0,unite:avecVeh?$('fUnit').value:$('fMatU').value,materiau:$('wMai').hidden?'':$('fMat').value,
       pour:$('wPour').hidden?[]:pourEffectif(),   // le choix affiché, même par défaut, est enregistré (demande du 28/11)
       achat:!$('wAchat').hidden&&$('fAchat').checked,projet:$('wProjet').hidden?'':$('fProjet').value,contrat:$('wContrat').hidden?'':$('fContrat').value,
       cat_revenu:$('fCatR').value,ponctuel:ponct,cat_ponctuel:$('fCatP').value,mois:$('wMoisR').hidden?'':$('fMoisR').value,evenement:$('wEvt').hidden?'':$('fEvt').value,
@@ -605,6 +622,7 @@ $('pvBody').addEventListener('change',ev=>{const s=ev.target.closest('[data-i]')
     if((e.nature==='pret'||e.nature==='remboursement')&&!e.personne)e.personne=extrairePersonne(e.libelle);
     if(!(e.nature==='depense'||e.nature==='investissement'))e.vehicule='';
     e.cat_maison=e.nature==='investissement'&&BIEN[e.bien]&&BIEN[e.bien].maison?(e.cat_maison||guessCatM(e.libelle)):'';
+    if(e.cat_maison&&!e.materiau)Object.assign(e,guessMat(e.libelle));
     if((e.nature==='investissement'||e.nature==='cession')&&!e.bien&&BIENS.length)e.bien=g.bien||BIENS[0].id}
   if(k==='compte'&&e.nature==='virement'&&e.vers===e.compte)e.vers=COMPTES.find(c=>c.id!==e.compte).id;
   if(k==='compte'&&!e.marque)e.devise=devCpt(e.compte);   // sans marque, la devise suit le compte

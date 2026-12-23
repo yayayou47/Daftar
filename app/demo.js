@@ -123,7 +123,12 @@
       // maison : travaux à partir de la 2e année
       if (k >= 12 && jour === 18 && solde.banque > 450000) {
         const lib = pick(['ciment villa', 'brique villa', 'fer à béton villa', 'sable villa', 'main d\'oeuvre maçon villa', 'tôle villa']);
-        op({date, montant: arr(entre(150000, 400000), 5000), libelle: lib, nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'construction'});
+        // type de matériau et quantité (22/12) : prix unitaire fixe, sans tirage de plus (la suite des tirages ne change pas)
+        const MAT_DEMO = {'ciment villa': ['ciment', 'sac', 5000], 'brique villa': ['brique', 'u', 250], 'fer à béton villa': ['fer', 'barre', 4000],
+          'sable villa': ['sable', 'benne', 60000], 'tôle villa': ['tole', 'u', 6500]}[lib];
+        const montant = arr(entre(150000, 400000), 5000);
+        op({date, montant, libelle: lib, nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'construction',
+          ...(MAT_DEMO ? {materiau: MAT_DEMO[0], quantite: Math.max(1, Math.round(montant / MAT_DEMO[2])), unite: MAT_DEMO[1]} : {})});
       }
       // événements (exceptionnels)
       for (const e of P.evenements) if (date === e.debut) {
@@ -140,7 +145,7 @@
     op({date: jourK(20, 9), montant: 200000, libelle: 'prêt Fatimé', nature: 'pret', compte: 'banque', personne: 'Fatimé', echeance: jourK(40, 30)});
     op({date: jourK(26, 3), montant: 100000, libelle: 'remb Fatimé', nature: 'remboursement', compte: 'banque', personne: 'Fatimé'});
     // chambre de la villa (07/12) : briques et deux tranches du contrat du maçon, dans le même projet
-    op({date: jourK(30, 6), montant: 300000, libelle: 'brique chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre'});
+    op({date: jourK(30, 6), montant: 300000, libelle: 'brique chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre', materiau: 'brique', quantite: 1200, unite: 'u'});
     op({date: jourK(30, 20), montant: 175000, libelle: 'tranche 1 maçon chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre', contrat: 'macon'});
     op({date: jourK(32, 5), montant: 125000, libelle: 'tranche 2 maçon chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre', contrat: 'macon'});
     // relevés de solde (fin de trimestre) : la banque confirme les soldes calculés

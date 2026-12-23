@@ -4,6 +4,15 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.35 — 2026-12-23
+
+- Maison : un achat pour une maison a un **type de matériau** (ciment, fer à béton, briques, sable, tôles, bois, portes et
+  fenêtres…) et une **quantité** avec son unité (sacs, barres, bennes, pièces, kg…), remplis d'après le libellé
+  (« Ciment 35 cimaf 3 sacs », « Ciment Cimaf 35 (3) », « Brique rouge 4 000 (8 cm) » : la classe du ciment, une
+  dimension ou le numéro d'une tranche ne sont pas pris pour une quantité) et modifiables. Le prix par unité s'affiche
+  pendant la saisie. La vue Maison et la carte d'un projet ont un tableau « Matériaux achetés » (quantité, montant, prix
+  moyen) ; l'export Excel a les colonnes Matériau, Quantité, Unité.
+
 ## 1.4.34 — 2026-12-22
 
 - Foyer : les dépenses communes d'un foyer sont réparties à parts égales entre ses membres ; chaque membre montre sa part

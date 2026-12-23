@@ -377,6 +377,38 @@ class Calculs(unittest.TestCase):
         self.assertEqual(r[1:], [240000, 3, True, 2, 3, True, True, "tranche 3 Maçon Adam Issa", "chambre", "macon", True, "menuisier", "menuisier",
                                  True, True, "", True, False])
 
+    def test_type_et_quantite_des_materiaux(self):
+        # 22/12 : type de matériau et quantité lus dans le libellé d'un achat pour une maison (libellés d'un vrai chantier,
+        # noms changés) ; la classe du ciment (35, 42,5), une dimension (8 cm, 0,9m×5,85m) et le numéro d'une tranche ne sont
+        # pas des quantités ; enregistrés par docOp, affichés au journal et dans le tableau des matériaux
+        cas = {"Ciments 35 cimaf 3 sacs": ["ciment", 3, "sac"], "1 sac ciment 35": ["ciment", 1, "sac"], "Ciment Cimaf 35 (3)": ["ciment", 3, "sac"],
+               "Sac de ciment 35 (1 )": ["ciment", 1, "sac"], "Ciment 35 cimaf ( 1 avec Ali)": ["ciment", 1, "sac"],
+               "Brique rouge 4 000 (8 cm)": ["brique", 4000, "u"], "Sable bene": ["sable", 1, "benne"], "Peinture 721 ( 1kg)": ["peinture", 1, "kg"],
+               "6 toles nervuré ( 0,9m×5,85m)": ["tole", 6, "u"], "6 fer de 8 mm": ["fer", 6, "barre"], "10 briquaillons": ["brique", 10, "u"],
+               "2,5 m3 gravier": ["gravier", 2.5, "m3"], "Remblais": ["remblai", None, None], "tranche 2 2 fenêtres grilles": ["menuiserie", None, None],
+               "Frais maçon": [None, None, None], "Seau 2": [None, None, None]}
+        libs = list(cas)
+        r = page(*["(g=>[g.materiau||null,g.quantite||null,g.unite||null])(guessMat(%s))" % json.dumps(l) for l in libs])
+        for l, v in zip(libs, r):
+            self.assertEqual(v, cas[l], l)
+        d, op, tab, tag, form = page(
+            "docOp({date:'2026-11-03',montant:27000,libelle:'ciment (3)',nature:'investissement',compte:'especes',bien:'villa',cat_maison:'materiaux',materiau:'ciment',quantite:3,unite:'sac'})",
+            "guessOp('ciment cimaf 2 sacs villa')",
+            "String(tableMateriaux([norm({id:'a',date:'2026-11-03',montant:27000,libelle:'c',nature:'investissement',bien:'villa',materiau:'ciment',quantite:3,unite:'sac'}),"
+            "norm({id:'b',date:'2026-11-04',montant:20000,libelle:'c',nature:'investissement',bien:'villa',materiau:'ciment',quantite:2,unite:'sac'}),"
+            "norm({id:'c',date:'2026-11-04',montant:9000,libelle:'c',nature:'investissement',bien:'villa',materiau:'ciment'})]))",
+            "tagMat(norm({nature:'investissement',bien:'villa',materiau:'ciment',quantite:3,unite:'sac',montant:1}))",
+            "(()=>{resetForm();$('fNat').value='investissement';$('fBien').value='villa';touched.nat=true;touched.bien=true;$('fLib').value='fer 12 barres';$('fAmt').value='48000';deviner();majChamps();"
+            "return [$('wMai').hidden,$('fMat').value,$('fMatQ').value,$('fMatU').value,$('fMatHint').textContent]})()")
+        self.assertEqual([d.get("materiau"), d.get("quantite"), d.get("unite")], ["ciment", 3, "sac"])
+        self.assertEqual([op.get("materiau"), op.get("quantite"), op.get("unite")], ["ciment", 2, "sac"])
+        self.assertIn("5 sacs", tab)
+        self.assertIn("dont 9", tab)       # 9 000 sans quantité, hors du prix moyen
+        self.assertIn("9 400 F / sac", tab.replace("\u202f", " ").replace("\xa0", " "))
+        self.assertEqual(tag, "Ciment · 3 sacs")
+        self.assertEqual(form[:4], [False, "fer", "12", "barre"])
+        self.assertIn("4 000", form[4].replace("\u202f", " ").replace("\xa0", " "))
+
     def test_historique_d_un_contrat(self):
         # 10/12 : toucher un contrat payé (titre, barre, reste : data-ctrli sur toute la carte) déplie l'historique de SES paiements (plus récent d'abord, payé et reste après
         # chacun) ; un contrat sans paiement n'est pas un bouton ; ouvrir un autre projet replie tout

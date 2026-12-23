@@ -405,8 +405,8 @@ function feuillesVehicule(X){
 }
 function feuillesMaison(X){
   const m=MAISON(),mo=maiOps(),F=[];
-  F.push(['Travaux maison',feuille(X,[["Date","Catégorie","Montant (CFA)","Libellé","Compte","Remarque"]].concat(mo.map(e=>[serial(e.date),(CATM[e.cat_maison]||CATM.autre).l,e.montant,e.libelle,nomCpt(e.compte),e.remarque||null])),
-    [11,20,13,34,14,24],{A:'dd/mm/yyyy',C:'#,##0'},true)]);
+  F.push(['Travaux maison',feuille(X,[["Date","Catégorie","Montant (CFA)","Libellé","Matériau","Quantité","Unité","Compte","Remarque"]].concat(mo.map(e=>[serial(e.date),(CATM[e.cat_maison]||CATM.autre).l,e.montant,e.libelle,e.materiau?(MAT[e.materiau]||MAT.autre).label:null,e.quantite>0?e.quantite:null,e.quantite>0?libUnite(e.unite,2):null,nomCpt(e.compte),e.remarque||null])),
+    [11,20,13,34,16,10,8,14,24],{A:'dd/mm/yyyy',C:'#,##0'},true)]);
   const used=CATS_M.filter(c=>mo.some(e=>(e.cat_maison||'autre')===c.id)),ans=[...new Set(mo.map(e=>e.date.slice(0,4)))].sort();
   const ligne=(lab,it)=>{const c={};it.forEach(e=>{const k=e.cat_maison||'autre';c[k]=(c[k]||0)+e.montant});return [lab,...used.map(x=>c[x.id]||0),sum(it)]};
   F.push(['Récap maison',feuille(X,[["Année",...used.map(c=>c.l),"Total (CFA)"]].concat(ans.map(y=>ligne(y,mo.filter(e=>e.date.startsWith(y)))),[ligne('Total',mo)]),[10].concat(used.map(()=>16),[13]),
