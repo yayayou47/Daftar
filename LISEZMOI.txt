@@ -435,7 +435,9 @@ Dans « Dépenses par poste », toucher un poste (Foyer, Santé…) montre en
 tête du journal le coût de chaque membre pour ce poste, foyer par foyer,
 du plus cher au moins cher, avec sa part du foyer en % ; le commun du
 poste est réparti à parts égales entre les membres. « Moi » regroupe vos dépenses pour vous-même. Toucher une ligne
-ouvre son journal. Les foyers et leurs membres se déclarent dans Données et
+ouvre son journal. Un membre montre sa part propre (hors commun) et sa part du
+commun. « Moi » (chef de famille) est membre de chaque foyer : sa part y est de
+vos dépenses divisées par le nombre de foyers, comptée dans le total du foyer. Les foyers et leurs membres se déclarent dans Données et
 réglages › Foyers (prénom, rôle, date de naissance facultative, autres mots
 qui désignent le membre).
 
@@ -486,7 +488,27 @@ Le « 35 » d'un ciment (sa classe), une dimension (8 cm, 90×210) ou le numéro
 d'une tranche ne sont pas pris pour une quantité. Le tableau « Matériaux
 achetés » (vue Maison et carte d'un projet) donne la quantité, le montant et
 le prix moyen par type ; les achats sans quantité comptent dans le montant,
-pas dans le prix moyen.
+pas dans le prix moyen. Dès qu'un type est choisi, Quantité, Prix unitaire
+et Prix total s'affichent l'un sous l'autre : la quantité × le prix unitaire
+donne le prix total (le montant), et le prix total ÷ la quantité donne le prix
+unitaire. Le tableau « Matériaux achetés » est replié : touchez-le pour le voir.
+
+Rapport du projet (carte d'un projet › « Faire le rapport du projet ») : estimez
+ce qui reste de chaque matériau acheté (briques, sable, tôles…), la surface
+construite et une note. Le rapport calcule le coût réel estimé (dépensé + reste
+dû aux contrats − valeur des restes, qui se réutilisent ailleurs) sans changer
+les achats, le coût au m², ce qui a été utilisé, la répartition par catégorie,
+l'écart au budget, les écarts de prix d'un même article et la durée.
+Il signale aussi les matériaux habituels d'un chantier qui ne sont pas notés
+(gravier, eau, électricité…) et les devis encore à régler.
+
+Prix proposés : en choisissant un matériau, le prix unitaire payé la dernière
+fois pour le même article remplit le prix unitaire et le total (modifiables).
+
+Devis (carte d'un projet › « Nouveau devis ») : un nom, le fournisseur, la date,
+puis une ligne par article (type, quantité, prix unitaire, proposés d'après le
+libellé et vos achats passés). Une fois payé, « Réglé » note en une fois au
+journal du projet les achats cochés, chacun avec son type et sa quantité.
 
 Les projets se règlent dans Données et réglages ›
 Événements et projets › Projets : un projet se rattache à une maison ou à
@@ -938,3 +960,8 @@ Apache 2.0), appya (la commande daftar), installer.sh, desinstaller.sh,
 outils/ (construction de la version web, logo, publication), tests/ (tests
 automatiques), donnees/ (copie miroir de vos données). Code de Daftar sous
 licence MIT (fichier LICENSE).
+
+Heure d'un solde noté : l'historique d'un compte montre l'heure de chaque solde
+noté. « Modifier » permet de la donner ou de la corriger : les opérations du
+même jour notées plus tard comptent après ce solde ; sans heure, il compte après
+toutes les opérations du jour.

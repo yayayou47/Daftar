@@ -836,7 +836,7 @@ def copier_miroir():
 FICHIER_SAUV_AUTO = os.path.join(DONNEES, ".sauvegardes-auto")
 HEURE_SAUV_DEFAUT = "20:00"
 GARDER_SAUV_AUTO = {"jour": 3, "mois": 3}
-RE_HEURE = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
+RE_HEURE_SAUV = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")   # heure des sauvegardes automatiques (HH:MM) ; NE PAS nommer RE_HEURE : c'est l'heure d'un relevé (bug du 30/11 au 24/12)
 RE_SAUV_AUTO = re.compile(r"^sauvegarde-(jour-\d{4}-\d{2}-\d{2}|mois-\d{4}-\d{2})\.json$")
 RE_AVANT_IMPORT = re.compile(r"^avant-import-\d{4}-\d{2}-\d{2}-\d{6}\.json$")   # état remplacé par un import (importer), 3 gardés
 
@@ -847,11 +847,11 @@ def heure_sauv_auto():
             h = json.load(f).get("heure")
     except (OSError, ValueError, AttributeError):
         h = None
-    return h if isinstance(h, str) and RE_HEURE.match(h) else HEURE_SAUV_DEFAUT
+    return h if isinstance(h, str) and RE_HEURE_SAUV.match(h) else HEURE_SAUV_DEFAUT
 
 
 def regler_heure_sauv_auto(h):
-    if not isinstance(h, str) or not RE_HEURE.match(h):
+    if not isinstance(h, str) or not RE_HEURE_SAUV.match(h):
         raise ValueError("Heure invalide : format HH:MM attendu (ex. 20:00).")
     os.makedirs(DONNEES, exist_ok=True)
     tmp = FICHIER_SAUV_AUTO + ".tmp"
@@ -1034,6 +1034,12 @@ def nettoyer(doc, d):
                 if doc["contrat"] not in [c.get("id") for c in pj.get("contrats") or [] if isinstance(c, dict)]:
                     raise ValueError("Contrat inconnu pour ce projet : %s" % doc["contrat"])
                 out["contrat"] = doc["contrat"]
+            if doc.get("devis") not in (None, ""):
+                # achat réglé d'après un devis du projet (24/12, demande de l'utilisateur)
+                pj = next(p for p in projets_de(b) if p.get("id") == doc["projet"])
+                if doc["devis"] not in [v.get("id") for v in pj.get("devis") or [] if isinstance(v, dict)]:
+                    raise ValueError("Devis inconnu pour ce projet : %s" % doc["devis"])
+                out["devis"] = doc["devis"]
     if nature in ("depense", "paiement") and doc.get("dette") not in (None, ""):
         # paiement d'une dette (2026-12-02) : lien vers l'opération « dette » qu'il réduit
         if not RE_ID_DETTE.match(str(doc["dette"])):
@@ -1372,6 +1378,44 @@ def nettoyer_suivi_projet(pj, nom):
     return out
 
 
+def nettoyer_rapport(r, nom):
+    """Rapport final d'un projet (24/12, demande de l'utilisateur) : date, surface construite (m²), note, et les restes
+    ESTIMÉS des matériaux achetés [{materiau, unite, quantite}] ; ils ne changent aucun achat, ils servent à estimer le coût
+    réel du projet (ce qui reste se réutilise). Absent ou vide = pas de rapport."""
+    if r in (None, ""):
+        return {}
+    if not isinstance(r, dict):
+        raise ValueError("Rapport du projet invalide pour %s." % nom)
+    out = {}
+    dt_ = str(r.get("date") or "")
+    if dt_:
+        if not RE_DATE.match(dt_):
+            raise ValueError("Date du rapport invalide pour %s." % nom)
+        out["date"] = dt_
+    if r.get("surface") not in (None, "", 0):
+        out["surface"] = montant_positif(r.get("surface"), "Surface du rapport de %s" % nom)
+    note = texte(r.get("note"), 1000)
+    if note:
+        out["note"] = note
+    restes = r.get("restes")
+    if restes not in (None, ""):
+        if not isinstance(restes, list) or len(restes) > 50:
+            raise ValueError("Restes du rapport invalides pour %s." % nom)
+        vus, liste = set(), []
+        for x in restes:
+            if not isinstance(x, dict) or not isinstance(x.get("materiau"), str) or x["materiau"] not in MATERIAUX:
+                raise ValueError("Matériau inconnu dans le rapport de %s." % nom)
+            u = x.get("unite") if x.get("unite") in UNITES_MATERIAU else MATERIAUX[x["materiau"]]["unite"]
+            if (x["materiau"], u) in vus:
+                raise ValueError("Matériau en double dans le rapport de %s : %s" % (nom, x["materiau"]))
+            vus.add((x["materiau"], u))
+            q = montant_positif(x.get("quantite") if x.get("quantite") not in (None, "") else 0, "Reste de %s dans le rapport de %s" % (x["materiau"], nom), zero=True)
+            liste.append({"materiau": x["materiau"], "unite": u, "quantite": q})
+        if liste:
+            out["restes"] = liste
+    return out
+
+
 def projets_de(b):
     """Projets d'un bien (2026-12-06, demande de l'utilisateur : plusieurs projets nommés par bien, ex. la maçonnerie d'une
     maison à part) : liste « projets ». L'ancien champ « projet » (un seul, avant le 06/12) vaut le projet « p1 » ; celui,
@@ -1407,6 +1451,59 @@ def nettoyer_contrats(liste, nom):
         ct = texte(c.get("contact"), 40)
         if ct:
             y["contact"] = ct
+        out.append(y)
+    return out
+
+
+def nettoyer_devis(liste, nom):
+    """Devis d'un projet (24/12, demande de l'utilisateur) : [{id, nom, fournisseur, date, regle, lignes [{libelle,
+    materiau, quantite, unite, pu}]}] ; « Réglé » note en une fois les achats du devis (investissements « devis » = id)."""
+    if liste in (None, ""):
+        return []
+    if not isinstance(liste, list) or len(liste) > 50:
+        raise ValueError("Liste des devis invalide pour %s." % nom)
+    out, vus = [], set()
+    for v in liste:
+        if not isinstance(v, dict):
+            raise ValueError("Devis invalide pour %s." % nom)
+        vid = str(v.get("id") or "").strip()
+        if not RE_ID.match(vid) or vid in vus:
+            raise ValueError("Identifiant de devis invalide pour %s : %s" % (nom, vid))
+        vus.add(vid)
+        n = texte(v.get("nom"), 60)
+        if not n:
+            raise ValueError("Un devis de %s n'a pas de nom." % nom)
+        y = {"id": vid, "nom": n}
+        f = texte(v.get("fournisseur"), 60)
+        if f:
+            y["fournisseur"] = f
+        for k in ("date", "regle"):
+            x = str(v.get(k) or "")
+            if x:
+                if not RE_DATE.match(x):
+                    raise ValueError("Date invalide dans le devis « %s »." % n)
+                y[k] = x
+        lignes = v.get("lignes")
+        if lignes in (None, ""):
+            lignes = []
+        if not isinstance(lignes, list) or len(lignes) > 100:
+            raise ValueError("Lignes du devis « %s » invalides." % n)
+        y["lignes"] = []
+        for l in lignes:
+            if not isinstance(l, dict):
+                raise ValueError("Ligne invalide dans le devis « %s »." % n)
+            lib = texte(l.get("libelle"), 80)
+            if not lib:
+                raise ValueError("Une ligne du devis « %s » n'a pas de libellé." % n)
+            z = {"libelle": lib}
+            if l.get("materiau") not in (None, ""):
+                if not isinstance(l["materiau"], str) or l["materiau"] not in MATERIAUX:
+                    raise ValueError("Type de matériau inconnu dans le devis « %s » : %s" % (n, l["materiau"]))
+                z["materiau"] = l["materiau"]
+            z["quantite"] = montant_positif(l.get("quantite"), "Quantité de « %s » (devis « %s »)" % (lib, n))
+            z["unite"] = l.get("unite") if l.get("unite") in UNITES_MATERIAU else (MATERIAUX[z["materiau"]]["unite"] if "materiau" in z else "u")
+            z["pu"] = montant_positif(l.get("pu"), "Prix unitaire de « %s » (devis « %s »)" % (lib, n))
+            y["lignes"].append(z)
         out.append(y)
     return out
 
@@ -1503,6 +1600,16 @@ def nettoyer_biens(liste, d):
             contrats = nettoyer_contrats(pj.get("contrats"), nom)
             if contrats:
                 p["contrats"] = contrats
+            rapport = nettoyer_rapport(pj.get("rapport"), nom)
+            if rapport:
+                p["rapport"] = rapport
+            devis = nettoyer_devis(pj.get("devis"), nom)
+            if devis:
+                p["devis"] = devis
+            regles = sorted({o.get("devis") for o in d.get("operations", []) if o.get("nature") == "investissement"
+                             and o.get("bien") == bid and o.get("projet") == pid and o.get("devis")} - {v["id"] for v in devis})
+            if regles:
+                raise ValueError("Impossible de retirer un devis de %s qui a des achats notés : %s" % (nom, ", ".join(regles)))
             payes = sorted({o.get("contrat") for o in d.get("operations", []) if o.get("nature") == "investissement"
                             and o.get("bien") == bid and o.get("projet") == pid and o.get("contrat")} - {c["id"] for c in contrats})
             if payes:

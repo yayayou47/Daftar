@@ -376,9 +376,11 @@
         <div class="check vidbox" id="vidBox" hidden><label><input type="checkbox" id="fVid" checked> Nouvelle vidange</label><span>· prochaine à <input id="fVidNext" inputmode="numeric" aria-label="Prochaine vidange (km)" class="num" style="width:7.5em;display:inline-block"> <span id="fVidU">km</span> <span class="hint" id="fVidInt"></span></span></div>
       </fieldset>
       <fieldset class="full vehf" id="wMai" hidden><legend class="label">Maison</legend>
-        <div class="field"><label class="label" for="fCatM">Catégorie des travaux</label><select id="fCatM"></select></div>
-        <div class="field"><label class="label" for="fMat">Type de matériau</label><select id="fMat"></select></div>
-        <div class="field"><label class="label" for="fMatQ">Quantité</label><div class="qty"><input id="fMatQ" inputmode="decimal" placeholder="3" autocomplete="off" aria-describedby="fMatHint"><select id="fMatU" aria-label="Unité"></select></div><span class="hint" id="fMatHint" aria-live="polite"></span></div>
+        <div class="field mlong"><label class="label" for="fCatM">Catégorie des travaux</label><select id="fCatM"></select></div>
+        <div class="field mlong"><label class="label" for="fMat">Type de matériau</label><select id="fMat"></select></div>
+        <div class="field mlong matq" id="wMatQ" hidden><label class="label" for="fMatQ">Quantité</label><div class="qty"><input id="fMatQ" inputmode="decimal" placeholder="3" autocomplete="off"><select id="fMatU" aria-label="Unité"></select></div></div>
+        <div class="field mlong matq" id="wMatPU" hidden><label class="label" for="fMatPU">Prix unitaire (FCFA)</label><input id="fMatPU" inputmode="decimal" placeholder="9 000" autocomplete="off"></div>
+        <div class="field mlong matq" id="wMatPT" hidden><label class="label" for="fMatPT">Prix total (FCFA)</label><input id="fMatPT" inputmode="decimal" placeholder="27 000" autocomplete="off" aria-describedby="fMatHint"><span class="hint" id="fMatHint" aria-live="polite"></span></div>
       </fieldset>
       <div class="row full"><button class="btn" type="submit" id="addBtn">Ajouter</button><span id="addMsg" class="muted"></span></div>
       <div class="field full"><label class="label" for="fRem">Remarque (facultatif)</label><input type="text" id="fRem" autocomplete="off"></div>

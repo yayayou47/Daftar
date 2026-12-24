@@ -96,6 +96,20 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
         const fait=!!(tache()||{}).fait;$('projetRetour').click();await pause();
         diag.push('projet : '+JSON.stringify({seule,ajout:!!t,fait,retour:!carteProjet,msg:(document.querySelector('#projetCorps .ptmsg')||{}).textContent}));
         if(seule&&(MODE_DEMO||(t&&fait))&&!carteProjet&&!$('biensHub').hidden)vu.push('projetCarte')}}}
+    // devis (24/12) : « Nouveau devis » propose type et prix d'après le libellé et l'historique ; « Réglé » note toutes les lignes
+    // au journal du projet (écriture : mode ordinateur seulement)
+    {const k='b:villa:chambre';if(BIEN.villa){ouvrirProjet(k);await pause();const n=document.querySelector('#projetCorps [data-devn]');
+      if(n){n.click();await pause();const li=document.querySelector('#devForm .devl'),lib=li&&li.querySelector('.dlLib');
+        if(lib){lib.value='ciment';lib.dispatchEvent(new Event('input',{bubbles:true}));const q=li.querySelector('.dlQ');q.value='10';q.dispatchEvent(new Event('input',{bubbles:true}));
+          const ok=li.querySelector('.dlMat').value==='ciment'&&num(li.querySelector('.dlPU').value)>0&&num(li.querySelector('.dlT').textContent)>0;
+          diag.push('devis : '+JSON.stringify({mat:li.querySelector('.dlMat').value,pu:li.querySelector('.dlPU').value,t:li.querySelector('.dlT').textContent}));if(ok)vu.push('devisPrix')}
+        document.querySelector('#devForm [data-devano]').click();await pause()}
+      const r=document.querySelector('#projetCorps [data-devr="toiture"]');
+      if(r&&!MODE_DEMO){r.click();await pause();const f=$('devRegForm');if(f){f.requestSubmit();const notes=()=>all.filter(e=>e.devis==='toiture').length;
+        for(let i=0;i<30&&!(notes()===3&&(BIEN.villa.projets.find(p=>p.id==='chambre').devis[0]||{}).regle);i++)await pause();
+        diag.push('règlement : '+JSON.stringify({notes:notes(),msg:($('drMsg')||{}).textContent}));
+        if(notes()===3&&all.filter(e=>e.devis==='toiture').every(e=>e.materiau&&e.quantite>0&&e.projet==='chambre')&&document.querySelector('#projetCorps .tagc.ok'))vu.push('devisRegle')}}
+      carteProjet=null;render()}}
     // repères de vidange : dans Engins, pour l'engin affiché
     document.getElementById('aVeh').click();await pause();document.getElementById('vidModif').click();await pause();
     if(!document.getElementById('vidPanel').hidden&&document.getElementById('sInt').value)vu.push('vidange');
@@ -308,9 +322,9 @@ class Navigateur(unittest.TestCase):
         self.assertIn("logoAccueil", b["vu"], "le logo ne ramène pas à l'accueil")
         b_diag = b.get("diag")
         if not autonome:   # corbeille et retour par type : mode ordinateur seulement (voir le parcours)
-            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel"):
+            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel", "devisRegle"):
                 self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b.get("diag")))
-        for etape in ("hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "projetCarte", "histCompte", "litres"):
+        for etape in ("hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "projetCarte", "devisPrix", "histCompte", "litres"):
             self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b_diag))
 
     def test_ordinateur(self):

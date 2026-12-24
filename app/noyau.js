@@ -432,7 +432,7 @@ $('syncBtn').onclick=async()=>{
 };
 
 const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:String(x.date||''),montant:+x.montant||0,libelle:String(x.libelle||''),nature:n,
-  compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',achat:n==='investissement'&&x.achat===true,contrat:n==='investissement'&&x.projet&&x.contrat?String(x.contrat):'',projet:n==='investissement'&&x.projet?String(x.projet):'',
+  compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',achat:n==='investissement'&&x.achat===true,contrat:n==='investissement'&&x.projet&&x.contrat?String(x.contrat):'',devis:n==='investissement'&&x.projet&&x.devis?String(x.devis):'',projet:n==='investissement'&&x.projet?String(x.projet):'',
   recu:n==='dette'&&x.recu===true,dette:(n==='depense'||n==='paiement')?String(x.dette||''):'',
   categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):n==='dette'&&CAT[x.categorie]?x.categorie:'',remarque:String(x.remarque||''),cree:String(x.cree||''),
   montant_devise:+x.montant_devise||0,montant_vers:n==='virement'?+x.montant_vers||0:0,
@@ -693,6 +693,18 @@ function qteDe(L){
   return null}
 function guessMat(lib){const L=normTxt(lib),m=matDe(L);if(!m)return {};
   const q=qteDe(L),r={materiau:m};if(q&&q.q>0){r.quantite=q.q;r.unite=q.u||MAT[m].unite}return r}
+// prix habituel (24/12, demande de l'utilisateur : prix remplis d'après l'historique) : prix unitaire payé pour ce type et
+// cette unité ; l'achat dont le libellé partage le plus de mots propres (« tôles nervurées », « fer 8 mm ») d'abord, puis le
+// plus récent. Sans mot commun, le dernier prix seulement si les prix de ce type sont proches (sinon : articles différents).
+const motsPrix=lib=>{const L=normTxt(lib),d=(L.match(/\d+(?:[.,]\d+)?\s*(?:mm|cm)\b/g)||[]).map(x=>x.replace(/\s/g,''));
+  return d.concat(L.split(/[^a-z]+/).filter(w=>w.length>=4&&!['sacs','avec','pour','tranche','achat'].includes(w)).map(w=>w.replace(/s$/,'')))};
+function prixHabituel(materiau,unite,lib,sauf){
+  const L=all.filter(e=>e.nature==='investissement'&&e.materiau===materiau&&e.unite===unite&&e.quantite>0&&e.id!==sauf).sort((a,b)=>(b.date+b.cree).localeCompare(a.date+a.cree));
+  if(!L.length)return null;const M=motsPrix(lib);let best=null,sc=0;
+  for(const e of L){const m=motsPrix(e.libelle),s=M.filter(w=>m.includes(w)).length;if(s>sc){sc=s;best=e}}
+  const pus=L.map(x=>x.montant/x.quantite);
+  if(!best){if(Math.max(...pus)>Math.min(...pus)*1.5)return null;best=L[0]}
+  return {pu:Math.round(best.montant/best.quantite*100)/100,date:best.date,libelle:best.libelle}}
 // « Ciment · 3 sacs » : étiquette d'un achat pour une maison
 const tagMat=e=>e.nature==='investissement'&&(e.materiau||(!e.vehicule&&e.quantite>0))?[e.materiau?(MAT[e.materiau]||MAT.autre).label:'',e.quantite>0?fmtQte(e.quantite,e.unite):''].filter(Boolean).join(' · '):'';
 function guessOp(lib){

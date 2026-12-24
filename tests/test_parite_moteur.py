@@ -294,6 +294,97 @@ class Parite(unittest.TestCase):
         self.assertTrue(villa)
         self.comparer(appels, attendu, "regler")
 
+    def test_rapport_d_un_projet(self):
+        # rapport final d'un projet (24/12) : date, surface, note, restes estimés par matériau ; mêmes résultats et messages
+        d = copy.deepcopy(self.demo)
+        avec = lambda r: [{**b, "projets": [{**p, "rapport": r} if p["id"] == "chambre" else p for p in b["projets"]]}
+                          if b["id"] == "villa" else b for b in d["parametres"]["biens"]]
+        rapports = [
+            {"date": "2026-12-24", "surface": 16, "note": "  chambre   finie ", "restes": [{"materiau": "brique", "unite": "u", "quantite": 120},
+                                                                                          {"materiau": "ciment", "quantite": "2"}, {"materiau": "sable", "unite": "zz", "quantite": 0.5}]},
+            {}, "", None, {"restes": []}, {"restes": [{"materiau": "ciment"}]}, {"surface": 0},
+            "x", [], {"date": "24/12/2026"}, {"surface": -3}, {"restes": "ciment"}, {"restes": [{"materiau": "beton", "quantite": 1}]},
+            {"restes": [{"materiau": "ciment", "quantite": -1}]}, {"restes": [{"materiau": "ciment", "quantite": 1}, {"materiau": "ciment", "unite": "sac", "quantite": 2}]},
+            {"restes": [{"materiau": "ciment", "quantite": 1}, {"materiau": "ciment", "unite": "kg", "quantite": 2}]}, {"restes": [5]},
+        ]
+        corps = [{"biens": avec(r)} for r in rapports]
+        appels = [{"fn": "regler", "args": [d, c]} for c in corps]
+        attendu = [py(serveur.regler, copy.deepcopy(d), copy.deepcopy(c)) for c in corps]
+        self.assertNotIn("erreur", attendu[0])
+        self.assertIn("erreur", attendu[7])
+        self.comparer(appels, attendu, "rapport")
+
+    def test_devis_d_un_projet(self):
+        # devis d'un projet (24/12) : mêmes résultats et messages ; un devis dont des achats sont notés ne se retire pas
+        d = copy.deepcopy(self.demo)
+        avec = lambda v: [{**b, "projets": [{**p, "devis": v} if p["id"] == "chambre" else p for p in b["projets"]]}
+                          if b["id"] == "villa" else b for b in d["parametres"]["biens"]]
+        L = {"libelle": " tôles ", "materiau": "tole", "quantite": 2, "unite": "u", "pu": 13500}
+        variantes = [[{"id": "toiture", "nom": "Toiture", "fournisseur": "Ali", "date": "2026-12-01", "regle": "2026-12-02", "lignes": [L, {**L, "materiau": "", "unite": "zz"}]}],
+                     [], None, "x", [{"id": "a b", "nom": "x"}], [{"id": "t", "nom": ""}], [{"id": "t", "nom": "T", "lignes": [{**L, "libelle": ""}]}],
+                     [{"id": "t", "nom": "T", "lignes": [{**L, "quantite": 0}]}], [{"id": "t", "nom": "T", "lignes": [{**L, "pu": -1}]}],
+                     [{"id": "t", "nom": "T", "lignes": [{**L, "materiau": "beton"}]}], [{"id": "t", "nom": "T", "date": "1/2/2026"}],
+                     [{"id": "t", "nom": "T"}, {"id": "t", "nom": "U"}], [{"id": "t", "nom": "T", "lignes": "x"}]]
+        corps = [{"biens": avec(v)} for v in variantes]
+        appels = [{"fn": "regler", "args": [d, c]} for c in corps]
+        attendu = [py(serveur.regler, copy.deepcopy(d), copy.deepcopy(c)) for c in corps]
+        self.assertNotIn("erreur", attendu[0])
+        self.comparer(appels, attendu, "devis")
+        # opération rattachée au devis : devis du projet seulement ; puis le devis ne se retire plus
+        base = {"date": "2026-11-20", "montant": 27000, "libelle": "tôles", "nature": "investissement", "compte": "banque", "bien": "villa",
+                "projet": "chambre", "cree": "2026-11-20T08:00:00Z"}
+        docs = [{**base, "devis": "toiture"}, {**base, "devis": "inconnu"}, {**base, "projet": "construction", "devis": "toiture"}, {**base, "devis": ""}]
+        js = node([{"fn": "nettoyer", "args": [x, PARTAGE]} for x in docs])["res"]
+        for i, x in enumerate(docs):
+            p = py(serveur.nettoyer, x, self.demo)
+            self.assertEqual("erreur" in js[i], "erreur" in p, x)
+            self.assertEqual(js[i].get("erreur", js[i].get("ok")), p.get("erreur", json.loads(json.dumps(p.get("ok")))))
+        d2 = copy.deepcopy(self.demo)
+        d2["operations"].append({**base, "id": "x1", "devis": "toiture"})
+        c = {"biens": [{**b, "projets": [{**p, "devis": []} if p["id"] == "chambre" else p for p in b["projets"]]} if b["id"] == "villa" else b for b in d2["parametres"]["biens"]]}
+        self.assertIn("erreur", py(serveur.regler, copy.deepcopy(d2), copy.deepcopy(c)))
+        self.comparer([{"fn": "regler", "args": [d2, c]}], [py(serveur.regler, copy.deepcopy(d2), copy.deepcopy(c))], "devis retiré")
+
+    def test_aucun_nom_defini_deux_fois_dans_le_serveur(self):
+        # 24/12 : RE_HEURE (heure d'un relevé) avait été redéfini plus bas pour l'heure des sauvegardes : Python garde la
+        # seconde définition sans rien dire. Tout nom de premier niveau (fonction, classe, constante, méthode) est unique.
+        import ast, collections
+        with open(os.path.join(RACINE, "serveur.py"), encoding="utf-8") as f:
+            arbre = ast.parse(f.read())
+        vus = collections.defaultdict(list)
+        def parcourir(corps, pref):
+            for n in corps:
+                if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                    vus[pref + n.name].append(n.lineno)
+                    if isinstance(n, ast.ClassDef):
+                        parcourir(n.body, pref + n.name + ".")
+                elif isinstance(n, ast.Assign):
+                    for c in n.targets:
+                        for x in ast.walk(c):
+                            if isinstance(x, ast.Name):
+                                vus[pref + x.id].append(n.lineno)
+        parcourir(arbre.body, "")
+        self.assertEqual({k: v for k, v in vus.items() if len(v) > 1}, {})
+
+    def test_heure_d_un_releve_gardee(self):
+        # 24/12 : l'heure où un solde est noté (soldes du jour : les opérations saisies ensuite comptent après lui) était
+        # perdue par l'ordinateur du 30/11 au 24/12 (RE_HEURE redéfini pour les sauvegardes automatiques)
+        d = copy.deepcopy(self.demo)
+        h = "2026-12-24T14:09:00Z"
+        comptes = [{**c, "releves": (c.get("releves") or []) + [{"date": "2026-12-24", "solde": 69350, "heure": h}]} if c["id"] == "especes" else c
+                   for c in d["parametres"]["comptes"]]
+        corps = [{"comptes": comptes}, {"comptes": [{**c, "releves": [{"date": "2026-12-24", "solde": 1, "heure": "14:09"}]} if c["id"] == "especes" else c for c in comptes]}]
+        attendu = [py(serveur.regler, copy.deepcopy(d), copy.deepcopy(c)) for c in corps]
+        rel = next(c for c in attendu[0]["ok"]["parametres"]["comptes"] if c["id"] == "especes")["releves"][-1] if "ok" in attendu[0] and "parametres" in attendu[0]["ok"] else None
+        self.comparer([{"fn": "regler", "args": [d, c]} for c in corps], attendu, "heure d'un relevé")
+        d2 = copy.deepcopy(self.demo)
+        serveur.appliquer_releve(d2, {"compte": "especes", "date": "2026-12-24", "solde": 69350, "heure": h})
+        self.assertEqual(next(c for c in d2["parametres"]["comptes"] if c["id"] == "especes")["releves"][-1].get("heure"), h)
+        d3 = copy.deepcopy(self.demo)
+        serveur.regler(d3, corps[0])
+        self.assertEqual(next(c for c in d3["parametres"]["comptes"] if c["id"] == "especes")["releves"][-1].get("heure"), h)
+        self.assertTrue(rel is None or rel.get("heure") == h)
+
     def test_retablir_par_type(self):
         # retour en arrière par type de réglage (2026-12-01) : historique construit par serveur.py, puis mêmes retours des deux côtés
         d = copy.deepcopy(self.demo)

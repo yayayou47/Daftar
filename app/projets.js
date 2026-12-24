@@ -71,7 +71,7 @@ $('pjSave').onclick=async()=>{const par={};
     const pid=(r.dataset.id||'').split(':')[1],old=pid?(BIEN[id].projets||[]).find(p=>p.id===pid):null,l=par[id]=par[id]||[];
     const pris=new Set((BIEN[id].projets||[]).map(p=>p.id).concat(l.map(p=>p.id)));
     l.push({id:old?old.id:nouvelId(nom||'projet',pris),nom,budget:bud,echeance:valIn(r,'.jEch'),note:valIn(r,'.jNote'),
-      debut:valIn(r,'.jDeb'),statut:r.querySelector('.jStat').value,avancement:av,responsable:valIn(r,'.jResp'),contact:valIn(r,'.jCont'),taches:old?old.taches||[]:[],contrats:old?old.contrats||[]:[]})}
+      debut:valIn(r,'.jDeb'),statut:r.querySelector('.jStat').value,avancement:av,responsable:valIn(r,'.jResp'),contact:valIn(r,'.jCont'),taches:old?old.taches||[]:[],contrats:old?old.contrats||[]:[],...(old&&old.rapport?{rapport:old.rapport}:{})})}
   const biens=BIENS.map(b=>({...b,projets:par[b.id]||[]}));
   try{await api.params({biens});evtDirty=false;await charger();openEvt();$('pjMsg').textContent='Projets enregistrés.'}catch(e){$('pjMsg').textContent=e.message}};
 
@@ -116,7 +116,116 @@ const ctrVus=new Set();   // contrats dont l'historique est déplié (carte du p
 let ctrAjout=false;
 /* contrat en cours de modification (12/12, demande de l'utilisateur) : id, ou null ; une seule fiche ouverte à la fois */
 let ctrModif=null;
-function ouvrirProjet(k){faitesVu=false;ctrVus.clear();ctrAjout=false;ctrModif=null;navEtape(()=>{view='biens';carteProjet=k;render()});window.scrollTo({top:0,behavior:'instant'})}
+/* ================= rapport final d'un projet (24/12, demande de l'utilisateur) =================
+   On estime ce qui RESTE des matériaux achetés (briques, sable, tôles…) ; le rapport en déduit le coût réel du projet (ce
+   qui reste se réutilise ailleurs) SANS toucher aux achats. Enregistré dans pj.rapport {date, surface, note, restes
+   [{materiau, unite, quantite}]} (nettoyer_rapport / nettoyerRapport, parité testée). */
+let rapOuvert=false;
+// matériaux achetés avec une quantité, par type et unité : quantité, montant, prix unitaire min et max
+function achatsMateriaux(ops){const G={};
+  for(const e of ops){if(e.nature!=='investissement'||!e.materiau||!(e.quantite>0))continue;const k=e.materiau+'|'+e.unite,pu=e.montant/e.quantite;
+    const x=G[k]=G[k]||{k,materiau:e.materiau,unite:e.unite,q:0,m:0,min:Infinity,max:0,n:0};x.q+=e.quantite;x.m+=e.montant;x.n++;x.min=Math.min(x.min,pu);x.max=Math.max(x.max,pu)}
+  return MATERIAUX.flatMap(m=>Object.values(G).filter(x=>x.materiau===m.id))}
+// R : {date, surface, note, restes: {"materiau|unite": quantité}} (saisie en cours ou rapport enregistré)
+function rapportDe(pj){const r=pj.rapport||{};return {date:r.date||'',surface:+r.surface||0,note:r.note||'',restes:Object.fromEntries((r.restes||[]).map(x=>[x.materiau+'|'+x.unite,+x.quantite||0]))}}
+function bilanRapport(P,R){
+  const A=achatsMateriaux(P.ops).map(x=>{const pu=x.m/x.q,r=Math.min(x.q,Math.max(0,R.restes[x.k]||0));return {...x,pu,r,ut:x.q-r,vr:r*pu,cu:x.m-r*pu}});
+  const V=A.reduce((a,x)=>a+x.vr,0),C=etatContrats(P),dus=resteContrats(C),cats={};
+  P.ops.forEach(e=>{const c=e.cat_maison||'autre';cats[c]=(cats[c]||0)+e.montant});
+  return {A,V,C,dus,cats,reel:P.dep+dus-V,mat:cats.materiaux||0}}
+function rapportHtml(P,R){const B=bilanRapport(P,R),pj=P.pj,bud=pj.budget||0,p100=v=>`${fmt1(v*100)} %`,obs=[];
+  const kv=(l,v,c='')=>html`<div><dt>${l}</dt><dd${c?html` class="${c}"`:''}>${v}</dd></div>`;
+  // ce que le rapport remarque : poids des postes, restes, budget, coût au m², écarts de prix, frais de repas, durée
+  const cs=Object.entries(B.cats).sort((a,b)=>b[1]-a[1]);
+  if(P.dep>0)obs.push(`Répartition : ${cs.slice(0,4).map(([c,v])=>`${(CATM[c]||CATM.autre).l.toLowerCase()} ${p100(v/P.dep)}`).join(', ')}.`);
+  if(B.V>0)obs.push(`Les restes estimés valent environ ${fmtC(Math.round(B.V))} F, soit ${p100(B.V/(B.mat||B.V))} des matériaux : réutilisables ailleurs, ils ne comptent pas dans le coût réel. Les achats notés ne changent pas.`);
+  else if(B.A.length)obs.push('Aucun reste renseigné : le coût réel compte tous les matériaux achetés comme utilisés.');
+  if(B.dus>0)obs.push(`Il reste ${fmtC(B.dus)} F à payer sur les contrats : comptés dans le coût réel.`);
+  if(bud)obs.push(B.reel>bud?`Coût réel estimé au-dessus du budget de ${fmtC(Math.round(B.reel-bud))} F (${p100(B.reel/bud)} du budget).`:`Coût réel estimé : ${p100(B.reel/bud)} du budget de ${fmtC(bud)} F.`);
+  if(R.surface>0){const parM=B.A.filter(x=>['ciment','brique','fer','tole'].includes(x.materiau)&&x.ut>0).map(x=>`${(MAT[x.materiau].label).toLowerCase()} ${fmtQte(Math.round(x.ut/R.surface*100)/100,x.unite)}`);
+    obs.push(`Pour ${fmt1(R.surface)} m² : ${fmtC(Math.round(B.reel/R.surface))} F le m²${parM.length?` ; utilisé par m² : ${parM.join(', ')}`:''}.`)}
+  // écart de prix d'un même article (ciment payé 9 000 puis 10 000 F le sac) ; au-delà de 1,5 fois, ce sont des articles
+  // différents sous un même type (fer de 8 et de 6 mm, briques et briquaillons) : pas de comparaison
+  const leU=u=>`${['barre','benne','u'].includes(u)?'la':'le'} ${libUnite(u,1)}`;
+  for(const x of B.A)if(x.n>1&&x.max>x.min*1.02&&x.max<=x.min*1.5){const eco=Math.round(x.m-x.q*x.min);if(eco>=1000)obs.push(`${MAT[x.materiau].label} payé de ${fmtC(Math.round(x.min))} à ${fmtC(Math.round(x.max))} F ${leU(x.unite)} : au meilleur prix, ${fmtC(eco)} F de moins.`)}
+  const repas=P.ops.filter(e=>/restau|gateau|dej|nourr|nouri|repas|\bjus\b|\bthe\b|boisson/.test(normTxt(e.libelle)));
+  if(repas.length)obs.push(`Repas et boissons des ouvriers : ${fmtC(sum(repas))} F en ${repas.length} fois (${p100(sum(repas)/P.dep)} du dépensé).`);
+  const deb=pj.debut||(P.ops[0]||{}).date||'',fin=R.date||today;
+  if(deb&&fin>=deb){const j=nbJ(deb,fin);obs.push(`Durée : ${j} jour${j>1?'s':''} (du ${dmy(deb)} au ${dmy(fin)}), soit ${fmtC(Math.round(P.dep/Math.max(1,j)*7))} F dépensés par semaine en moyenne.`)}
+  if(B.C.length)obs.push(`Contrats : ${B.C.length}, payés ${fmtC(B.C.reduce((a,x)=>a+x.paye,0))} F sur ${fmtC(B.C.reduce((a,x)=>a+x.c.montant,0))} F convenus.`);
+  const T=etatTaches(pj.taches);if(T.n)obs.push(`Tâches : ${T.faites} faite${T.faites>1?'s':''} sur ${T.n}.`);
+  // devis encore à régler, et matériaux habituels d'un chantier absents du projet (24/12) : oubliés, achetés ailleurs ou inutiles ?
+  const aR=(pj.devis||[]).filter(v=>!v.regle);if(aR.length)obs.push(`Devis à régler : ${aR.map(v=>`« ${v.nom} » ${fmtC(totDevis(v))} F`).join(', ')} (non comptés dans le coût réel).`);
+  const notes=new Set(P.ops.map(e=>e.materiau).concat((pj.devis||[]).flatMap(v=>v.lignes.map(l=>l.materiau))).filter(Boolean));
+  if(notes.size>=3){const manque=(DAFTAR_REGLES.materiaux_chantier||[]).filter(m=>!notes.has(m)&&MAT[m]);
+    if(manque.length)obs.push(`Pas noté dans ce projet : ${manque.map(m=>MAT[m].label.toLowerCase()).join(', ')}. Oublié, acheté sur un autre projet, ou inutile ici ?`)}
+  return html`<dl class="ckv">${kv('Dépensé',fmtC(P.dep))}${B.dus?kv('Reste dû (contrats)',fmtC(B.dus)):''}${B.V?kv('Valeur des restes',html`− ${fmtC(Math.round(B.V))}`):''}${kv('Coût réel estimé',html`<b>${fmtC(Math.round(B.reel))}</b>`)}${R.surface?kv('Par m²',fmtC(Math.round(B.reel/R.surface))):''}${bud?kv('Budget',fmtC(bud)):''}</dl>
+    ${B.A.length?html`<div class="tbl cartes"><table class="raptbl"><thead><tr><th>Matériau</th><th>Acheté</th><th>Reste estimé</th><th>Utilisé</th><th>Coût utilisé</th><th>Valeur du reste</th></tr></thead><tbody>${B.A.map(x=>html`<tr><td>${MAT[x.materiau].label}</td><td>${fmtQte(Math.round(x.q*100)/100,x.unite)}</td><td>${x.r?fmtQte(x.r,x.unite):'–'}</td><td>${fmtQte(Math.round(x.ut*100)/100,x.unite)}</td><td>${fmtC(Math.round(x.cu))}</td><td>${x.vr?fmtC(Math.round(x.vr)):'–'}</td></tr>`)}</tbody></table></div>`:''}
+    <ul class="analyse">${obs.map(t=>html`<li>${t}</li>`)}</ul>${R.note?html`<p class="hint">${R.note}</p>`:''}`}
+// saisie du rapport : date, surface, reste de chaque matériau, note ; le bilan se recalcule à chaque frappe
+function lireRapport(f){const R={date:f.querySelector('#rapDate').value,surface:num(f.querySelector('#rapSurf').value)||0,note:f.querySelector('#rapNote').value.trim(),restes:{}};
+  f.querySelectorAll('[data-rk]').forEach(i=>{const v=num(i.value);if(v>0)R.restes[i.dataset.rk]=v});return R}
+function sectionRapport(P){const pj=P.pj,R=rapportDe(pj),fait=!!pj.rapport;
+  const titre=html`<h3 class="csous">${icn('i-tendance')}Rapport du projet</h3>`;
+  if(!rapOuvert)return html`${titre}${fait?html`<details class="rapvue"><summary>Rapport${R.date?` du ${dmy(R.date)}`:''} : coût réel estimé ${fmtC(Math.round(bilanRapport(P,R).reel))} F</summary>${rapportHtml(P,R)}</details>`:html`<p class="hint">Estimez ce qui reste des matériaux achetés (briques, sable, tôles…) : le rapport calcule le coût réel du projet, sans changer les achats.</p>`}
+    <button type="button" class="btn ghost small" data-pjrap>${icn('i-crayon')}<span>${fait?'Modifier le rapport':'Faire le rapport du projet'}</span></button>`;
+  const A=achatsMateriaux(P.ops),ch=(id,l,inp)=>html`<label class="bChamp"><span class="bLab">${l}</span>${inp}</label>`;
+  return html`${titre}<form class="rapform" id="rapForm">
+    <div class="rapchamps">${ch('rapDate','Date du rapport',html`<input type="date" id="rapDate" value="${R.date||today}">`)}${ch('rapSurf','Surface construite (m², facultatif)',html`<input id="rapSurf" inputmode="decimal" autocomplete="off" value="${R.surface?String(R.surface).replace('.',','):''}" placeholder="16">`)}</div>
+    ${A.length?html`<p class="hint">Reste estimé de chaque matériau (sur le chantier ou en stock) ; vide = tout a servi.</p><ul class="raprestes">${A.map(x=>html`<li><label for="rk-${x.k.replace('|','-')}"><b>${MAT[x.materiau].label}</b> <span class="hint">${fmtQte(Math.round(x.q*100)/100,x.unite)} achetés</span></label><span class="qty"><input id="rk-${x.k.replace('|','-')}" data-rk="${x.k}" inputmode="decimal" autocomplete="off" value="${R.restes[x.k]?String(R.restes[x.k]).replace('.',','):''}" placeholder="0"><span class="hint">${libUnite(x.unite,2)}</span></span></li>`)}</ul>`:html`<p class="hint">Aucun matériau avec une quantité dans ce projet : notez le type et la quantité des achats pour estimer leurs restes.</p>`}
+    ${ch('rapNote','Note (facultatif)',html`<textarea id="rapNote" maxlength="1000" rows="3">${R.note}</textarea>`)}
+    <div class="row"><button class="btn small" type="submit">Enregistrer le rapport</button><button type="button" class="btn ghost small" data-rapfermer>Fermer</button><span class="hint" id="rapMsg" role="status"></span></div>
+  </form><div id="rapCorps">${rapportHtml(P,R)}</div>`}
+/* ================= devis d'un projet (24/12, demande de l'utilisateur) =================
+   Un devis = des lignes (libellé, type, quantité, unité, prix unitaire) ; les prix se proposent d'après l'historique
+   (prixHabituel). « Réglé » note en une fois tous les achats du devis (investissements du projet, « devis » = id), puis le
+   devis garde la date du règlement. pj.devis, validé par nettoyer_devis / nettoyerDevis (parité testée). */
+let devModif=null,devRegle=null;   // devis ouvert : id, '' = nouveau ; devis en cours de règlement : id
+const totDevis=v=>v.lignes.reduce((a,l)=>a+Math.round(l.quantite*l.pu),0);
+const opsDevis=(P,v)=>P.ops.filter(e=>e.devis===v.id);
+function ligneDevis(l){l=l||{libelle:'',materiau:'',quantite:'',unite:'u',pu:''};const n=x=>x===''||x==null?'':String(x).replace('.',',');
+  return html`<li class="devl"><input class="dlLib" maxlength="80" autocomplete="off" placeholder="tôles nervurées, ciment…" value="${l.libelle}" aria-label="Libellé">
+    <select class="dlMat" aria-label="Type">${html`<option value="">— type —</option>`}${MATERIAUX.map(m=>html`<option value="${m.id}"${m.id===l.materiau?brut(' selected'):''}>${m.label}</option>`)}</select>
+    <span class="qty"><input class="dlQ" inputmode="decimal" autocomplete="off" placeholder="qté" value="${n(l.quantite)}" aria-label="Quantité"><select class="dlU" aria-label="Unité">${Object.entries(UNITES_MAT).map(([id,u])=>html`<option value="${id}"${id===l.unite?brut(' selected'):''}>${u.pl}</option>`)}</select></span>
+    <input class="dlPU" inputmode="decimal" autocomplete="off" placeholder="prix unitaire" value="${n(l.pu)}" aria-label="Prix unitaire (FCFA)">
+    <b class="dlT num"></b><button type="button" class="btn ghost small" data-devlx aria-label="Retirer la ligne">✕</button></li>`}
+// une ligne du formulaire : type lu dans le libellé (tant qu'il n'est pas choisi), prix proposé d'après l'historique, total
+function majLigneDevis(li,src){const lib=li.querySelector('.dlLib').value,ms=li.querySelector('.dlMat'),us=li.querySelector('.dlU'),pu=li.querySelector('.dlPU');
+  if(src==='lib'&&!ms.dataset.touche){const g=guessMat(lib);ms.value=g.materiau||'';if(g.unite)us.value=g.unite;else if(g.materiau)us.value=MAT[g.materiau].unite;
+    const q=li.querySelector('.dlQ');if(g.quantite&&!q.dataset.touche)q.value=String(g.quantite).replace('.',',')}
+  if(src==='mat'&&ms.value)us.value=MAT[ms.value].unite;
+  if((!pu.value.trim()||pu.dataset.auto)&&ms.value){const h=prixHabituel(ms.value,us.value,lib);if(h){pu.value=pu2(h.pu);pu.dataset.auto='1';pu.title=`prix du ${dmy(h.date)} (« ${h.libelle} »)`}else if(pu.dataset.auto){pu.value='';delete pu.dataset.auto}}
+  const t=Math.round((num(li.querySelector('.dlQ').value)||0)*(num(pu.value)||0));li.querySelector('.dlT').textContent=t?fmtC(t):'';
+  const f=li.closest('form'),T=[...f.querySelectorAll('.devl .dlT')].reduce((a,x)=>a+(num(x.textContent)||0),0);f.querySelector('.devtot').textContent=`Total : ${fmtC(T)} FCFA`}
+function formDevis(v){return html`<form class="devform" id="devForm"${v?html` data-vid="${v.id}"`:''}>
+  <div class="rapchamps"><label class="bChamp"><span class="bLab">Nom du devis</span><input id="dvNom" maxlength="60" autocomplete="off" placeholder="Toiture, chaînage…" value="${v?v.nom:''}"></label>
+    <label class="bChamp"><span class="bLab">Fournisseur (facultatif)</span><input id="dvFour" maxlength="60" autocomplete="off" value="${v&&v.fournisseur||''}"></label>
+    <label class="bChamp"><span class="bLab">Date</span><input type="date" id="dvDate" value="${v&&v.date||today}"></label></div>
+  <p class="hint">Une ligne par article : le type et le prix se proposent d'après le libellé et vos achats passés ; tout reste modifiable.</p>
+  <ul class="devlignes">${(v&&v.lignes.length?v.lignes:[null,null]).map(ligneDevis)}</ul>
+  <div class="row"><button type="button" class="btn ghost small" data-devl>${icn('i-plus')}<span>Ajouter une ligne</span></button><b class="devtot"></b></div>
+  <div class="row"><button class="btn small" type="submit">Enregistrer le devis</button><button type="button" class="btn ghost small" data-devano>Annuler</button><span class="hint" id="devMsg" role="status"></span></div></form>`}
+function formRegle(P,v){return html`<form class="devform" id="devRegForm" data-vid="${v.id}"><p class="hint">Les achats cochés seront notés au journal du projet, chacun avec son type et sa quantité.</p>
+  <div class="rapchamps"><label class="bChamp"><span class="bLab">Date du paiement</span><input type="date" id="drDate" value="${today}"></label>
+    <label class="bChamp"><span class="bLab">Payé avec</span><select id="drCpt">${brut(optsComptes('especes'))}</select></label></div>
+  <ul class="devregl">${v.lignes.map((l,i)=>html`<li><label class="check"><input type="checkbox" data-dri="${i}" checked> <span>${l.libelle} <span class="hint">${fmtQte(l.quantite,l.unite)} × ${fmtC(l.pu)}</span></span></label><b class="num">${fmtC(Math.round(l.quantite*l.pu))}</b></li>`)}</ul>
+  <div class="row"><button class="btn small" type="submit">${icn('i-coche')}<span>Noter les achats (${fmtC(totDevis(v))} FCFA)</span></button><button type="button" class="btn ghost small" data-devano>Annuler</button><span class="hint" id="drMsg" role="status"></span></div></form>`}
+function sectionDevis(P){const V=P.pj.devis||[];
+  const carte=v=>{const n=opsDevis(P,v).length,T=totDevis(v);
+    return html`<li class="devcarte"><div class="devtete"><b>${v.nom}</b><span class="hint">${v.fournisseur?v.fournisseur+' · ':''}${v.date?dmy(v.date)+' · ':''}${v.lignes.length} ligne${v.lignes.length>1?'s':''}</span><b class="num">${fmtC(T)} F</b>
+      ${v.regle?html`<span class="tagc ok">Réglé le ${dmy(v.regle)}${n?` · ${n} achat${n>1?'s':''}`:''}</span>`:html`<span class="tagc warn">À régler</span>`}</div>
+      <details class="devdet"><summary>Voir les lignes</summary><ul class="cops">${v.lignes.map(l=>html`<li><span>${l.libelle}${l.materiau?html` <span class="hint">· ${MAT[l.materiau].label}</span>`:''}</span><span class="hint">${fmtQte(l.quantite,l.unite)} × ${fmtC(l.pu)}</span><b class="num">${fmtC(Math.round(l.quantite*l.pu))}</b></li>`)}</ul></details>
+      ${devRegle===v.id?formRegle(P,v):devModif===v.id?formDevis(v):html`<div class="row">${v.regle||P.bien.vente?'':html`<button type="button" class="btn small" data-devr="${v.id}">${icn('i-coche')}<span>Réglé</span></button>`}<button type="button" class="btn ghost small" data-devm="${v.id}">${icn('i-crayon')}<span>Modifier</span></button>${n?'':html`<button type="button" class="btn ghost small" data-devx="${v.id}" aria-label="Retirer le devis ${v.nom}">Retirer</button>`}</div>`}</li>`};
+  return html`<h3 class="csous">${icn('i-contrat')}Devis${V.length?html` (${V.length})`:''}</h3>${V.length?html`<ul class="devliste">${V.map(carte)}</ul>`:html`<p class="hint">Aucun devis : notez les articles à acheter avec leur quantité ; « Réglé » les notera ensuite en une fois au journal.</p>`}
+    ${devModif===''?formDevis(null):html`<button type="button" class="btn ghost small" data-devn>${icn('i-plus')}<span>Nouveau devis</span></button>`}`}
+function lireDevis(f,P){const nom=f.querySelector('#dvNom').value.trim();if(!nom)throw new Error('Donnez un nom au devis.');
+  const lignes=[];for(const li of f.querySelectorAll('.devl')){const lib=li.querySelector('.dlLib').value.trim(),q=num(li.querySelector('.dlQ').value),pu=num(li.querySelector('.dlPU').value);
+    if(!lib&&!(q>0)&&!(pu>0))continue;if(!lib)throw new Error('Une ligne n\'a pas de libellé.');if(!(q>0))throw new Error(`Quantité manquante : « ${lib} ».`);if(!(pu>0))throw new Error(`Prix unitaire manquant : « ${lib} ».`);
+    const m=li.querySelector('.dlMat').value;lignes.push({libelle:lib,...(m?{materiau:m}:{}),quantite:q,unite:li.querySelector('.dlU').value,pu})}
+  if(!lignes.length)throw new Error('Ajoutez au moins une ligne.');
+  const vid=f.dataset.vid,old=vid?(P.pj.devis||[]).find(v=>v.id===vid):null,pris=new Set((P.pj.devis||[]).map(v=>v.id));
+  return {id:old?old.id:nouvelId(nom,pris),nom,fournisseur:f.querySelector('#dvFour').value.trim(),date:f.querySelector('#dvDate').value,...(old&&old.regle?{regle:old.regle}:{}),lignes}}
+function ouvrirProjet(k){devModif=null;devRegle=null;rapOuvert=false;faitesVu=false;ctrVus.clear();ctrAjout=false;ctrModif=null;navEtape(()=>{view='biens';carteProjet=k;render()});window.scrollTo({top:0,behavior:'instant'})}
 function fermerProjet(){if(!MODE_DEMO&&history.state&&history.state.j)history.back();else{carteProjet=null;render()}}
 function renderCarteProjet(){
   const P=projetParCle(carteProjet),el=$('projetCorps');
@@ -167,7 +276,9 @@ function renderCarteProjet(){
       <label class="sr" for="tCout">Coût estimé, facultatif</label><input id="tCout" inputmode="decimal" autocomplete="off" placeholder="coût estimé (${U_SAISIE()})"><button class="btn small" type="submit">${icn('i-plus')}<span>Ajouter</span></button>
       <p class="hint ptmsg" role="status"></p></form>
     ${T.faites?html`<details class="pfaites"${faitesVu?' open':''}><summary>${icn('i-coche')} Déjà fait (${T.faites})</summary><ul class="ptaches">${(pj.taches||[]).filter(t=>t.fait).map(liT)}</ul></details>`:''}
+    ${P.bien?sectionDevis(P):''}
     ${P.bien?tableMateriaux(P.ops):''}
+    ${P.bien?sectionRapport(P):''}
     <h3 class="csous">${icn('i-journal')}${P.ops.length?html`${P.evt?'Dépenses':'Investissements'} du projet (${P.ops.length})`:html`Aucun${P.evt?'e dépense notée':' investissement noté'}`}</h3>
     ${P.ops.length?(()=>{let c=0;const l=P.ops.map(e=>({e,c:c+=e.montant})).slice(-30).reverse();
       return html`<p class="hint">Touchez une ligne pour la modifier ; cumul = total dépensé à cette date.${C.length?' L\'étiquette nomme le contrat payé.':''}</p>
@@ -185,6 +296,32 @@ $('projetCorps').addEventListener('change',async ev=>{const c=ev.target.closest(
   try{await changerProjet(k,p=>{const t=p.taches.find(x=>x.id===id);if(t){t.fait=v;if(v)t.date_fait=today;else delete t.date_fait}return p});
     const q=$('projetCorps').querySelector(`[data-tf="${CSS.escape(id)}"]`);if(q)q.focus();status(v?'Tâche faite.':'Tâche remise à faire.')}
   catch(e){c.checked=!v;status('Non enregistré : '+e.message)}});
+$('projetCorps').addEventListener('input',ev=>{const li=ev.target.closest('.devl');
+  if(li){if(ev.target.classList.contains('dlPU'))delete ev.target.dataset.auto;if(ev.target.classList.contains('dlQ'))ev.target.dataset.touche='1';majLigneDevis(li,ev.target.classList.contains('dlLib')?'lib':'');return}
+  const f=ev.target.closest('#rapForm');if(!f)return;const P=projetParCle(carteProjet);if(P)$('rapCorps').innerHTML=String(rapportHtml(P,lireRapport(f)))});
+$('projetCorps').addEventListener('change',ev=>{const li=ev.target.closest('.devl');if(!li)return;
+  if(ev.target.classList.contains('dlMat')){ev.target.dataset.touche='1';majLigneDevis(li,'mat')}else if(ev.target.classList.contains('dlU'))majLigneDevis(li,'')});
+$('projetCorps').addEventListener('submit',async ev=>{
+  const df=ev.target.closest('#devForm');
+  if(df){ev.preventDefault();const P=projetParCle(carteProjet);if(!P)return;let v;try{v=lireDevis(df,P)}catch(e){$('devMsg').textContent=e.message;return}
+    try{await changerProjet(carteProjet,p=>{const L=p.devis||[];p.devis=L.some(x=>x.id===v.id)?L.map(x=>x.id===v.id?v:x):L.concat([v]);return p});devModif=null;renderCarteProjet();status(`Devis « ${v.nom} » enregistré : ${fmtC(totDevis(v))} FCFA.`)}
+    catch(e){$('devMsg').textContent='Non enregistré : '+e.message}return}
+  const rf=ev.target.closest('#devRegForm');
+  if(rf){ev.preventDefault();const P=projetParCle(carteProjet);if(!P)return;const v=(P.pj.devis||[]).find(x=>x.id===rf.dataset.vid);if(!v)return;
+    const date=rf.querySelector('#drDate').value,compte=rf.querySelector('#drCpt').value,coches=[...rf.querySelectorAll('[data-dri]')].filter(c=>c.checked).map(c=>v.lignes[+c.dataset.dri]);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){$('drMsg').textContent='Date invalide.';return}if(!coches.length){$('drMsg').textContent='Cochez au moins un achat.';return}
+    const cree=new Date().toISOString(),docs=coches.map(l=>{const c=l.materiau==='outillage'?'outils':l.materiau&&l.materiau!=='transport'?'materiaux':guessCatM(l.libelle);
+      return {date,montant:Math.round(l.quantite*l.pu),libelle:l.libelle,nature:'investissement',compte,bien:P.bien.id,projet:P.pj.id,devis:v.id,cat_maison:c,...(l.materiau?{materiau:l.materiau}:{}),quantite:l.quantite,unite:l.unite,cree}});
+    rf.querySelector('[type=submit]').disabled=true;
+    try{await api.addMany(docs);await changerProjet(carteProjet,p=>{p.devis=(p.devis||[]).map(x=>x.id===v.id?{...x,regle:date}:x);return p});devRegle=null;renderCarteProjet();
+      status(`Devis « ${v.nom} » réglé : ${docs.length} achat${docs.length>1?'s':''} notés au journal (${fmtC(docs.reduce((a,x)=>a+x.montant,0))} FCFA sur ${nomCpt(compte)}).`)}
+    catch(e){$('drMsg').textContent='Non enregistré : '+e.message;rf.querySelector('[type=submit]').disabled=false}return}
+  const f=ev.target.closest('#rapForm');if(!f)return;ev.preventDefault();const R=lireRapport(f),k=carteProjet;
+  if(R.date&&!/^\d{4}-\d{2}-\d{2}$/.test(R.date)){$('rapMsg').textContent='Date invalide.';return}
+  const restes=Object.entries(R.restes).map(([key,q])=>{const [materiau,unite]=key.split('|');return {materiau,unite,quantite:q}});
+  try{await changerProjet(k,p=>{p.rapport={...(R.date?{date:R.date}:{}),...(R.surface?{surface:R.surface}:{}),...(R.note?{note:R.note}:{}),...(restes.length?{restes}:{})};return p});
+    rapOuvert=false;renderCarteProjet();status('Rapport du projet enregistré.')}
+  catch(e){const m=$('rapMsg');if(m)m.textContent='Non enregistré : '+e.message}});
 $('projetCorps').addEventListener('toggle',ev=>{if(ev.target.classList&&ev.target.classList.contains('pfaites'))faitesVu=ev.target.open},true);
 $('projetCorps').addEventListener('click',async ev=>{
   const x=ev.target.closest('[data-tx]');
@@ -195,6 +332,17 @@ $('projetCorps').addEventListener('click',async ev=>{
   const o=ev.target.closest('[data-pjop]');if(o){startEdit(o.dataset.pjop);return}
   const cm=ev.target.closest('[data-cmod]');
   if(cm){ctrModif=ctrModif===cm.dataset.cmod?null:cm.dataset.cmod;ctrAjout=false;renderCarteProjet();const n=$('cNom');if(n){n.focus();n.select()}return}
+  if(ev.target.closest('[data-devn]')){devModif='';devRegle=null;renderCarteProjet();const n=$('dvNom');if(n)n.focus();return}
+  const dm=ev.target.closest('[data-devm]');if(dm){devModif=dm.dataset.devm;devRegle=null;renderCarteProjet();$('projetCorps').querySelectorAll('#devForm .devl').forEach(li=>majLigneDevis(li,''));return}
+  const dr=ev.target.closest('[data-devr]');if(dr){devRegle=dr.dataset.devr;devModif=null;renderCarteProjet();const d=$('drDate');if(d)d.focus({preventScroll:true});return}
+  if(ev.target.closest('[data-devano]')){devModif=null;devRegle=null;renderCarteProjet();return}
+  if(ev.target.closest('[data-devl]')){const f=$('devForm');f.querySelector('.devlignes').insertAdjacentHTML('beforeend',String(ligneDevis(null)));f.querySelector('.devl:last-child .dlLib').focus();return}
+  const lx=ev.target.closest('[data-devlx]');if(lx){const li=lx.closest('.devl'),f=li.closest('form');li.remove();const o=f.querySelector('.devl');if(o)majLigneDevis(o,'');return}
+  const dx=ev.target.closest('[data-devx]');
+  if(dx){if(!dx.classList.contains('armed')){dx.classList.add('armed');dx.textContent='Retirer ?';return}const id=dx.dataset.devx;
+    try{await changerProjet(carteProjet,p=>{p.devis=(p.devis||[]).filter(v=>v.id!==id);return p});status('Devis retiré.')}catch(e){status(e.message)}return}
+  if(ev.target.closest('[data-pjrap]')){rapOuvert=true;renderCarteProjet();const d=$('rapDate');if(d)d.focus({preventScroll:true});return}
+  if(ev.target.closest('[data-rapfermer]')){rapOuvert=false;renderCarteProjet();return}
   if(ev.target.closest('[data-ctra]')){ctrAjout=true;ctrModif=null;renderCarteProjet();const n=$('cNom');if(n)n.focus();return}
   if(ev.target.closest('[data-ctrano]')){const id=ctrModif;ctrAjout=false;ctrModif=null;renderCarteProjet();const a=$('projetCorps').querySelector(id?`[data-cmod="${CSS.escape(id)}"]`:'[data-ctra]');if(a)a.focus({preventScroll:true});return}
   /* tout le contrat se touche (titre, barre de progression, reste à payer : 10/12, demande de l'utilisateur), sauf ses

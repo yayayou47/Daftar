@@ -4,6 +4,36 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.36 — 2026-12-24
+
+- Heure d'un solde noté : affichée dans la carte du compte (« Relevé du 24/12 à 15:09 ») et dans l'historique du compte
+  (« Solde noté à 15:09 », ou « sans heure : compté après toutes les opérations du jour ») ; le formulaire d'un solde
+  noté (historique › Modifier, ou Noter le solde) a un champ Heure pour l'attribuer ou la corriger.
+- Correction : l'heure à laquelle un solde est noté était perdue par l'ordinateur depuis le 30/11 (le motif de l'heure
+  des sauvegardes automatiques avait pris le nom de celui des relevés). Une opération notée le même jour APRÈS le solde
+  était alors comptée comme déjà comprise dans ce solde, d'où un faux écart. L'heure est de nouveau gardée (saisie sur
+  l'ordinateur et soldes envoyés par le téléphone).
+- Prix proposés d'après l'historique : en choisissant un matériau, le prix unitaire payé la dernière fois pour le même
+  article (libellé le plus proche : « fer de 8 mm » n'a pas le prix du fer de 6 mm) remplit le prix unitaire et le total,
+  tant qu'aucun prix n'a été tapé. Rien n'est proposé quand les prix d'un type sont trop différents.
+- Projets : rubrique **Devis** (nom, fournisseur, date, lignes avec type, quantité et prix unitaire, prix proposés
+  d'après l'historique). Le bouton **Réglé** note en une fois au journal du projet les achats cochés du devis, chacun avec
+  son type et sa quantité ; un devis réglé garde sa date et ne se retire plus. Le rapport compte les devis à régler.
+- Nouveaux types de matériau : Transport et livraison, Eau de chantier (fûts), Petit matériel (seau, pelle, brouette…) ;
+  mots ajoutés (fil d'attache, coffrage, chaux, robinet…). Le rapport signale les matériaux habituels d'un chantier
+  absents du projet (gravier, eau, électricité…).
+- Foyer : chaque membre montre sa part propre (hors commun) et sa part du commun. « Moi » (chef de famille) est membre
+  de chaque foyer : sa part y est de vos dépenses ÷ le nombre de foyers (en entier avec un seul foyer), comptée dans le
+  total du foyer, ses indicateurs et « Dépenses par poste » › Par membre du foyer. Il ne prend pas de part du commun.
+- Une opération : dès qu'un type de matériau est choisi, **Quantité**, **Prix unitaire** et **Prix total** s'affichent l'un
+  sous l'autre ; quantité × prix unitaire donne le prix total (le montant de l'opération) et, dans l'autre sens, le prix
+  total ÷ la quantité donne le prix unitaire.
+- « Matériaux achetés » (vue Maison, carte d'un projet) : replié, se déplie au toucher.
+- Projets : rubrique **Rapport du projet**. On y estime ce qui reste de chaque matériau acheté (briques, sable, tôles…),
+  la surface construite et une note ; le rapport calcule le coût réel estimé (dépensé + reste dû aux contrats − valeur des
+  restes) sans modifier les achats, le coût au m² et les quantités utilisées par m², la répartition par catégorie, l'écart
+  au budget, les écarts de prix d'un même article, les frais de repas des ouvriers, la durée et le rythme des dépenses.
+
 ## 1.4.35 — 2026-12-23
 
 - Maison : un achat pour une maison a un **type de matériau** (ciment, fer à béton, briques, sable, tôles, bois, portes et

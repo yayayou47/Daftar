@@ -368,6 +368,20 @@
  },
  "materiaux": [
   {
+   "id": "transport",
+   "label": "Transport, livraison",
+   "unite": "voyage",
+   "mots": [
+    "transport",
+    "transports",
+    "livraison",
+    "charroi",
+    "pousse",
+    "porteur",
+    "porteurs"
+   ]
+  },
+  {
    "id": "ciment",
    "label": "Ciment",
    "unite": "sac",
@@ -391,7 +405,8 @@
     "armatures",
     "etrier",
     "etriers",
-    "treillis"
+    "treillis",
+    "ronds"
    ]
   },
   {
@@ -470,7 +485,11 @@
     "madriers",
     "piquet",
     "piquets",
-    "contreplaque"
+    "contreplaque",
+    "coffrage",
+    "perche",
+    "perches",
+    "bambou"
    ]
   },
   {
@@ -487,7 +506,14 @@
     "boulons",
     "charniere",
     "charnieres",
-    "cadenas"
+    "cadenas",
+    "attache",
+    "recuit",
+    "agrafe",
+    "agrafes",
+    "crochet",
+    "crochets",
+    "faitiere"
    ]
   },
   {
@@ -516,7 +542,9 @@
     "peintures",
     "vernis",
     "diluant",
-    "enduit"
+    "enduit",
+    "chaux",
+    "badigeon"
    ]
   },
   {
@@ -544,7 +572,12 @@
     "coudes",
     "lavabo",
     "wc",
-    "douche"
+    "douche",
+    "robinet",
+    "robinets",
+    "vanne",
+    "siphon",
+    "fosse"
    ]
   },
   {
@@ -562,7 +595,53 @@
     "ampoules",
     "disjoncteur",
     "gaine",
-    "gaines"
+    "gaines",
+    "douille",
+    "douilles",
+    "tableau",
+    "compteur"
+   ]
+  },
+  {
+   "id": "eau",
+   "label": "Eau de chantier",
+   "unite": "fut",
+   "mots": [
+    "eau",
+    "citerne",
+    "fut",
+    "futs",
+    "barrique",
+    "barriques",
+    "bidon",
+    "bidons"
+   ]
+  },
+  {
+   "id": "outillage",
+   "label": "Petit matériel (seau, pelle…)",
+   "unite": "u",
+   "mots": [
+    "seau",
+    "seaux",
+    "pelle",
+    "pelles",
+    "brouette",
+    "brouettes",
+    "truelle",
+    "truelles",
+    "pioche",
+    "pioches",
+    "marteau",
+    "marteaux",
+    "tamis",
+    "cordeau",
+    "gants",
+    "niveau",
+    "burin",
+    "scie",
+    "houe",
+    "daba"
    ]
   },
   {
@@ -583,7 +662,73 @@
    "mots": []
   }
  ],
- "unites_materiau": [["sac", "sac", "sacs"], ["barre", "barre", "barres"], ["benne", "benne", "bennes"], ["voyage", "voyage", "voyages"], ["u", "pièce", "pièces"], ["kg", "kg", "kg"], ["L", "L", "L"], ["m", "m", "m"], ["m2", "m²", "m²"], ["m3", "m³", "m³"], ["rouleau", "rouleau", "rouleaux"], ["paquet", "paquet", "paquets"]],
+ "unites_materiau": [
+  [
+   "sac",
+   "sac",
+   "sacs"
+  ],
+  [
+   "barre",
+   "barre",
+   "barres"
+  ],
+  [
+   "benne",
+   "benne",
+   "bennes"
+  ],
+  [
+   "voyage",
+   "voyage",
+   "voyages"
+  ],
+  [
+   "fut",
+   "fût",
+   "fûts"
+  ],
+  [
+   "u",
+   "pièce",
+   "pièces"
+  ],
+  [
+   "kg",
+   "kg",
+   "kg"
+  ],
+  [
+   "L",
+   "L",
+   "L"
+  ],
+  [
+   "m",
+   "m",
+   "m"
+  ],
+  [
+   "m2",
+   "m²",
+   "m²"
+  ],
+  [
+   "m3",
+   "m³",
+   "m³"
+  ],
+  [
+   "rouleau",
+   "rouleau",
+   "rouleaux"
+  ],
+  [
+   "paquet",
+   "paquet",
+   "paquets"
+  ]
+ ],
  "cat_maison": [
   "terrain",
   "administratif",
@@ -722,5 +867,19 @@
   "enfant",
   "autre"
  ],
- "garder_historique": 20
+ "garder_historique": 20,
+ "materiaux_chantier": [
+  "ciment",
+  "sable",
+  "gravier",
+  "fer",
+  "quincaillerie",
+  "brique",
+  "bois",
+  "tole",
+  "menuiserie",
+  "eau",
+  "electricite",
+  "peinture"
+ ]
 };

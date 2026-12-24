@@ -386,7 +386,8 @@ class Calculs(unittest.TestCase):
                "Brique rouge 4 000 (8 cm)": ["brique", 4000, "u"], "Sable bene": ["sable", 1, "benne"], "Peinture 721 ( 1kg)": ["peinture", 1, "kg"],
                "6 toles nervuré ( 0,9m×5,85m)": ["tole", 6, "u"], "6 fer de 8 mm": ["fer", 6, "barre"], "10 briquaillons": ["brique", 10, "u"],
                "2,5 m3 gravier": ["gravier", 2.5, "m3"], "Remblais": ["remblai", None, None], "tranche 2 2 fenêtres grilles": ["menuiserie", None, None],
-               "Frais maçon": [None, None, None], "Seau 2": [None, None, None]}
+               "Frais maçon": [None, None, None], "Seau 2": ["outillage", 2, "u"], "Transport porte": ["transport", None, None],
+               "fil d'attache 2 kg": ["quincaillerie", 2, "kg"]}
         libs = list(cas)
         r = page(*["(g=>[g.materiau||null,g.quantite||null,g.unite||null])(guessMat(%s))" % json.dumps(l) for l in libs])
         for l, v in zip(libs, r):
@@ -408,6 +409,76 @@ class Calculs(unittest.TestCase):
         self.assertEqual(tag, "Ciment · 3 sacs")
         self.assertEqual(form[:4], [False, "fer", "12", "barre"])
         self.assertIn("4 000", form[4].replace("\u202f", " ").replace("\xa0", " "))
+
+    def test_prix_unitaire_et_prix_total(self):
+        # 24/12 : un matériau choisi montre Quantité, Prix unitaire, Prix total ; quantité × prix unitaire = total (= montant)
+        # et total ÷ quantité = prix unitaire ; changer la quantité garde le prix tapé en dernier
+        r = page("(()=>{resetForm();$('fNat').value='investissement';$('fBien').value='villa';touched.nat=true;touched.bien=true;$('fLib').value='tôles';deviner();majChamps();"
+                 "const vu=[$('wMatQ').hidden,$('wMatPU').hidden,$('wMatPT').hidden];"
+                 "$('fMatQ').value='6';touched.matq=true;syncPrix('q');$('fMatPU').value='13500';syncPrix('pu');const a=[$('fAmt').value,$('fMatPT').value,amtVal()];"
+                 "$('fMatQ').value='5';syncPrix('q');const b=[$('fAmt').value,$('fMatPU').value];"
+                 "$('fMatPT').value='70000';syncPrix('pt');const c=[$('fAmt').value,$('fMatPU').value];"
+                 "$('fMatQ').value='4';syncPrix('q');const e=[$('fAmt').value,$('fMatPU').value];"
+                 "$('fAmt').value='36000';syncPrix('amt');const g=[$('fMatPT').value,$('fMatPU').value];"
+                 "$('fMat').value='';touched.mat=true;majChamps();const cache=$('wMatQ').hidden&&$('wMatPU').hidden;resetForm();return [vu,a,b,c,e,g,cache]})()")[0]
+        self.assertEqual(r[0], [False, False, False])
+        self.assertEqual(r[1], ["81000", "81000", 81000])
+        self.assertEqual(r[2], ["67500", "13500"])          # le prix unitaire tapé en dernier est gardé
+        self.assertEqual(r[3], ["70000", "14000"])          # total tapé : prix unitaire déduit
+        self.assertEqual(r[4], ["70000", "17500"])          # le total tapé en dernier est gardé
+        self.assertEqual(r[5], ["36000", "9000"])
+        self.assertTrue(r[6])
+
+    def test_rapport_d_un_projet(self):
+        # 24/12 : restes estimés des matériaux → coût réel du projet sans toucher aux achats ; formulaire et bilan dans la carte
+        r = page("(()=>{window.scrollTo=window.scrollTo||(()=>{});const b=MAISON(),k='b:'+b.id+':chambre',P=projetParCle(k);"
+                 "const R={date:'',surface:16,note:'',restes:{'brique|u':200}},B=bilanRapport(P,R),h=String(rapportHtml(P,R));"
+                 "carteProjet=k;view='biens';rapOuvert=false;renderCarteProjet();const ferme=$('projetCorps').innerHTML;"
+                 "rapOuvert=true;renderCarteProjet();const ouvert=$('projetCorps').innerHTML;rapOuvert=false;carteProjet=null;const n=all.length;"
+                 "return [B.A.map(x=>[x.k,x.q,x.r,x.ut,Math.round(x.vr)]),Math.round(B.V),P.dep,B.dus,Math.round(B.reel),h.includes('le m²'),h.includes('Valeur des restes'),"
+                 "ferme.includes('data-pjrap'),ferme.includes('rapForm'),ouvert.includes('rapForm'),ouvert.includes('data-rk=\"brique|u\"'),all.length===n]})()")[0]
+        self.assertEqual(r[0], [["brique|u", 480, 200, 280, 50000]])   # démo : montants × 0,4 (120 000 F les 480 briques)
+        self.assertEqual(r[1], 50000)
+        self.assertEqual(r[4], r[2] + r[3] - 50000)
+        self.assertEqual(r[5:], [True, True, True, False, True, True, True])
+
+    def test_prix_d_apres_l_historique_et_devis(self):
+        # 24/12 : prix unitaire proposé d'après les achats passés (même type et unité ; libellé le plus proche d'abord ; rien si
+        # les prix du type sont trop différents) ; devis de la démo : total, carte « À régler » et bouton Réglé ; formulaire
+        r = page("(()=>{const add=o=>all.push(norm({nature:'investissement',bien:'villa',compte:'especes',cree:o.date+'T08:00:00Z',...o}));"
+                 "add({id:'h1',date:'2026-11-01',montant:16500,libelle:'6 fers de 8 mm',materiau:'fer',quantite:6,unite:'barre'});"
+                 "add({id:'h2',date:'2026-11-02',montant:9000,libelle:'6 fers de 6 mm',materiau:'fer',quantite:6,unite:'barre'});"
+                 "add({id:'h3',date:'2026-11-03',montant:10000,libelle:'1 sac ciment',materiau:'ciment',quantite:1,unite:'sac'});"
+                 "add({id:'h4',date:'2026-11-04',montant:27000,libelle:'ciment (3)',materiau:'ciment',quantite:3,unite:'sac'});"
+                 "const p=x=>(x||{}).pu||null,res=[p(prixHabituel('fer','barre','fer de 8 mm')),p(prixHabituel('fer','barre','fer de 6 mm')),p(prixHabituel('fer','barre','barres')),"
+                 "p(prixHabituel('ciment','sac','ciment cimaf')),p(prixHabituel('ciment','sac','xyz')),p(prixHabituel('ciment','kg','ciment'))];"
+                 "all=all.filter(e=>!/^h\\d$/.test(e.id));"
+                 "const P=projetParCle('b:villa:chambre'),v=P.pj.devis[0];devModif=null;devRegle=null;const h=String(sectionDevis(P));devRegle='toiture';const hr=String(sectionDevis(P));"
+                 "devRegle=null;devModif='';const hf=String(sectionDevis(P));devModif=null;"
+                 "return [res,totDevis(v),h.includes('À régler'),h.includes('data-devr=\"toiture\"'),hr.includes('devRegForm'),(hr.match(/data-dri=/g)||[]).length,hf.includes('devForm'),"
+                 "String(rapportHtml(P,rapportDe(P.pj))).includes('Devis à régler')]})()")[0]
+        self.assertEqual(r[0], [2750, 1500, None, 9000, None, None])   # « xyz » : prix du ciment trop dispersés dans la démo (≈ 5 000 et 9 000 à 10 000)
+        self.assertEqual(r[1], round(12 * 5400) + round(8 * 2800) + round(2 * 600))   # démo : prix × 0,4
+        self.assertEqual(r[2:], [True, True, True, 3, True, True])
+
+    def test_heure_d_un_solde_note(self):
+        # 24/12 : l'heure d'un solde noté s'affiche (carte du compte, historique) et se saisit en heure locale
+        r = page("(()=>{const iso=heureSaisie('2026-11-20','14:09'),c=COMPTES.find(x=>x.type==='especes')||COMPTES[0];"
+                 "c.releves=(c.releves||[]).filter(x=>x.date!=='2026-11-20').concat([{date:'2026-11-20',solde:1000,heure:iso}]).sort((a,b)=>a.date<b.date?-1:1);"
+                 "carteCompte=c.id;view='patrimoine';renderHistCompte();const h=$('cptHistList').innerHTML;"
+                 "histModif={date:'2026-11-20',solde:1000,heure:iso,orig:'2026-11-20'};const f=formRelHist(c,histModif,false);"
+                 "return [/Z$/.test(iso),heureRel({heure:iso}),heureSaisie('2026-11-20',''),heureSaisie('2026-11-20','25h'),h.includes('Solde noté à 14:09'),f.includes('value=\"14:09\"')]})()")[0]
+        self.assertEqual(r, [True, "14:09", "", None, True, True])
+
+    def test_foyer_part_propre_et_moi_par_foyer(self):
+        # 24/12 : chaque membre montre sa part propre (hors commun) et sa part du commun ; Moi (chef de famille) est membre de
+        # chaque foyer pour ses dépenses ÷ nombre de foyers, comptées dans le total du foyer
+        r = page("(()=>{view='foyer';foyMode='annee';render();const h1=$('foyBody').innerHTML,its=yearItems(cur.y).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI),P=partsPour(its),M1=partsMembres(P);"
+                 "FOYERS.push({id:'foyer2',nom:'Foyer 2',membres:[]});render();const h2=$('foyBody').innerHTML,M2=partsMembres(P);FOYERS.pop();render();"
+                 "const n=h=>(h.match(/<b>Moi<\\/b>/g)||[]).length,j=String(membresDuPoste(its));"
+                 "return [h1.includes('propre '),n(h1),h1.includes('chef de famille'),Math.round(M1['moi:'+FOYERS[0].id].tot)===Math.round(M1.moi.tot),"
+                 "n(h2),h2.includes('1/2 de vos dépenses'),Math.round(M2['moi:foyer2'].tot*2)===Math.round(M2.moi.tot),j.includes('chef de famille'),M1.moi.tot>0]})()")[0]
+        self.assertEqual(r, [True, 1, True, True, 3, True, True, True, True])
 
     def test_historique_d_un_contrat(self):
         # 10/12 : toucher un contrat payé (titre, barre, reste : data-ctrli sur toute la carte) déplie l'historique de SES paiements (plus récent d'abord, payé et reste après

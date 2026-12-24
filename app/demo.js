@@ -43,6 +43,10 @@
          // 07/12 : une chambre (matériaux) et le contrat de son maçon, payé par tranches (180 000 après réduction)
          {id: 'chambre', nom: 'Chambre', budget: 1500000, note: 'Chambre en plus, côté cour', statut: 'cours', responsable: 'Adam Issa', contact: '66 00 00 00',
           contrats: [{id: 'macon', nom: 'Maçon Adam Issa', montant: 450000, contact: '66 00 00 00'}, {id: 'menuisier', nom: 'Menuisier, porte et fenêtre', montant: 300000}],
+          // devis à régler (24/12) : « Réglé » note ses lignes en une fois
+          devis: [{id: 'toiture', nom: 'Toiture', fournisseur: 'Quincaillerie Ali', date: D0, lignes: [
+            {libelle: 'tôles nervurées', materiau: 'tole', quantite: 12, unite: 'u', pu: 13500}, {libelle: 'chevrons', materiau: 'bois', quantite: 8, unite: 'u', pu: 7000},
+            {libelle: 'clous de 8 cm', materiau: 'quincaillerie', quantite: 2, unite: 'kg', pu: 1500}]}],
           taches: [{id: 't8', texte: 'Briques', fait: true}, {id: 't9', texte: 'Ciment et fer', fait: false, cout: 250000}, {id: 't10', texte: 'Porte et fenêtre', fait: false, cout: 200000}]}]},
     ];
     const ev = (id, nom, type, k, mots, budget) => { const a = new Date(debut); a.setMonth(a.getMonth() + k); const b = new Date(a); b.setDate(b.getDate() + 6);
@@ -170,7 +174,7 @@
   function reduire(d, f) {
     const r = v => Math.round(v * f), P = d.parametres;
     for (const c of P.comptes) for (const x of c.releves) x.solde = r(x.solde);
-    for (const b of P.biens) { b.prix_achat = r(b.prix_achat); for (const p of b.projets || []) { p.budget = r(p.budget); for (const c of p.contrats || []) c.montant = r(c.montant); for (const t of p.taches || []) if (t.cout) t.cout = r(t.cout); } }
+    for (const b of P.biens) { b.prix_achat = r(b.prix_achat); for (const p of b.projets || []) { p.budget = r(p.budget); for (const c of p.contrats || []) c.montant = r(c.montant); for (const v of p.devis || []) for (const l of v.lignes) l.pu = r(l.pu); for (const t of p.taches || []) if (t.cout) t.cout = r(t.cout); } }
     for (const e of P.evenements) if (e.budget) e.budget = r(e.budget);
     for (const p of P.programmees) if (p.montant) p.montant = r(p.montant);
     for (const o of d.operations) { o.montant = r(o.montant); if (o.quantite) o.quantite = Math.round(o.quantite * f * 10) / 10; }

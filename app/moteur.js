@@ -187,6 +187,12 @@
           if (!(pj.contrats || []).filter(c => c && typeof c === 'object').map(c => c.id).includes(doc.contrat)) erreur('Contrat inconnu pour ce projet : ' + doc.contrat);
           out.contrat = doc.contrat;
         }
+        if (![undefined, null, ''].includes(doc.devis)) {
+          // achat réglé d'après un devis du projet (24/12, même règle que serveur.py)
+          const pj = projetsDe(b).find(p => p.id === doc.projet);
+          if (!(pj.devis || []).filter(v => v && typeof v === 'object').map(v => v.id).includes(doc.devis)) erreur('Devis inconnu pour ce projet : ' + doc.devis);
+          out.devis = doc.devis;
+        }
       }
     }
     if ((nature === 'depense' || nature === 'paiement') && ![undefined, null, ''].includes(doc.dette)) {
@@ -434,6 +440,31 @@
     for (const [k, n] of [['responsable', 60], ['contact', 40]]) { const v = texte(pj[k], n); if (v) out[k] = v; }
     return out;
   }
+  // rapport final d'un projet (24/12, même règle que nettoyer_rapport de serveur.py) : restes ESTIMÉS des matériaux
+  function nettoyerRapport(r, nom) {
+    if ([undefined, null, ''].includes(r)) return {};
+    if (typeof r !== 'object' || Array.isArray(r)) erreur('Rapport du projet invalide pour ' + nom + '.');
+    const out = {}, dt = String(r.date || '');
+    if (dt) { if (!RE_DATE.test(dt)) erreur('Date du rapport invalide pour ' + nom + '.'); out.date = dt; }
+    if (![undefined, null, '', 0].includes(r.surface)) out.surface = montantPositif(r.surface, 'Surface du rapport de ' + nom);
+    const note = texte(r.note, 1000);
+    if (note) out.note = note;
+    if (![undefined, null, ''].includes(r.restes)) {
+      if (!Array.isArray(r.restes) || r.restes.length > 50) erreur('Restes du rapport invalides pour ' + nom + '.');
+      const vus = new Set(), liste = [];
+      for (const x of r.restes) {
+        if (!x || typeof x !== 'object' || Array.isArray(x) || typeof x.materiau !== 'string' || !Object.prototype.hasOwnProperty.call(MATERIAUX, x.materiau))
+          erreur('Matériau inconnu dans le rapport de ' + nom + '.');
+        const u = UNITES_MATERIAU.includes(x.unite) ? x.unite : MATERIAUX[x.materiau].unite;
+        if (vus.has(x.materiau + '|' + u)) erreur('Matériau en double dans le rapport de ' + nom + ' : ' + x.materiau);
+        vus.add(x.materiau + '|' + u);
+        const q = montantPositif([undefined, null, ''].includes(x.quantite) ? 0 : x.quantite, 'Reste de ' + x.materiau + ' dans le rapport de ' + nom, true);
+        liste.push({materiau: x.materiau, unite: u, quantite: q});
+      }
+      if (liste.length) out.restes = liste;
+    }
+    return out;
+  }
   // projets d'un bien (06/12, même règle que projets_de de serveur.py) : liste « projets » ; l'ancien « projet » = projet « p1 »
   function projetsDe(b) {
     if (Array.isArray(b.projets)) return b.projets;
@@ -441,6 +472,42 @@
     if (pj && typeof pj === 'object' && !Array.isArray(pj) && (!b.maison || pj.budget || pj.echeance || pj.note
         || ['debut', 'statut', 'avancement', 'responsable', 'contact'].some(k => ![undefined, null, ''].includes(pj[k])))) return [{...pj, id: 'p1'}];
     return [];
+  }
+  // devis d'un projet (24/12, même règle que nettoyer_devis de serveur.py)
+  function nettoyerDevis(liste, nom) {
+    if ([undefined, null, ''].includes(liste)) return [];
+    if (!Array.isArray(liste) || liste.length > 50) erreur('Liste des devis invalide pour ' + nom + '.');
+    const out = [], vus = new Set();
+    for (const v of liste) {
+      if (!v || typeof v !== 'object' || Array.isArray(v)) erreur('Devis invalide pour ' + nom + '.');
+      const vid = String(v.id || '').trim();
+      if (!RE_ID.test(vid) || vus.has(vid)) erreur('Identifiant de devis invalide pour ' + nom + ' : ' + vid);
+      vus.add(vid);
+      const n = texte(v.nom, 60);
+      if (!n) erreur("Un devis de " + nom + " n'a pas de nom.");
+      const y = {id: vid, nom: n}, f = texte(v.fournisseur, 60);
+      if (f) y.fournisseur = f;
+      for (const k of ['date', 'regle']) { const x = String(v[k] || ''); if (x) { if (!RE_DATE.test(x)) erreur('Date invalide dans le devis « ' + n + ' ».'); y[k] = x; } }
+      const lignes = [undefined, null, ''].includes(v.lignes) ? [] : v.lignes;
+      if (!Array.isArray(lignes) || lignes.length > 100) erreur('Lignes du devis « ' + n + ' » invalides.');
+      y.lignes = [];
+      for (const l of lignes) {
+        if (!l || typeof l !== 'object' || Array.isArray(l)) erreur('Ligne invalide dans le devis « ' + n + ' ».');
+        const lib = texte(l.libelle, 80);
+        if (!lib) erreur('Une ligne du devis « ' + n + " » n'a pas de libellé.");
+        const z = {libelle: lib};
+        if (![undefined, null, ''].includes(l.materiau)) {
+          if (typeof l.materiau !== 'string' || !Object.prototype.hasOwnProperty.call(MATERIAUX, l.materiau)) erreur('Type de matériau inconnu dans le devis « ' + n + ' » : ' + l.materiau);
+          z.materiau = l.materiau;
+        }
+        z.quantite = montantPositif(l.quantite, 'Quantité de « ' + lib + ' » (devis « ' + n + ' »)');
+        z.unite = UNITES_MATERIAU.includes(l.unite) ? l.unite : (z.materiau ? MATERIAUX[z.materiau].unite : 'u');
+        z.pu = montantPositif(l.pu, 'Prix unitaire de « ' + lib + ' » (devis « ' + n + ' »)');
+        y.lignes.push(z);
+      }
+      out.push(y);
+    }
+    return out;
   }
   // contrats d'un projet (07/12, même règle que serveur.py) : [{id, nom, montant, contact}]
   function nettoyerContrats(liste, nom) {
@@ -525,6 +592,13 @@
         if (taches.length) p.taches = taches;
         const contrats = nettoyerContrats(pj.contrats, nom);
         if (contrats.length) p.contrats = contrats;
+        const rapport = nettoyerRapport(pj.rapport, nom);
+        if (Object.keys(rapport).length) p.rapport = rapport;
+        const devis = nettoyerDevis(pj.devis, nom);
+        if (devis.length) p.devis = devis;
+        const vids = new Set(devis.map(v => v.id));
+        const regles = [...new Set(d.operations.filter(o => o.nature === 'investissement' && o.bien === bid && o.projet === pid && o.devis).map(o => o.devis))].filter(v => !vids.has(v)).sort();
+        if (regles.length) erreur('Impossible de retirer un devis de ' + nom + ' qui a des achats notés : ' + regles.join(', '));
         const cids = new Set(contrats.map(c => c.id));
         const payes = [...new Set(d.operations.filter(o => o.nature === 'investissement' && o.bien === bid && o.projet === pid && o.contrat).map(o => o.contrat))].filter(c => !cids.has(c)).sort();
         if (payes.length) erreur('Impossible de retirer un contrat de ' + nom + ' qui a des paiements : ' + payes.join(', '));
