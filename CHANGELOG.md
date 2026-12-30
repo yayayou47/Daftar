@@ -4,6 +4,60 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.37 — 2026-12-30
+
+- Opérations programmées à confirmer : « Plus tard » remet le rappel de 1, 2 ou 3 jours, dans le bandeau (toutes les
+  échéances annoncées) ou dans la fenêtre (les cochées). Le report est commun au téléphone et à l'ordinateur ; l'onglet
+  « Programmées » compte les échéances remises et permet de les confirmer tout de suite.
+- Un investissement peut être rattaché à un projet sans bien (formation, dossier de promotion…) : bouton « Investir » sur
+  la carte du projet et dans la liste des projets sans bien ; dans Une opération, « aucun bien : projet sans bien » et le
+  champ « Projet sans bien ». Le projet compte ses investissements avec ses dépenses (dépensé, budget) ; la ligne du
+  journal nomme le projet. Avec un bien, le projet sans bien peut aussi être indiqué. Validé par le serveur et le moteur
+  du téléphone (mêmes règles).
+- Matériaux : un complément de prix sans quantité (« complément », « différence », « échange », « supplément » dans le
+  libellé) d'un type acheté dans une seule unité est compris dans son prix moyen, dans le tableau des matériaux et dans le
+  rapport d'un projet (ex. 2 fers lisses 3 000 F + complément 1 000 F = 2 000 F la barre).
+- Rapport d'un projet : la page ne saute plus en l'ouvrant ni en notant les restes (bilan recalculé après une courte pause,
+  champ gardé à sa place à l'écran). Un reste peut s'écrire en fraction : 1/3 (≈ 0,33), 2 1/2, ½ ; le clavier Daftar y
+  remplace « − » par « / ».
+- Rapport d'un projet : les achats de matériaux sans quantité notée (donc sans reste à estimer) sont listés, repliés, sous
+  les restes ; toucher un achat l'ouvre pour noter sa quantité (hors transport, eau, outillage, carburant et tranches de contrat).
+- Matériaux : clous distingués par taille (3, 4, 5, 6, 7, 8, 10, 12, 15 cm), en kg, reconnus dans le libellé (« Clous de 8 cm »).
+- Rapport d'un projet exporté en PDF (« Exporter en PDF », rapport enregistré ou en cours de saisie) : bilan, matériaux
+  achetés (restes, utilisé, coût), contrats, dépensé par catégorie, remarques et note ; A4, pages numérotées. Fait par
+  l'application elle-même (aucune bibliothèque, marche aussi dans l'APK, où le fichier se partage).
+- Matériaux plus précis : fer à béton de 6, 8, 10 et 12 mm et fer lisse de 6 mm ; lambourde, chevron et planche (5,6 à
+  5,8 m) ; sable fin, moyen grain et gros grain ; remblai sablé et remblai argileux ; tôle nervurée (5,8 × 0,9 m) et tôle
+  ondulée (2 à 6 m × 0,9 à 1 m) ; briquaillons séparés des briques. Le type se reconnaît dans le libellé (« 6 fers de
+  8 mm », « tôles nervurées », « remblai sablé », « lambour »…) ; les anciens types généraux restent (« non précisé »).
+- Rapport d'un projet : tous les matériaux achetés y figurent, type par type, y compris les achats sans quantité ; les
+  journaux (Mes finances, Maison, projet) nomment le type exact, avec sa dimension habituelle.
+- Journal filtré sur un poste : la carte « Par membre du foyer » est repliée, avec le total et le membre en tête ; un toucher
+  la déplie. Lignes plus courtes (montant, « propre · commun »), sur deux rangs au téléphone, sans « voir plus ».
+- « Pour qui ? » : chaque dépense a une destination parmi quatre : Foyer, Moi, Hors foyer, À préciser. « Faites ailleurs »
+  (aucun foyer coché) et les postes généraux sont fusionnés en « Hors foyer ».
+- Mois et Année : barre « Pour qui » en tête des dépenses par poste (Foyer, Moi, Hors foyer, À préciser, en % des dépenses
+  courantes ; un toucher ouvre la vue Foyer), puis les postes groupés par destination avec un sous-total. Un poste dont
+  les lignes vont à plusieurs destinations apparaît dans chacune.
+- Vue Foyer : carte « En dehors du foyer » (hors foyer et à préciser, par poste, moyenne par mois, part de vos dépenses,
+  évolution) ; en vue Année, un tableau mois par mois de ces dépenses, et un tableau mois par mois de chaque foyer (une
+  ligne par membre et pour vous, total du foyer chaque mois) ; un mois touché s'ouvre.
+- « Préciser pour qui » : les dépenses à préciser de la période, chacune avec un bouton par réponse (Moi, Commun, chaque
+  membre, Hors foyer) ; un toucher l'enregistre, avec « Annuler ».
+- Une opération : « Pour » repris de la dernière dépense au même libellé (casse, accents et nombres ignorés), quand aucun
+  membre n'est cité.
+- Nouveau poste par défaut « Travail et frais professionnels » (hors foyer : publication, colloque, conférence,
+  inscription).
+- Plus de poste « Foyer » par défaut : il est remplacé par Alimentation, Hygiène et entretien, Cadeaux et fêtes, Sorties et
+  loisirs (rattachés au foyer). Le foyer est une entité à part, active seulement quand l'utilisateur en déclare un : la vue
+  Foyer regroupe toutes ses dépenses, quel que soit le poste.
+- Une opération › Pour : la puce « Moi » est retirée ; « Moi » (chef de famille) se coche dans le menu de chaque foyer,
+  seul ou avec des membres (parts égales), avec son poids quand il y a plusieurs foyers.
+- Foyer, règle « tout mis en commun » : vos dépenses (Moi, chef de famille) ÷ le nombre de foyers s'ajoutent au commun de
+  chaque foyer, et ce total se partage avec un poids 1/nombre de membres pour chaque membre et 1/(nombre de foyers ×
+  nombre de membres) pour vous : un seul foyer de 3 membres → 4 parts égales ; 2 foyers → vous pesez ½. Le total du foyer
+  ne change pas.
+
 ## 1.4.36 — 2026-12-24
 
 - Heure d'un solde noté : affichée dans la carte du compte (« Relevé du 24/12 à 15:09 ») et dans l'historique du compte

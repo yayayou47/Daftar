@@ -86,7 +86,7 @@ class Reconnaissance(unittest.TestCase):
 
     def test_engins_toujours_reconnus(self):
         """Le correctif des postes partagés ne doit rien retirer : engin cité, mot fort, poste dédié (Voiture)."""
-        attendu = {"gasoil groupe": ("foyer", "groupe", "carburant"), "vidange huile moto": ("transport", "yamaha", "entretien"),
+        attendu = {"gasoil groupe": ("loyer", "groupe", "carburant"), "vidange huile moto": ("transport", "yamaha", "entretien"),
                    "assurance corolla": ("voiture", "corolla", "service"), "lavage": ("voiture", "corolla", None),
                    "carburant": ("voiture", "corolla", "carburant")}
         for lib, (cat, veh, catv) in attendu.items():
@@ -145,11 +145,11 @@ class Collage(unittest.TestCase):
         lignes = page("parseList(%s,'especes').map(o=>[o.date,o.montant,o.libelle,o.nature,o.categorie||'',o.km||0,o.quantite||0])" % json.dumps(
             "10000 riz le 02/11/26\n5000 pain\nretrait 50000 banque\n35,7L 25000 essence corolla 110882km\n3000 savon novembre"))[0]
         self.assertEqual(lignes, [
-            ["2026-11-02", 10000, "riz", "depense", "foyer", 0, 0],
-            ["2026-11-02", 5000, "pain", "depense", "foyer", 0, 0],            # la date vaut pour les lignes suivantes
+            ["2026-11-02", 10000, "riz", "depense", "alimentation", 0, 0],
+            ["2026-11-02", 5000, "pain", "depense", "alimentation", 0, 0],            # la date vaut pour les lignes suivantes
             ["2026-11-02", 50000, "retrait banque", "virement", "", 0, 0],
             ["2026-11-02", 25000, "essence corolla", "depense", "voiture", 110882, 35.7],
-            ["2026-11-02", 3000, "savon", "depense", "foyer", 0, 0],           # nom de mois final ignoré
+            ["2026-11-02", 3000, "savon", "depense", "hygiene", 0, 0],           # nom de mois final ignoré
         ])
 
     def test_compteur_entre_parentheses_d_un_engin(self):
@@ -171,11 +171,11 @@ class Formulaire(unittest.TestCase):
                     "[$('wVeh').hidden,$('wVehSel').hidden,$('fVeh').value]" % (json.dumps(poste), json.dumps(libelle)))[0]
 
     def test_poste_partage_sans_engin_par_defaut(self):
-        # Foyer est partagé avec le groupe électrogène : liste visible, « aucun engin » choisi
-        self.assertEqual(self.champs("riz", "foyer"), [False, False, ""])
+        # Loyer, logement est partagé avec le groupe électrogène (démo) : liste visible, « aucun engin » choisi
+        self.assertEqual(self.champs("contribution", "loyer"), [False, False, ""])
 
     def test_poste_partage_engin_cite(self):
-        self.assertEqual(self.champs("gasoil groupe", "foyer"), [False, False, "groupe"])
+        self.assertEqual(self.champs("gasoil groupe", "loyer"), [False, False, "groupe"])
 
     def test_poste_dedie(self):
         hidden, sel_cachee, veh = self.champs("lavage", "voiture")
@@ -384,7 +384,7 @@ class Calculs(unittest.TestCase):
         cas = {"Ciments 35 cimaf 3 sacs": ["ciment", 3, "sac"], "1 sac ciment 35": ["ciment", 1, "sac"], "Ciment Cimaf 35 (3)": ["ciment", 3, "sac"],
                "Sac de ciment 35 (1 )": ["ciment", 1, "sac"], "Ciment 35 cimaf ( 1 avec Ali)": ["ciment", 1, "sac"],
                "Brique rouge 4 000 (8 cm)": ["brique", 4000, "u"], "Sable bene": ["sable", 1, "benne"], "Peinture 721 ( 1kg)": ["peinture", 1, "kg"],
-               "6 toles nervuré ( 0,9m×5,85m)": ["tole", 6, "u"], "6 fer de 8 mm": ["fer", 6, "barre"], "10 briquaillons": ["brique", 10, "u"],
+               "6 toles nervuré ( 0,9m×5,85m)": ["tole_nervuree", 6, "u"], "6 fer de 8 mm": ["fer8", 6, "barre"], "10 briquaillons": ["briquaillon", 10, "u"],
                "2,5 m3 gravier": ["gravier", 2.5, "m3"], "Remblais": ["remblai", None, None], "tranche 2 2 fenêtres grilles": ["menuiserie", None, None],
                "Frais maçon": [None, None, None], "Seau 2": ["outillage", 2, "u"], "Transport porte": ["transport", None, None],
                "fil d'attache 2 kg": ["quincaillerie", 2, "kg"]}
@@ -428,6 +428,34 @@ class Calculs(unittest.TestCase):
         self.assertEqual(r[4], ["70000", "17500"])          # le total tapé en dernier est gardé
         self.assertEqual(r[5], ["36000", "9000"])
         self.assertTrue(r[6])
+
+    def test_achats_sans_quantite_dans_le_rapport(self):
+        # 28/12 : le formulaire du rapport liste les achats sans quantité (sauf transport, carburant…, et les tranches de contrat)
+        r = page("(()=>{rapOuvert=true;const o=(id,m,q,lib)=>norm({id,date:'2026-11-20',montant:45000,libelle:lib,nature:'investissement',compte:'especes',bien:'villa',projet:'chambre',materiau:m,quantite:q,unite:q?MAT[m].unite:undefined});"
+                 "const P={...projetParCle('b:villa:chambre')};P.ops=[o('a','remblai_sable',0,'Remblais'),o('b','transport',0,'Transport'),o('c','sable_moyen',1,'Sable')];"
+                 "const t=String(sectionRapport(P));rapOuvert=false;return [t.includes('data-pjop=\"a\"'),t.includes('data-pjop=\"b\"'),t.includes('data-rk=\"sable_moyen|benne\"')]})()")[0]
+        self.assertEqual(r, [True, False, True])
+
+    def test_clous_par_taille(self):
+        # 28/12 : clous distingués par taille (variantes de la quincaillerie), en kg ; la taille n'est pas une quantité
+        r = page("['Clous de 8 cm','Clous de 15 cm','2 kg de clous de 5','Pointes 7 cm','clous','vis 6 mm'].map(l=>{const g=guessMat(l);return [g.materiau,g.quantite||0]})")[0]
+        self.assertEqual(r, [["clou8", 0], ["clou15", 0], ["clou5", 2], ["clou7", 0], ["quincaillerie", 0], ["quincaillerie", 0]])
+
+    def test_rapport_en_pdf(self):
+        # 28/12 : export du rapport d'un projet en PDF (générateur sans bibliothèque) : fichier PDF valide (xref aux bons octets),
+        # accents en WinAnsi, chiffres du bilan ; bouton dans la section du rapport
+        r = page("(async()=>{const P=projetParCle('b:villa:chambre'),R={date:'2026-11-20',surface:16,note:'Chantier propre',restes:{}};"
+                 "const b=rapportPdf(P,R),u=new Uint8Array(await b.arrayBuffer());let t='';for(const c of u)t+=String.fromCharCode(c);"
+                 "const xr=+t.match(/startxref\\n(\\d+)/)[1],off=[...t.matchAll(/(\\d{10}) 00000 n /g)].map(m=>+m[1]);"
+                 "rapOuvert=false;const sec=String(sectionRapport({...P,pj:{...P.pj,rapport:{...R,restes:[]}}}));"
+                 "return [b.type,t.slice(0,8),t.slice(xr,xr+4),off.every((o,i)=>t.slice(o,o+(String(i+1).length+6))===(i+1)+' 0 obj'),"
+                 "t.includes('Rapport du projet : '+pdfOctets(P.nom)),t.includes(pdfOctets('Coût réel estimé')),t.includes('Chantier propre'),sec.includes('data-rappdf')]})()")[0]
+        self.assertEqual(r, ["application/pdf", "%PDF-1.4", "xref", True, True, True, True, True])
+
+    def test_reste_en_fraction(self):
+        # 28/12 : un reste du rapport peut s'écrire 1/3, 2 1/2, ½, 0,33
+        r = page("['1/3','2 1/2','½','1 ½','0,33','2','','abc','1/0','0,5 1/2','3 / 4'].map(qteFrac).map(v=>isNaN(v)?null:v)")[0]
+        self.assertEqual(r, [0.33, 2.5, 0.5, 1.5, 0.33, 2, None, None, None, None, 0.75])
 
     def test_rapport_d_un_projet(self):
         # 24/12 : restes estimés des matériaux → coût réel du projet sans toucher aux achats ; formulaire et bilan dans la carte
@@ -476,9 +504,95 @@ class Calculs(unittest.TestCase):
         r = page("(()=>{view='foyer';foyMode='annee';render();const h1=$('foyBody').innerHTML,its=yearItems(cur.y).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI),P=partsPour(its),M1=partsMembres(P);"
                  "FOYERS.push({id:'foyer2',nom:'Foyer 2',membres:[]});render();const h2=$('foyBody').innerHTML,M2=partsMembres(P);FOYERS.pop();render();"
                  "const n=h=>(h.match(/<b>Moi<\\/b>/g)||[]).length,j=String(membresDuPoste(its));"
-                 "return [h1.includes('propre '),n(h1),h1.includes('chef de famille'),Math.round(M1['moi:'+FOYERS[0].id].tot)===Math.round(M1.moi.tot),"
-                 "n(h2),h2.includes('1/2 de vos dépenses'),Math.round(M2['moi:foyer2'].tot*2)===Math.round(M2.moi.tot),j.includes('chef de famille'),M1.moi.tot>0]})()")[0]
+                 "return [h1.includes('propre '),n(h1),h1.includes('chef de famille'),Math.round(M1['moi:'+FOYERS[0].id].apport)===Math.round(M1.moi.tot),"
+                 "n(h2),h2.includes('vos dépenses mises en commun (1/2)'),Math.round(M2['moi:foyer2'].apport*2)===Math.round(M2.moi.tot),j.includes('chef de famille'),M1.moi.tot>0]})()")[0]
         self.assertEqual(r, [True, 1, True, True, 3, True, True, True, True])
+
+    def test_moi_dans_le_menu_du_foyer(self):
+        # 25/12 : plus de puce « Moi » dans Pour ; Moi se coche dans le menu de chaque foyer, seul ou avec des membres
+        r = page("(()=>{resetForm();$('fNat').value='depense';$('fCat').value='repas';majChamps();const h=$('fPour').innerHTML,p0=pourEffectif();"
+                 "const m=FOYERS[0].membres[0].id;pourSel=['moi',m];renderPour();const h2=$('fPour').innerHTML;const P=partsPour([norm({id:'x',date:'2026-11-20',montant:1000,libelle:'x',nature:'depense',categorie:'repas',compte:'especes',pour:['moi',m]})]);resetForm();"
+                 "return [h.includes('data-p=\"moi\"'),h.includes('data-moi'),JSON.stringify(p0),h2.includes('Moi, '),P.moi.tot,P[m].tot]})()")[0]
+        self.assertEqual(r, [False, True, '["moi"]', True, 500, 500])
+
+    def test_depenses_en_dehors_du_foyer(self):
+        # 26/12 : la vue Foyer ramène les dépenses hors foyer (postes généraux ET « aucun » coché, fusionnés) et à préciser, par poste,
+        # avec la moyenne par mois et, en vue Année, un tableau mois par mois ; les à préciser se règlent d'un toucher
+        r = page("(()=>{const its=yearItems(cur.y).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI);const x=norm({id:'x',date:its[0].date,montant:1000,libelle:'x',nature:'depense',categorie:'alimentation',compte:'especes',pour:['aucun']});"
+                 "const y=norm({id:'y',date:its[0].date,montant:700,libelle:'y',nature:'depense',categorie:'sante',compte:'especes'});"
+                 "const H=horsFoyer(its.concat([x,y])),H0=horsFoyer(its),t=its.filter(e=>e.nature==='depense'&&perso(e)&&!pourDe(e).length).reduce((a,e)=>a+e.montant,0);"
+                 "view='foyer';foyMode='annee';render();const h=$('foyBody').innerHTML;"
+                 "return [H0.tot===t,H.hors.tot-H0.hors.tot,H.pre.tot-H0.pre.tot,H.tot===H.hors.tot+H.pre.tot,H.ops.includes(y),h.includes('En dehors du foyer'),h.includes('/mois'),H0.hors.tot>0,h.includes('foyhm'),listePreciser([y]).includes('data-prec=\"y\"')]})()")[0]
+        self.assertEqual(r, [True, 1000, 700, True, True, True, True, True, True, True])
+
+    def test_pour_qui_destination_et_historique(self):
+        # 26/12 : destDe = foyer | moi | hors | pre ; « pour » repris de la dernière dépense au même libellé (nombres ignorés) ;
+        # Mois : barre Pour qui en tête des postes, groupes par destination dont la somme = dépenses courantes
+        r = page("(()=>{const f=FOYERS[0],m=f.membres[0];const o=(c,p)=>norm({id:'q'+Math.random(),date:'2026-11-20',montant:100,libelle:'Zz test',nature:'depense',categorie:c,compte:'especes',pour:p});"
+                 "const d=[destDe(o('repas',['moi'])),destDe(o('repas',['moi',m.id])),destDe(o('alimentation',[f.id])),destDe(o('alimentation',['aucun'])),destDe(o('loyer')),destDe(o('sante'))];"
+                 "const e=o('sante',[m.id]);e.libelle='Pommade 2';all.push(e);const g=[JSON.stringify(guessPour('pommade 15')),JSON.stringify(guessPour('autre chose'))];all.pop();"
+                 "view='mois';render();const h=$('bars').innerHTML;const tot=deps(monthItemsC(cur.y,cur.m).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI)).reduce((a,e)=>a+e.montant,0);"
+                 "const G={};for(const x of deps(monthItemsC(cur.y,cur.m).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI))){const k=destDe(x);G[k]=(G[k]||0)+x.montant}"
+                 "return [d,g,h.includes('data-foyvue'),h.includes('bargrp'),Math.round(Object.values(G).reduce((a,b)=>a+b,0))===Math.round(tot),JSON.stringify([m.id])]})()")[0]
+        self.assertEqual(r[0], ['moi', 'foyer', 'foyer', 'hors', 'hors', 'pre'])
+        self.assertEqual(r[1], [r[5], '[]'])
+        self.assertEqual(r[2:5], [True, True, True])
+
+    def test_carte_par_membre_repliee(self):
+        # 26/12 : journal filtré sur un poste : « Par membre du foyer » est un details replié (ouvert au toucher, gardé d'un rendu à
+        # l'autre) ; ses textes n'ont pas de « voir plus »
+        r = page("(()=>{view='mois';filtre='k:alimentation';render();const h0=$('jFoy').innerHTML;jfoyOuvert=true;render();const h1=$('jFoy').innerHTML;jfoyOuvert=false;filtre='';render();"
+                 "return [h0.startsWith('<details class=\"jfoy\">'),h1.startsWith('<details class=\"jfoy\" open'),h0.includes('<summary>'),HORS_AIDE.includes('.jfoy'),HORS_AIDE.includes('.foycard')]})()")[0]
+        self.assertEqual(r, [True, True, True, True, True])
+
+    def test_variantes_des_materiaux(self):
+        # 28/12 : fer par diamètre (lisse à part), bois (lambourde, chevron, planche), sable par grain, remblai sablé ou argileux,
+        # tôle nervurée ou ondulée, briquaillons à part des briques ; le rapport montre aussi les achats sans quantité
+        r = page("(()=>{const g=l=>guessMat(l).materiau;const v=[g('6 fers de 8 mm'),g('fer lisse 6'),g('fer 12 barres'),g('Lambour (2)'),g('5 chevrons'),g('3 planches'),g('sable moyen grain'),g('remblai sablé'),g('Remblais'),g('tôles nervurées'),g('tole ondulée 3 m'),g('10 briquaillons'),g('Brique rouge 4 000')];"
+                 "const o=(m,q,mt)=>norm({id:'z'+m+q,date:'2026-11-20',montant:mt,libelle:m,nature:'investissement',compte:'especes',bien:'villa',materiau:m,quantite:q,unite:q?MAT[m].unite:undefined});"
+                 "const A=achatsMateriaux([o('fer8',6,16500),o('fer6',6,9000),o('fer6',0,1000),o('remblai_sable',0,45000)]);"
+                 "return [v,A.map(x=>[x.materiau,x.q,x.m]),FAM('fer8'),FAM('ciment'),nomMat('tole_nervuree')]})()")[0]
+        self.assertEqual(r[0], ['fer8', 'fer6l', 'fer', 'lambourde', 'chevron', 'planche', 'sable_moyen', 'remblai_sable', 'remblai', 'tole_nervuree', 'tole_ondulee', 'briquaillon', 'brique'])
+        self.assertEqual(r[1], [['fer6', 6, 9000], ['fer6', 0, 1000], ['fer8', 6, 16500], ['remblai_sable', 0, 45000]])
+        self.assertEqual(r[2:], ['fer', 'ciment', 'Tôle nervurée (5,8 × 0,9 m)'])
+        # complément sans quantité d'un type acheté dans une seule unité : compris dans son prix (2 fers lisses 3 000 + 1 000 = 2 000 F la barre)
+        r = page("(()=>{const o=(m,q,mt)=>norm({id:'z'+m+q+mt,date:'2026-11-20',montant:mt,libelle:q?m:'complément '+m,nature:'investissement',compte:'especes',bien:'villa',materiau:m,quantite:q,unite:q?MAT[m].unite:undefined});"
+                 "const A=achatsMateriaux([o('fer6l',2,3000),o('fer6l',0,1000),o('transport',0,500)]);const t=String(tableMateriaux([o('fer6l',2,3000),o('fer6l',0,1000)]));"
+                 "return [A.map(x=>[x.materiau,x.q,x.m,x.sansQ||0]),/2.000 F \\/ barre/.test(t),t.includes('compris dans le prix moyen')]})()")[0]
+        self.assertEqual(r, [[['transport', 0, 500, 0], ['fer6l', 2, 4000, 1000]], True, True])
+
+    def test_investir_dans_un_projet_sans_bien(self):
+        # 28/12 : Investir depuis un projet sans bien : nature Investissement, « aucun bien », le projet choisi ; le projet
+        # compte ses investissements avec ses dépenses ; la ligne du journal nomme le projet
+        r = page("(()=>{window.scrollTo=()=>{};investirEvt('mission-dakar');const s=[$('fNat').value,$('fBien').value,$('fEvt').value,$('wEvt').hidden,$('wMai').hidden];"
+                 "const e=norm({id:'zi',date:'2026-11-20',montant:50000,libelle:'inscription',nature:'investissement',compte:'banque',evenement:'mission-dakar'});all.push(e);"
+                 "const P=projetParCle('e:mission-dakar'),E=etatEvt('mission-dakar'),t=opTag(e);all.pop();resetForm();"
+                 "return [s,P.ops.includes(e),E.dep>=50000,t.includes('Mission à Dakar'),$('fBien').value!=='']})()")[0]
+        self.assertEqual(r, [["investissement", "", "mission-dakar", False, True], True, True, True, True])
+
+    def test_foyer_mois_par_mois(self):
+        # 26/12 : vue Foyer, Année : tableau mois par mois de chaque foyer ; la ligne Total d'un mois = coût du foyer ce mois-là
+        r = page("(()=>{view='foyer';foyMode='annee';render();const h=$('foyBody').innerHTML,f=FOYERS[0];"
+                 "const m=new Date(today).getMonth(),P=partsPour(monthItems(cur.y,m).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI)),M=partsMembres(P);"
+                 "const tot=f.membres.reduce((a,x)=>a+M[x.id].tot,0)+M['moi:'+f.id].tot,attendu=(P[f.id]||{tot:0}).tot+f.membres.reduce((a,x)=>a+((P[x.id]||{}).tot||0),0)+((P.moi||{}).tot||0)/FOYERS.length;"
+                 "return [h.includes('foymm'),h.includes('Mois par mois'),Math.abs(tot-attendu)<0.01]})()")[0]
+        self.assertEqual(r, [True, True, True])
+
+    def test_part_du_commun_pour_moi(self):
+        # 24/12, règle « tout mis en commun » : vos dépenses ÷ nombre de foyers s'ajoutent au commun de chaque foyer, partagé avec
+        # des poids 1/n par membre et 1/(nombre de foyers × n) pour vous ; le total du foyer ne change pas
+        r = page("(()=>{const f=FOYERS[0],n=f.membres.length,its=yearItems(cur.y).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI),P=partsPour(its),C=(P[f.id]||{tot:0}).tot,A=(P.moi||{tot:0}).tot;"
+                 "const s=M=>f.membres.reduce((a,m)=>a+M[m.id].commun,0)+M['moi:'+f.id].commun;let M=partsMembres(P);"
+                 "const un=[M['moi:'+f.id].commun,(C+A)/(n+1),M[f.membres[0].id].commun,s(M),C+A,M['moi:'+f.id].propre,M['moi:'+f.id].apport,A];"
+                 "FOYERS.push({id:'foyer2',nom:'Foyer 2',membres:[]});M=partsMembres(P);"
+                 "const deux=[M['moi:'+f.id].commun,(C+A/2)*0.5/(n+0.5),s(M),C+A/2,M['moi:foyer2'].apport,A/2];FOYERS.pop();"
+                 "view='foyer';foyMode='annee';render();const h=$('foyBody').innerHTML;return [C>0&&A>0,un,deux,h.includes('vous compris')]})()")[0]
+        self.assertTrue(r[0])
+        un, deux = r[1], r[2]
+        for a, b in [(un[0], un[1]), (un[0], un[2]), (un[3], un[4]), (un[6], un[7]), (deux[0], deux[1]), (deux[2], deux[3]), (deux[4], deux[5])]:
+            self.assertAlmostEqual(a, b, delta=0.01)
+        self.assertEqual(un[5], 0)
+        self.assertTrue(r[3])
 
     def test_historique_d_un_contrat(self):
         # 10/12 : toucher un contrat payé (titre, barre, reste : data-ctrli sur toute la carte) déplie l'historique de SES paiements (plus récent d'abord, payé et reste après
@@ -536,6 +650,19 @@ class Calculs(unittest.TestCase):
                  "j({date:'2026-12-06'}),L({date:'2026-12-06',cree:c.toISOString(),maj:c.toISOString()}),tagHeure({date:'2026-12-06',cree:c.toISOString()})]})()")[0]
         self.assertEqual(r, ["à 14:47:48", "saisie le 06/12/26 à 14:47:48 · modifiée le 07/12/26 à 09:05:03", "", "",
                              "saisie le 06/12/26 à 14:47:48", ' · <span class="hop">à 14:47:48</span>'])
+
+    def test_echeance_remise_a_plus_tard(self):
+        # 30/12 : « Plus tard » (1 à 3 jours) retire l'échéance du bandeau jusqu'au jour choisi, puis elle revient ;
+        # les reports passés sont effacés et une échéance remise reste confirmable depuis l'onglet Programmées
+        r = page("(async()=>{const P=PROGS[0],id=P.id,vu=[];all=all.filter(e=>e.prog!==id||e.prog_date<'2026-10-01');"
+                 "P.ignorees=[];P.reports=[{echeance:'2026-09-30',jusqua:'2026-10-02'}];today='2026-11-02';"
+                 "const D=()=>aConfirmer().filter(x=>x.p.id===id).map(x=>x.date);vu.push(D());"
+                 "let env=null;const ap=api.params,ch=charger;api.params=async b=>{env=b;setProgrammees(b.programmees)};charger=async()=>{};"
+                 "await reporterProg(aConfirmer().filter(x=>x.p.id===id),3);api.params=ap;charger=ch;"
+                 "vu.push(env.programmees.find(p=>p.id===id).reports,D(),aConfirmer(true).filter(x=>x.p.id===id).length);"
+                 "today='2026-11-04';vu.push(D());today='2026-11-05';vu.push(D());"
+                 "return vu})()", autonome=True)[0]
+        self.assertEqual(r, [["2026-10-30"], [{"echeance": "2026-10-30", "jusqua": "2026-11-05"}], [], 1, [], ["2026-10-30"]])
 
     def test_categorie_materiel_et_outils(self):
         # 09/12 : « Matériel et outils » dans les catégories de travaux (maison) et des engins, reconnue par le libellé
@@ -702,9 +829,9 @@ class Calculs(unittest.TestCase):
                  "const P1=patrimoine(),s1=etatCompte(CPT.especes).solde,f1=flux(all);"
                  "all.push(norm({id:'pa1',date:'2026-11-21',montant:50000,libelle:'remb',nature:'paiement',dette:'emp1',compte:'especes'}));"
                  "const P2=patrimoine(),f2=flux(all),D=dettes().find(x=>x.id==='emp1');"
-                 "all.push(norm({id:'cr1',date:'2026-11-21',montant:90000,libelle:'frigo',nature:'dette',personne:'Boutique',categorie:'foyer',compte:'especes'}));"
+                 "all.push(norm({id:'cr1',date:'2026-11-21',montant:90000,libelle:'frigo',nature:'dette',personne:'Boutique',categorie:'alimentation',compte:'especes'}));"
                  "const P3=patrimoine(),s3=etatCompte(CPT.especes).solde,f3=flux(all);"
-                 "all.push(norm({id:'dp1',date:'2026-11-22',montant:90000,libelle:'paiement frigo',nature:'depense',categorie:'foyer',dette:'cr1',compte:'especes'}));"
+                 "all.push(norm({id:'dp1',date:'2026-11-22',montant:90000,libelle:'paiement frigo',nature:'depense',categorie:'alimentation',dette:'cr1',compte:'especes'}));"
                  "const P4=patrimoine(),f4=flux(all),D2=dettes().find(x=>x.id==='cr1');all.splice(-4);"
                  "return [s1-s0,P1.net-P0.net,P1.det,f1.ent+f1.entX-f0.ent-f0.entX,f1.net-f0.net,D.reste,P2.det,f2.dep-f0.dep,f2.net-f1.net,"
                  "s3-s0,P3.net-P2.net,f3.net-f2.net,f4.dep-f3.dep,D2.reste,P4.net-P3.net,"
@@ -724,10 +851,10 @@ class Calculs(unittest.TestCase):
                  "const c1=creances().find(x=>x.key==='moussa');"
                  "P({id:'rB',date:'2026-07-01',montant:30000,libelle:'remb Moussa',nature:'remboursement',personne:'Moussa'});"
                  "const c2=creances().find(x=>x.key==='moussa'),net2=patrimoine().net;"
-                 "P({id:'d1',date:'2026-05-01',montant:90000,libelle:'frigo',nature:'dette',personne:'Boutique',categorie:'foyer'});"
-                 "P({id:'q1',date:'2026-06-01',montant:40000,libelle:'paiement frigo',nature:'depense',categorie:'foyer',dette:'d1'});"
+                 "P({id:'d1',date:'2026-05-01',montant:90000,libelle:'frigo',nature:'dette',personne:'Boutique',categorie:'alimentation'});"
+                 "P({id:'q1',date:'2026-06-01',montant:40000,libelle:'paiement frigo',nature:'depense',categorie:'alimentation',dette:'d1'});"
                  "const d1=dettes().find(x=>x.id==='d1');"
-                 "P({id:'q2',date:'2026-07-01',montant:50000,libelle:'paiement frigo',nature:'depense',categorie:'foyer',dette:'d1'});"
+                 "P({id:'q2',date:'2026-07-01',montant:50000,libelle:'paiement frigo',nature:'depense',categorie:'alimentation',dette:'d1'});"
                  "const d2=dettes().find(x=>x.id==='d1'),net3=patrimoine().net;all.splice(n0);"
                  "return [c1.reste,c1.retard,c1.echeance,c1.premier,c2.reste,c2.premier,net2-net0,d1.reste,d1.paye,d2.reste,net3-net2,"
                  "creditDe(norm({nature:'pret',personne:'moussa'}))===null]})()")[0]
@@ -798,7 +925,7 @@ class Calculs(unittest.TestCase):
         # reconnaissance du prénom, règle par défaut (poste Foyer = commun), partage à parts égales
         # « pour » du poste : Foyer → commun du foyer 1 ; Repas → moi ; Santé (sans réglage) → personne en particulier
         g, deux, defaut, moi, poste, choisi = page("guessOp('15000 pharmacie adam')", "guessOp('rentrée adam zara').pour",
-                                                   "pourDe({nature:'depense',categorie:'foyer'})", "pourDe({nature:'depense',categorie:'repas'})",
+                                                   "pourDe({nature:'depense',categorie:'alimentation'})", "pourDe({nature:'depense',categorie:'repas'})",
                                                    "pourDe({nature:'depense',categorie:'sante'})", "pourDe({nature:'depense',categorie:'sante',pour:['moi']})")
         self.assertEqual((g["categorie"], g["pour"]), ("sante", ["adam"]))
         self.assertEqual(deux, ["adam", "zara"])
@@ -828,7 +955,7 @@ class Calculs(unittest.TestCase):
 
     def test_membres_dans_le_journal_d_un_poste(self):
         # « Dépenses par poste » › Foyer : chaque membre avec son coût, le commun réparti à parts égales ; rien sans filtre de poste
-        foy, sante, sans = page("(view='mois',filtre='k:foyer',render(),$('jFoy').hidden?null:$('jFoy').innerHTML)",
+        foy, sante, sans = page("(view='mois',filtre='k:alimentation',render(),$('jFoy').hidden?null:$('jFoy').innerHTML)",
                                 "(filtre='k:sante',render(),$('jFoy').innerHTML)", "(filtre='',render(),$('jFoy').hidden)")
         self.assertIn("Par membre du foyer", foy)
         for nom in ("Halima", "Adam", "Zara"):
@@ -839,21 +966,22 @@ class Calculs(unittest.TestCase):
         self.assertTrue(sans)
 
     def test_part_de_chaque_membre_du_foyer(self):
-        # le commun d'un foyer est réparti à parts égales entre ses membres ; rien ne se perd ; évolution par ligne
+        # le commun d'un foyer, vos dépenses comprises (24/12, « tout mis en commun »), est réparti à parts égales entre ses
+        # membres et Moi (un seul foyer : Moi pèse comme un membre) ; rien ne se perd ; évolution par ligne
         r = page("(()=>{const P=partsPour(yearItems(2026).filter(e=>!DEBUT_SUIVI||e.date>=DEBUT_SUIVI)),M=partsMembres(P),f=FOYERS[0],n=f.membres.length;"
                  "return {n,commun:(P[f.id]||{tot:0}).tot,propres:f.membres.map(m=>(P[m.id]||{tot:0}).tot),"
                  "parts:f.membres.map(m=>[M[m.id].propre,M[m.id].commun,M[m.id].tot]),"
-                 "cats:f.membres.map(m=>Object.values(M[m.id].cats).reduce((a,v)=>a+v,0)),moi:M.moi.tot,moiP:(P.moi||{tot:0}).tot}})()",
+                 "cats:f.membres.map(m=>Object.values(M[m.id].cats).reduce((a,v)=>a+v,0)),moi:M.moi.tot,moiP:(P.moi||{tot:0}).tot,moiC:M['moi:'+f.id].commun}})()",
                  "[evolution(120,100),evolution(80,100),evolution(5,0)]")
         x, evo = r
         self.assertGreater(x["n"], 1)
         self.assertGreater(x["commun"], 0)
         for (propre, commun, tot), p0, c in zip(x["parts"], x["propres"], x["cats"]):
             self.assertAlmostEqual(propre, p0)
-            self.assertAlmostEqual(commun, x["commun"] / x["n"])
-            self.assertAlmostEqual(tot, p0 + x["commun"] / x["n"])
+            self.assertAlmostEqual(commun, (x["commun"] + x["moiP"]) / (x["n"] + 1))
+            self.assertAlmostEqual(tot, p0 + (x["commun"] + x["moiP"]) / (x["n"] + 1))
             self.assertAlmostEqual(c, tot)
-        self.assertAlmostEqual(sum(t for _, _, t in x["parts"]), sum(x["propres"]) + x["commun"])
+        self.assertAlmostEqual(sum(t for _, _, t in x["parts"]) + x["moiC"], sum(x["propres"]) + x["commun"] + x["moiP"])
         self.assertAlmostEqual(x["moi"], x["moiP"])
         self.assertAlmostEqual(evo[0], 0.2)
         self.assertAlmostEqual(evo[1], -0.2)

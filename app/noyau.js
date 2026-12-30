@@ -89,6 +89,13 @@ const foyerActif=()=>FOYERS.some(f=>f.membres.length>0);
 function pourDe(e){if(e.nature!=='depense')return [];if((e.pour||[]).includes('aucun'))return [];   // décoché : faite ailleurs
   const p=(e.pour||[]).filter(x=>x==='moi'||FOYER[x]||MEMBRE[x]);if(p.length)return p;
   const d=(CAT[e.categorie]||{}).pour;return d==='moi'?['moi']:d==='foyer'&&FOYERS.length?[FOYERS[0].id]:[]}
+/* destination d'une dépense (26/12, demande de l'utilisateur : une seule question « pour qui ? », quatre réponses) : 'moi' (Moi
+   seul), 'foyer' (commun, membres, ou Moi avec des membres), 'hors' (poste général ou « aucun » coché : hors foyer), 'pre'
+   (à préciser : poste sans destination, aucune personne choisie) ; '' pour une ligne qui n'est pas une dépense */
+function destDe(e){if(e.nature!=='depense')return '';const p=pourDe(e);
+  if(!p.length)return (e.pour||[]).includes('aucun')||(CAT[e.categorie]||{}).pour==='general'?'hors':'pre';
+  return p.length===1&&p[0]==='moi'?'moi':'foyer'}
+const DESTS=[['foyer','Foyer'],['moi','Moi'],['hors','Hors foyer'],['pre','À préciser']];
 const nomPour=id=>id==='moi'?'Moi':FOYER[id]?FOYER[id].nom+' (commun)':MEMBRE[id]?MEMBRE[id].nom:id;
 /* texte de « pour » (journal, export, confirmation) : tous les enfants d'un foyer → « tous les enfants (Foyer 1) » plutôt
    que leurs prénoms (demande du 28/11) ; sinon les noms */
@@ -98,9 +105,16 @@ function libellePour(p){if(p.length>1){const fo=(MEMBRE[p[0]]||{}).foyer,F=FOYER
   return p.map(nomPour).join(', ')}
 const textePour=e=>libellePour(pourDe(e));
 // membres cités dans une note (prénom ou mot-clé du membre) : « pharmacie adam » → Adam
-function guessPour(lib){const L=normTxt(lib);return MEMBRES().filter(m=>[m.nom,...m.mots].some(k=>{const n=normTxt(k);return n&&hasWord(L,n)})).map(m=>m.id)}
+function guessPour(lib){const L=normTxt(lib);const p=MEMBRES().filter(m=>[m.nom,...m.mots].some(k=>{const n=normTxt(k);return n&&hasWord(L,n)})).map(m=>m.id);
+  return p.length?p:pourHabituel(lib)}
+/* « pour » d'après l'historique (26/12, demande de l'utilisateur) : la dépense la plus récente au MÊME libellé (casse, accents
+   et nombres ignorés) dont le « pour » a été choisi reprend ce choix, s'il vise encore des foyers ou membres connus */
+const clePour=lib=>normTxt(lib).replace(/[0-9]+/g,' ').replace(/\s+/g,' ').trim();
+function pourHabituel(lib){const k=clePour(lib);if(!k||!FOYERS.length)return [];let best=null;
+  for(const e of all){if(e.nature!=='depense'||!(e.pour||[]).length||clePour(e.libelle)!==k)continue;if(!best||(e.date+(e.cree||''))>(best.date+(best.cree||'')))best=e}
+  if(!best)return [];const p=best.pour.filter(x=>x==='moi'||x==='aucun'||FOYER[x]||MEMBRE[x]);return p.length===best.pour.length?p.slice():[]}
 let PROGS=[];
-function setProgrammees(l){PROGS=(Array.isArray(l)?l:[]).map(x=>({...x,ignorees:Array.isArray(x.ignorees)?x.ignorees:[],actif:x.actif!==false,periode:+x.periode||1,jour:+x.jour||1,montant:+x.montant||0}))}
+function setProgrammees(l){PROGS=(Array.isArray(l)?l:[]).map(x=>({...x,ignorees:Array.isArray(x.ignorees)?x.ignorees:[],reports:Array.isArray(x.reports)?x.reports:[],actif:x.actif!==false,periode:+x.periode||1,jour:+x.jour||1,montant:+x.montant||0}))}
 const PERIODES={1:'chaque mois',2:'tous les 2 mois',3:'chaque trimestre',6:'chaque semestre',12:'chaque année'};
 /* icônes (05/12, demande de l'utilisateur) : une par type d'événement ; un bien prend celle de son type (engin), sinon
    celle que suggère son nom ou sa sorte (maison, terrain…), sinon maison pour un bien « Maison », sinon patrimoine */
@@ -204,6 +218,13 @@ var navCle='',navRetour=false,navPret=false,menuReglages=false,carteCredit=null,
 let saisieSeule=false;   // vrai quand Données et réglages a été ouvert par le bouton « Saisir »
 let SAISIE_K=lsGet('daftar-saisie-milliers')==='1';
 const num=s=>parseFloat(String(s).replace(',','.').replace(/[\s  ]/g,''));
+/* quantité qui peut s'écrire en fraction (28/12, demande de l'utilisateur : « il reste un tiers » d'un sac) : « 1/3 », « 2 1/2 »,
+   « 0,33 », « ½ » ; rend le nombre arrondi au centième (1/3 → 0,33), NaN si illisible */
+const FRAC_U={'¼':'1/4','½':'1/2','¾':'3/4','⅓':'1/3','⅔':'2/3','⅕':'1/5','⅛':'1/8'};
+function qteFrac(s){const t=String(s==null?'':s).replace(/[¼½¾⅓⅔⅕⅛]/g,c=>' '+FRAC_U[c]).replace(/,/g,'.').replace(/\s+/g,' ').trim();if(!t)return NaN;
+  const m=t.match(/^(?:(\d+(?:\.\d+)?)(?: |$))?(?:(\d+) ?\/ ?(\d+))?$/);if(!m||(!m[1]&&!m[2]))return NaN;
+  let v=m[1]?parseFloat(m[1]):0;if(m[2]){const d=+m[3];if(!d||(m[1]&&m[1].includes('.')))return NaN;v+=+m[2]/d}
+  return Math.round(v*100)/100}
 /* un nombre écrit avec ses milliers séparés (« 5 000 ») est toujours un montant complet, même en saisie en milliers */
 const groupeMilliers=s=>/\d[\s\u00a0\u202f]\d{3}(?!\d)/.test(String(s));
 function cfa(s){const v=num(s);if(!isFinite(v)||v<=0)return NaN;return Math.round(SAISIE_K&&v<10000&&!groupeMilliers(s)?v*1000:v)}
@@ -437,7 +458,7 @@ const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:Str
   categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):n==='dette'&&CAT[x.categorie]?x.categorie:'',remarque:String(x.remarque||''),cree:String(x.cree||''),
   montant_devise:+x.montant_devise||0,montant_vers:n==='virement'?+x.montant_vers||0:0,
   vehicule:x.vehicule||'',cat_vehicule:x.cat_vehicule||'',cat_maison:x.cat_maison||'',materiau:n==='investissement'?String(x.materiau||''):'',km:+x.km||0,quantite:+x.quantite||0,unite:x.unite||'',
-  cat_revenu:n==='revenu'?String(x.cat_revenu||''):'',pour:n==='depense'&&Array.isArray(x.pour)?x.pour.slice():[],ponctuel:n==='revenu'?+x.ponctuel||0:0,cat_ponctuel:n==='revenu'&&x.ponctuel?String(x.cat_ponctuel||'autre'):'',mois:n==='revenu'&&/^\d{4}-\d{2}$/.test(x.mois||'')?x.mois:'',evenement:(n==='depense'||n==='revenu')?String(x.evenement||''):'',prog:x.prog||'',prog_date:x.prog_date||''}};
+  cat_revenu:n==='revenu'?String(x.cat_revenu||''):'',pour:n==='depense'&&Array.isArray(x.pour)?x.pour.slice():[],ponctuel:n==='revenu'?+x.ponctuel||0:0,cat_ponctuel:n==='revenu'&&x.ponctuel?String(x.cat_ponctuel||'autre'):'',mois:n==='revenu'&&/^\d{4}-\d{2}$/.test(x.mois||'')?x.mois:'',evenement:(n==='depense'||n==='revenu'||n==='investissement')?String(x.evenement||''):'',prog:x.prog||'',prog_date:x.prog_date||''}};
 const api={
   async add(doc){const x=await req('POST','/api/operations',doc);all.push(norm(x));return x},
   async addMany(docs){const xs=await req('POST','/api/operations',docs);xs.forEach(x=>all.push(norm(x)));return xs},
@@ -668,12 +689,18 @@ const MOTS_UNITE=[['sac',/^sacs?$/],['barre',/^barres?$/],['benne',/^ben+es?$/],
   ['m2',/^(m2|m²)$/],['m3',/^(m3|m³)$/],['rouleau',/^rouleaux?$/],['paquet',/^paquets?$/]];
 const uniteEcrite=w=>(MOTS_UNITE.find(([,r])=>r.test(w))||[''])[0];
 // mot propre du matériau : mot entier, ou début de mot pour un mot-clé de 5 lettres et plus (« briquaillons »)
+// 28/12 (demande de l'utilisateur) : un type peut avoir des variantes (famille = le type général, motif = ce qui la distingue
+// dans le libellé : « fer de 8 mm », « lisse », « sable moyen », « remblai sablé », « tôles nervurées », « lambour ») ; la
+// famille se trouve par ses mots, puis la première variante dont le motif est dans le libellé, sinon le type général
+const FAM=id=>(MAT[id]||{}).famille||id;
+const VARIANTES={};for(const m of MATERIAUX)if(m.famille)(VARIANTES[m.famille]=VARIANTES[m.famille]||[]).push({id:m.id,re:new RegExp(m.motif)});
 function matDe(L){const mots=L.split(/[^a-z0-9²³]+/).filter(Boolean);
-  for(const m of MATERIAUX)if(m.mots.some(k=>mots.some(w=>w===k||(k.length>=5&&w.startsWith(k)))))return m.id;
+  for(const m of MATERIAUX)if(!m.famille&&m.mots.some(k=>mots.some(w=>w===k||(k.length>=5&&w.startsWith(k))))){
+    const v=(VARIANTES[m.id]||[]).find(x=>x.re.test(L));return v?v.id:m.id}
   return ''}
 const NOMBRE_Q='(\\d{1,3}(?: \\d{3})+(?![\\d,.])|\\d+(?:[.,]\\d+)?)';
 const DIM_Q=/^\s*(mm|cm|ml\b|m\b|[x×*]\s*\d|%|f\b|fcfa|cfa|frs?\b)/;   // dimension (8 cm, 0,9m×5,85m, 90×210) ou prix
-const CLASSE_Q=['ciment','ciments','cimaf','cpj','cem','tranche','n','no'];   // « ciment 35 » : classe du ciment, pas une quantité
+const CLASSE_Q=['ciment','ciments','cimaf','cpj','cem','tranche','n','no','fer','fers','lisse','lisses','rond','ronds','clou','clous','pointe','pointes'];   // « ciment 35 » : classe du ciment ; « fer 12 », « lisse 6 » : diamètre (28/12) ; « clous 8 » : taille ; pas une quantité
 function qteDe(L){
   if(/^tranche\b/.test(L))return null;   // paiement en tranches : la quantité est celle de la commande, pas de ce paiement
   const n=s=>+s.replace(/ /g,'').replace(',','.');let x;
@@ -706,7 +733,12 @@ function prixHabituel(materiau,unite,lib,sauf){
   if(!best){if(Math.max(...pus)>Math.min(...pus)*1.5)return null;best=L[0]}
   return {pu:Math.round(best.montant/best.quantite*100)/100,date:best.date,libelle:best.libelle}}
 // « Ciment · 3 sacs » : étiquette d'un achat pour une maison
-const tagMat=e=>e.nature==='investissement'&&(e.materiau||(!e.vehicule&&e.quantite>0))?[e.materiau?(MAT[e.materiau]||MAT.autre).label:'',e.quantite>0?fmtQte(e.quantite,e.unite):''].filter(Boolean).join(' · '):'';
+// nom d'un type de matériau, avec sa dimension habituelle (tôle nervurée 5,8 × 0,9 m…) si le libellé ne la dit pas
+const nomMat=id=>{const m=MAT[id]||MAT.autre;return m.dim&&!m.label.includes('(')?`${m.label} (${m.dim})`:m.label};
+// complément de prix d'un achat (28/12 : « complément 1 000 F » pour échanger 2 fers contre du fer lisse) : un achat SANS
+// quantité dont le libellé le dit ; compris dans le prix moyen de son type (les autres achats sans quantité n'y entrent pas)
+const estComplement=e=>!(e.quantite>0)&&/\b(complement|difference|echange|supplement)/.test(normTxt(e.libelle));
+const tagMat=e=>e.nature==='investissement'&&(e.materiau||(!e.vehicule&&e.quantite>0))?[e.materiau?nomMat(e.materiau):'',e.quantite>0?fmtQte(e.quantite,e.unite):''].filter(Boolean).join(' · '):'';
 function guessOp(lib){
   const L=normTxt(lib),cites=comptesCites(L),dc=defCourant(),de=defEpargne();
   const r={nature:'depense',compte:cites[0]||'especes',vers:'',personne:'',bien:'',categorie:''};
@@ -762,7 +794,7 @@ if(typeof MutationObserver!=='undefined'){let prevu=false;
    d'un panneau, au changement de largeur ou de texte) : un texte court n'a pas de lien. Exclus : messages d'état ([role],
    [aria-live]), textes déjà dans un « Comment ça marche ? » (details.aide), textes dans un intitulé, une case de tableau, un bouton, une étiquette. */
 const SEL_AIDE='p.hint,div.hint,span.hint';
-const HORS_AIDE='label,.label,th,td,summary,button,h1,h2,h3,legend,.kv,.tag,.fres,.voirplus,.plier .hint,details.aide';
+const HORS_AIDE='label,.label,th,td,summary,button,h1,h2,h3,legend,.kv,.tag,.fres,.voirplus,.plier .hint,details.aide,.foyl,.foycard,.jfoy,.foyhors';
 function estAide(el){if(el.closest('[role=status],[role=alert],[aria-live]')||el.closest(HORS_AIDE)||el.closest('#exportMenu'))return false;
   if(el.tagName!=='SPAN')return true;const pd=getComputedStyle(el.parentElement).display;
   return getComputedStyle(el).display!=='inline'||/flex|grid/.test(pd)}

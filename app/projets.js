@@ -40,8 +40,8 @@ function resumeProjet(r){const b=BIEN[r.querySelector('.jBien').value],[,pid]=(r
 const estProjetLibre=x=>x.type==='projet'||x.type==='etudes'||String(x.type).startsWith('voyage')||!!x.statut;
 function renderPjLibres(){const l=EVTS.filter(estProjetLibre);
   $('pjLibres').innerHTML=l.length?`<h4 class="sub" style="margin:10px 0 4px">Projets sans bien <span class="hint">(gérés dans la liste des événements)</span></h4>`+l.map(x=>{const E=etatEvt(x.id);
-    return `<div class="fiche"><div class="fres"><span class="fsum"><b>${icnB(iconeEvt(x.type),'bico')} ${esc(x.nom)}</b> <button type="button" class="btn ghost small" data-evdep="${esc(x.id)}">+ Dépense</button> <span class="hint">${esc(TYPES_EVT[x.type]||'')}${x.statut?` · ${STATUTS_PJ[x.statut]}`:''}${E.dep?` · dépensé ${fmtM(E.dep)} ${U()}`:''}${x.budget?` ${E.dep?'sur':'·'} budget ${fmtM(x.budget)} ${U()}${E.pc!==null?` (${Math.round(E.pc)} %)`:''}`:''}</span></span><button type="button" class="btn ghost small" data-evmod="${esc(x.id)}">Modifier</button></div></div>`}).join(''):''}
-$('pjLibres').addEventListener('click',ev=>{const d=ev.target.closest('[data-evdep]');if(d){depenseEvt(d.dataset.evdep);return}
+    return `<div class="fiche"><div class="fres"><span class="fsum"><b>${icnB(iconeEvt(x.type),'bico')} ${esc(x.nom)}</b> <button type="button" class="btn ghost small" data-evdep="${esc(x.id)}">+ Dépense</button> <button type="button" class="btn ghost small" data-evinv="${esc(x.id)}">Investir</button> <span class="hint">${esc(TYPES_EVT[x.type]||'')}${x.statut?` · ${STATUTS_PJ[x.statut]}`:''}${E.dep?` · dépensé ${fmtM(E.dep)} ${U()}`:''}${x.budget?` ${E.dep?'sur':'·'} budget ${fmtM(x.budget)} ${U()}${E.pc!==null?` (${Math.round(E.pc)} %)`:''}`:''}</span></span><button type="button" class="btn ghost small" data-evmod="${esc(x.id)}">Modifier</button></div></div>`}).join(''):''}
+$('pjLibres').addEventListener('click',ev=>{const iv=ev.target.closest('[data-evinv]');if(iv){investirEvt(iv.dataset.evinv);return}const d=ev.target.closest('[data-evdep]');if(d){depenseEvt(d.dataset.evdep);return}
   const m=ev.target.closest('[data-evmod]');if(!m)return;const r=$('evtList').querySelector(`.evrow[data-id="${CSS.escape(m.dataset.evmod)}"]`);if(!r)return;
   r.scrollIntoView({block:'center',behavior:doux()});const b=r.querySelector('.fmod');if(b&&!r.classList.contains('edit'))b.click()});
 function openProjet(){renderPjLibres();const l=BIENS.flatMap(b=>(b.projets||[]).map(p=>pjRow(b,p)));$('pjList').innerHTML=l.length?l.join(''):'<div class="hint">Aucun projet pour l\'instant.</div>';
@@ -91,7 +91,7 @@ const resteContrats=C=>C.reduce((a,x)=>a+Math.max(0,x.reste),0);
 function opsProjet(b,pj){return all.filter(e=>enProjet(e,b,pj.id))}
 function etatTaches(t){t=t||[];const af=t.filter(x=>!x.fait);return {n:t.length,faites:t.length-af.length,afaire:af,coutReste:af.reduce((a,x)=>a+(+x.cout||0),0)}}
 function projetParCle(k){if(!k)return null;
-  if(k.startsWith('e:')){const x=EVT[k.slice(2)];if(!x)return null;const ops=sorted(all.filter(e=>e.evenement===x.id&&e.nature==='depense'));
+  if(k.startsWith('e:')){const x=EVT[k.slice(2)];if(!x)return null;const ops=sorted(all.filter(e=>e.evenement===x.id&&(e.nature==='depense'||e.nature==='investissement')));   // 28/12 : investissements d'un projet sans bien
     return {k,evt:x,bien:null,pj:x,nom:x.nom,icone:iconeEvt(x.type),ops,dep:sum(ops),ech:x.fin||''}}
   const [,bid,pid]=k.split(':'),b=BIEN[bid],pj=b&&(b.projets||[]).find(p=>p.id===pid);if(!pj)return null;const ops=sorted(opsProjet(b,pj));
   return {k,evt:null,bien:b,pj,nom:nomProjet(b,pj),icone:iconeBien(b),ops,dep:sum(ops),ech:pj.echeance||''}}
@@ -121,20 +121,49 @@ let ctrModif=null;
    qui reste se réutilise ailleurs) SANS toucher aux achats. Enregistré dans pj.rapport {date, surface, note, restes
    [{materiau, unite, quantite}]} (nettoyer_rapport / nettoyerRapport, parité testée). */
 let rapOuvert=false;
-// matériaux achetés avec une quantité, par type et unité : quantité, montant, prix unitaire min et max
+// matériaux achetés, par type et unité : quantité, montant, prix unitaire min et max ; depuis le 28/12 (demande de
+// l'utilisateur : tous les matériaux achetés ressortent), aussi les achats SANS quantité (clé « type| », q = 0, sans reste)
 function achatsMateriaux(ops){const G={};
-  for(const e of ops){if(e.nature!=='investissement'||!e.materiau||!(e.quantite>0))continue;const k=e.materiau+'|'+e.unite,pu=e.montant/e.quantite;
-    const x=G[k]=G[k]||{k,materiau:e.materiau,unite:e.unite,q:0,m:0,min:Infinity,max:0,n:0};x.q+=e.quantite;x.m+=e.montant;x.n++;x.min=Math.min(x.min,pu);x.max=Math.max(x.max,pu)}
-  return MATERIAUX.flatMap(m=>Object.values(G).filter(x=>x.materiau===m.id))}
+  for(const e of ops){if(e.nature!=='investissement'||!e.materiau)continue;const aQ=e.quantite>0,k=e.materiau+'|'+(aQ?e.unite:''),pu=aQ?e.montant/e.quantite:0;
+    const x=G[k]=G[k]||{k,materiau:e.materiau,unite:aQ?e.unite:'',q:0,m:0,min:Infinity,max:0,n:0,compl:true};if(!aQ&&!estComplement(e))x.compl=false;x.m+=e.montant;x.n++;if(aQ){x.q+=e.quantite;x.min=Math.min(x.min,pu);x.max=Math.max(x.max,pu)}}
+  // un complément (estComplement) sans quantité d'un type acheté dans UNE seule unité (« complément 1 000 F » pour échanger 2 fers contre du
+  // fer lisse, 28/12) fait partie de son prix : compté dans ce groupe (montant, prix moyen), gardé à part dans sansQ
+  for(const k of Object.keys(G)){const x=G[k];if(x.q||!x.compl)continue;const avec=Object.values(G).filter(y=>y.materiau===x.materiau&&y.q);
+    if(avec.length===1){const y=avec[0];y.m+=x.m;y.n+=x.n;y.sansQ=(y.sansQ||0)+x.m;delete G[k]}}
+  return MATERIAUX.flatMap(m=>Object.values(G).filter(x=>x.materiau===m.id).sort((a,b)=>b.q-a.q))}
+
 // R : {date, surface, note, restes: {"materiau|unite": quantité}} (saisie en cours ou rapport enregistré)
 function rapportDe(pj){const r=pj.rapport||{};return {date:r.date||'',surface:+r.surface||0,note:r.note||'',restes:Object.fromEntries((r.restes||[]).map(x=>[x.materiau+'|'+x.unite,+x.quantite||0]))}}
 function bilanRapport(P,R){
-  const A=achatsMateriaux(P.ops).map(x=>{const pu=x.m/x.q,r=Math.min(x.q,Math.max(0,R.restes[x.k]||0));return {...x,pu,r,ut:x.q-r,vr:r*pu,cu:x.m-r*pu}});
+  const A=achatsMateriaux(P.ops).map(x=>{const pu=x.q?x.m/x.q:0,r=x.q?Math.min(x.q,Math.max(0,R.restes[x.k]||0)):0;return {...x,pu,r,ut:x.q-r,vr:r*pu,cu:x.m-r*pu}});
   const V=A.reduce((a,x)=>a+x.vr,0),C=etatContrats(P),dus=resteContrats(C),cats={};
   P.ops.forEach(e=>{const c=e.cat_maison||'autre';cats[c]=(cats[c]||0)+e.montant});
   return {A,V,C,dus,cats,reel:P.dep+dus-V,mat:cats.materiaux||0}}
-function rapportHtml(P,R){const B=bilanRapport(P,R),pj=P.pj,bud=pj.budget||0,p100=v=>`${fmt1(v*100)} %`,obs=[];
-  const kv=(l,v,c='')=>html`<div><dt>${l}</dt><dd${c?html` class="${c}"`:''}>${v}</dd></div>`;
+/* rapport en PDF (28/12, demande de l'utilisateur) : mêmes chiffres et remarques que l'écran (bilanRapport, obsRapport) ;
+   R = rapport enregistré, ou celui du formulaire en cours de saisie */
+function rapportPdf(P,R){const B=bilanRapport(P,R),pj=P.pj,bud=pj.budget||0,F=v=>fmtC(Math.round(v))+' F';
+  const D=creerPdf(`Rapport ${P.nom}`);
+  D.titre(`Rapport du projet : ${P.nom}`);
+  D.ligne([P.bien?P.bien.nom:'Projet sans bien',R.date?`rapport du ${dmy(R.date)}`:'',pj.statut&&STATUTS_PJ[pj.statut]?STATUTS_PJ[pj.statut]:'',R.surface?`${fmt1(R.surface)} m² construits`:''].filter(Boolean).join(' · '),10,true);
+  D.espace(6);D.intertitre('Bilan');
+  D.paires([['Dépensé',F(P.dep)],...(B.dus?[['Reste dû (contrats)',F(B.dus)]]:[]),...(B.V?[['Valeur des restes','− '+F(B.V)]]:[]),['Coût réel estimé',F(B.reel),true],
+    ...(R.surface?[['Coût par m²',F(B.reel/R.surface)]]:[]),...(bud?[['Budget',F(bud)]]:[])]);
+  if(B.A.length){D.intertitre('Matériaux achetés');
+    D.tableau([{t:'Matériau',l:2.9},{t:'Acheté',l:1.9,d:1},{t:'Reste estimé',l:1.3,d:1},{t:'Utilisé',l:1.3,d:1},{t:'Coût utilisé',l:1.4,d:1},{t:'Valeur du reste',l:1.4,d:1}],
+      B.A.map(x=>[`${nomMat(x.materiau)} (${x.n} achat${x.n>1?'s':''})`,x.q?fmtQte(Math.round(x.q*100)/100,x.unite)+(x.sansQ?` (complément ${fmtC(x.sansQ)} F compris)`:''):`${F(x.m)}, sans quantité`,
+        x.r?fmtQte(x.r,x.unite):'–',x.q?fmtQte(Math.round(x.ut*100)/100,x.unite):'–',F(x.cu),x.vr?F(x.vr):'–']).concat([['Total','','','',F(B.A.reduce((a,x)=>a+x.cu,0)),B.V?F(B.V):'–']]))}
+  if(B.C.length){D.intertitre('Contrats');
+    D.tableau([{t:'Contrat',l:3.4},{t:'Convenu',l:1.5,d:1},{t:'Payé',l:1.5,d:1},{t:'Reste',l:1.5,d:1}],B.C.map(x=>[x.c.nom+(x.c.contact?` (${x.c.contact})`:''),F(x.c.montant),F(x.paye),F(Math.max(0,x.reste))]))}
+  const cs=Object.entries(B.cats).sort((a,b)=>b[1]-a[1]);
+  if(cs.length>1){D.intertitre('Dépensé par catégorie');D.tableau([{t:'Catégorie',l:4},{t:'Montant',l:1.5,d:1},{t:'Part',l:1,d:1}],cs.map(([c,v])=>[(CATM[c]||CATM.autre).l,F(v),P.dep?fmt1(v/P.dep*100)+' %':'']))}
+  const obs=obsRapport(P,R,B);if(obs.length){D.intertitre('Remarques');D.puces(obs)}
+  if(R.note){D.intertitre('Note');D.ligne(R.note)}
+  return D.blob()}
+async function exporterRapport(f){const P=projetParCle(carteProjet);if(!P)return;const R=f?lireRapport(f):rapportDe(P.pj);
+  const nom=`Daftar_rapport_${normTxt(P.nom).replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'projet'}_${R.date||today}.pdf`;
+  try{if(await enregistrerFichier(nom,rapportPdf(P,R))!==false)status(`Rapport exporté en PDF : ${nom}.`)}catch(e){note('export du rapport',e);status('Export du rapport impossible : '+e.message,true)}}
+/* remarques du rapport (texte), communes à l'écran et au PDF (28/12) */
+function obsRapport(P,R,B){const pj=P.pj,bud=pj.budget||0,p100=v=>`${fmt1(v*100)} %`,obs=[];
   // ce que le rapport remarque : poids des postes, restes, budget, coût au m², écarts de prix, frais de repas, durée
   const cs=Object.entries(B.cats).sort((a,b)=>b[1]-a[1]);
   if(P.dep>0)obs.push(`Répartition : ${cs.slice(0,4).map(([c,v])=>`${(CATM[c]||CATM.autre).l.toLowerCase()} ${p100(v/P.dep)}`).join(', ')}.`);
@@ -142,12 +171,12 @@ function rapportHtml(P,R){const B=bilanRapport(P,R),pj=P.pj,bud=pj.budget||0,p10
   else if(B.A.length)obs.push('Aucun reste renseigné : le coût réel compte tous les matériaux achetés comme utilisés.');
   if(B.dus>0)obs.push(`Il reste ${fmtC(B.dus)} F à payer sur les contrats : comptés dans le coût réel.`);
   if(bud)obs.push(B.reel>bud?`Coût réel estimé au-dessus du budget de ${fmtC(Math.round(B.reel-bud))} F (${p100(B.reel/bud)} du budget).`:`Coût réel estimé : ${p100(B.reel/bud)} du budget de ${fmtC(bud)} F.`);
-  if(R.surface>0){const parM=B.A.filter(x=>['ciment','brique','fer','tole'].includes(x.materiau)&&x.ut>0).map(x=>`${(MAT[x.materiau].label).toLowerCase()} ${fmtQte(Math.round(x.ut/R.surface*100)/100,x.unite)}`);
+  if(R.surface>0){const parM=B.A.filter(x=>['ciment','brique','fer','tole'].includes(FAM(x.materiau))&&x.ut>0).map(x=>`${(MAT[x.materiau].label).toLowerCase()} ${fmtQte(Math.round(x.ut/R.surface*100)/100,x.unite)}`);
     obs.push(`Pour ${fmt1(R.surface)} m² : ${fmtC(Math.round(B.reel/R.surface))} F le m²${parM.length?` ; utilisé par m² : ${parM.join(', ')}`:''}.`)}
   // écart de prix d'un même article (ciment payé 9 000 puis 10 000 F le sac) ; au-delà de 1,5 fois, ce sont des articles
   // différents sous un même type (fer de 8 et de 6 mm, briques et briquaillons) : pas de comparaison
   const leU=u=>`${['barre','benne','u'].includes(u)?'la':'le'} ${libUnite(u,1)}`;
-  for(const x of B.A)if(x.n>1&&x.max>x.min*1.02&&x.max<=x.min*1.5){const eco=Math.round(x.m-x.q*x.min);if(eco>=1000)obs.push(`${MAT[x.materiau].label} payé de ${fmtC(Math.round(x.min))} à ${fmtC(Math.round(x.max))} F ${leU(x.unite)} : au meilleur prix, ${fmtC(eco)} F de moins.`)}
+  for(const x of B.A)if(x.q&&!x.sansQ&&x.n>1&&x.max>x.min*1.02&&x.max<=x.min*1.5){const eco=Math.round(x.m-x.q*x.min);if(eco>=1000)obs.push(`${MAT[x.materiau].label} payé de ${fmtC(Math.round(x.min))} à ${fmtC(Math.round(x.max))} F ${leU(x.unite)} : au meilleur prix, ${fmtC(eco)} F de moins.`)}
   const repas=P.ops.filter(e=>/restau|gateau|dej|nourr|nouri|repas|\bjus\b|\bthe\b|boisson/.test(normTxt(e.libelle)));
   if(repas.length)obs.push(`Repas et boissons des ouvriers : ${fmtC(sum(repas))} F en ${repas.length} fois (${p100(sum(repas)/P.dep)} du dépensé).`);
   const deb=pj.debut||(P.ops[0]||{}).date||'',fin=R.date||today;
@@ -156,25 +185,32 @@ function rapportHtml(P,R){const B=bilanRapport(P,R),pj=P.pj,bud=pj.budget||0,p10
   const T=etatTaches(pj.taches);if(T.n)obs.push(`Tâches : ${T.faites} faite${T.faites>1?'s':''} sur ${T.n}.`);
   // devis encore à régler, et matériaux habituels d'un chantier absents du projet (24/12) : oubliés, achetés ailleurs ou inutiles ?
   const aR=(pj.devis||[]).filter(v=>!v.regle);if(aR.length)obs.push(`Devis à régler : ${aR.map(v=>`« ${v.nom} » ${fmtC(totDevis(v))} F`).join(', ')} (non comptés dans le coût réel).`);
-  const notes=new Set(P.ops.map(e=>e.materiau).concat((pj.devis||[]).flatMap(v=>v.lignes.map(l=>l.materiau))).filter(Boolean));
+  const notes=new Set(P.ops.map(e=>e.materiau).concat((pj.devis||[]).flatMap(v=>v.lignes.map(l=>l.materiau))).filter(Boolean).map(FAM));   // famille : du fer de 8 mm, c'est du fer
   if(notes.size>=3){const manque=(DAFTAR_REGLES.materiaux_chantier||[]).filter(m=>!notes.has(m)&&MAT[m]);
     if(manque.length)obs.push(`Pas noté dans ce projet : ${manque.map(m=>MAT[m].label.toLowerCase()).join(', ')}. Oublié, acheté sur un autre projet, ou inutile ici ?`)}
+  return obs}
+function rapportHtml(P,R){const B=bilanRapport(P,R),pj=P.pj,bud=pj.budget||0,obs=obsRapport(P,R,B);
+  const kv=(l,v,c='')=>html`<div><dt>${l}</dt><dd${c?html` class="${c}"`:''}>${v}</dd></div>`;
   return html`<dl class="ckv">${kv('Dépensé',fmtC(P.dep))}${B.dus?kv('Reste dû (contrats)',fmtC(B.dus)):''}${B.V?kv('Valeur des restes',html`− ${fmtC(Math.round(B.V))}`):''}${kv('Coût réel estimé',html`<b>${fmtC(Math.round(B.reel))}</b>`)}${R.surface?kv('Par m²',fmtC(Math.round(B.reel/R.surface))):''}${bud?kv('Budget',fmtC(bud)):''}</dl>
-    ${B.A.length?html`<div class="tbl cartes"><table class="raptbl"><thead><tr><th>Matériau</th><th>Acheté</th><th>Reste estimé</th><th>Utilisé</th><th>Coût utilisé</th><th>Valeur du reste</th></tr></thead><tbody>${B.A.map(x=>html`<tr><td>${MAT[x.materiau].label}</td><td>${fmtQte(Math.round(x.q*100)/100,x.unite)}</td><td>${x.r?fmtQte(x.r,x.unite):'–'}</td><td>${fmtQte(Math.round(x.ut*100)/100,x.unite)}</td><td>${fmtC(Math.round(x.cu))}</td><td>${x.vr?fmtC(Math.round(x.vr)):'–'}</td></tr>`)}</tbody></table></div>`:''}
+    ${B.A.length?html`<p class="hint">Tous les matériaux achetés pour ce projet, type par type${B.A.some(x=>!x.q)?' ; ceux sans quantité notée comptent pour leur montant':''}.</p><div class="tbl cartes"><table class="raptbl"><thead><tr><th>Matériau</th><th>Acheté</th><th>Reste estimé</th><th>Utilisé</th><th>Coût utilisé</th><th>Valeur du reste</th></tr></thead><tbody>${B.A.map(x=>html`<tr><td>${nomMat(x.materiau)}<span class="hint"> · ${x.n} achat${x.n>1?'s':''}</span></td><td>${x.q?html`${fmtQte(Math.round(x.q*100)/100,x.unite)}${x.sansQ?html`<span class="hint"> · ${fmtC(Math.round(x.m/x.q))} F ${libUnite(x.unite,1)==='barre'?'la':'le'} ${libUnite(x.unite,1)}, complément de ${fmtC(x.sansQ)} F compris</span>`:''}`:html`${fmtC(x.m)} F <span class="hint">sans quantité</span>`}</td><td>${x.r?fmtQte(x.r,x.unite):'–'}</td><td>${x.q?fmtQte(Math.round(x.ut*100)/100,x.unite):'–'}</td><td>${fmtC(Math.round(x.cu))}</td><td>${x.vr?fmtC(Math.round(x.vr)):'–'}</td></tr>`)}</tbody></table></div>`:''}
     <ul class="analyse">${obs.map(t=>html`<li>${t}</li>`)}</ul>${R.note?html`<p class="hint">${R.note}</p>`:''}`}
 // saisie du rapport : date, surface, reste de chaque matériau, note ; le bilan se recalcule à chaque frappe
 function lireRapport(f){const R={date:f.querySelector('#rapDate').value,surface:num(f.querySelector('#rapSurf').value)||0,note:f.querySelector('#rapNote').value.trim(),restes:{}};
-  f.querySelectorAll('[data-rk]').forEach(i=>{const v=num(i.value);if(v>0)R.restes[i.dataset.rk]=v});return R}
+  f.querySelectorAll('[data-rk]').forEach(i=>{const v=qteFrac(i.value);if(v>0)R.restes[i.dataset.rk]=v});return R}   // « 1/3 » = 0,33 (28/12)
 function sectionRapport(P){const pj=P.pj,R=rapportDe(pj),fait=!!pj.rapport;
   const titre=html`<h3 class="csous">${icn('i-tendance')}Rapport du projet</h3>`;
   if(!rapOuvert)return html`${titre}${fait?html`<details class="rapvue"><summary>Rapport${R.date?` du ${dmy(R.date)}`:''} : coût réel estimé ${fmtC(Math.round(bilanRapport(P,R).reel))} F</summary>${rapportHtml(P,R)}</details>`:html`<p class="hint">Estimez ce qui reste des matériaux achetés (briques, sable, tôles…) : le rapport calcule le coût réel du projet, sans changer les achats.</p>`}
-    <button type="button" class="btn ghost small" data-pjrap>${icn('i-crayon')}<span>${fait?'Modifier le rapport':'Faire le rapport du projet'}</span></button>`;
+    <div class="row"><button type="button" class="btn ghost small" data-pjrap>${icn('i-crayon')}<span>${fait?'Modifier le rapport':'Faire le rapport du projet'}</span></button>${fait?html`<button type="button" class="btn ghost small" data-rappdf>${icn('i-exporter')}<span>Exporter en PDF</span></button>`:''}</div>`;
   const A=achatsMateriaux(P.ops),ch=(id,l,inp)=>html`<label class="bChamp"><span class="bLab">${l}</span>${inp}</label>`;
   return html`${titre}<form class="rapform" id="rapForm">
     <div class="rapchamps">${ch('rapDate','Date du rapport',html`<input type="date" id="rapDate" value="${R.date||today}">`)}${ch('rapSurf','Surface construite (m², facultatif)',html`<input id="rapSurf" inputmode="decimal" autocomplete="off" value="${R.surface?String(R.surface).replace('.',','):''}" placeholder="16">`)}</div>
-    ${A.length?html`<p class="hint">Reste estimé de chaque matériau (sur le chantier ou en stock) ; vide = tout a servi.</p><ul class="raprestes">${A.map(x=>html`<li><label for="rk-${x.k.replace('|','-')}"><b>${MAT[x.materiau].label}</b> <span class="hint">${fmtQte(Math.round(x.q*100)/100,x.unite)} achetés</span></label><span class="qty"><input id="rk-${x.k.replace('|','-')}" data-rk="${x.k}" inputmode="decimal" autocomplete="off" value="${R.restes[x.k]?String(R.restes[x.k]).replace('.',','):''}" placeholder="0"><span class="hint">${libUnite(x.unite,2)}</span></span></li>`)}</ul>`:html`<p class="hint">Aucun matériau avec une quantité dans ce projet : notez le type et la quantité des achats pour estimer leurs restes.</p>`}
+    ${A.some(x=>x.q)?html`<p class="hint">Reste estimé de chaque matériau (sur le chantier ou en stock) ; vide = tout a servi. Une fraction s'écrit aussi : 1/3 (≈ 0,33), 2 1/2.</p><ul class="raprestes">${A.filter(x=>x.q).map(x=>html`<li><label for="rk-${x.k.replace('|','-')}"><b>${nomMat(x.materiau)}</b> <span class="hint">${fmtQte(Math.round(x.q*100)/100,x.unite)} achetés</span></label><span class="qty"><input id="rk-${x.k.replace('|','-')}" data-rk="${x.k}" data-frac="1" inputmode="decimal" autocomplete="off" value="${R.restes[x.k]?String(R.restes[x.k]).replace('.',','):''}" placeholder="0"><span class="hint">${libUnite(x.unite,2)}</span></span><span class="hint rkv" aria-live="polite"></span></li>`)}</ul>`:html`<p class="hint">Aucun matériau avec une quantité dans ce projet : notez le type et la quantité des achats pour estimer leurs restes.</p>`}
+    ${(()=>{const SANS_RESTE=new Set(['transport','eau','outillage','carburant']),sq=A.filter(x=>!x.q&&!SANS_RESTE.has(FAM(x.materiau))).flatMap(x=>P.ops.filter(e=>e.nature==='investissement'&&e.materiau===x.materiau&&!(e.quantite>0)&&!e.contrat&&!/^tranche\b/i.test(e.libelle)));if(!sq.length)return '';
+      // 28/12 (« le remblai sablé, je ne le vois pas dans le rapport ») : un achat sans quantité n'a pas de reste à estimer ; le toucher
+      // ouvre l'opération pour noter sa quantité (une benne, des sacs…)
+      return html`<details class="rapsansq"><summary>${sq.length} achat${sq.length>1?'s':''} sans quantité notée (pas de reste à estimer)</summary><p class="hint">Touchez un achat pour noter sa quantité (une benne, des sacs…).</p><ul>${sq.map(e=>html`<li><button type="button" class="linkbtn" data-pjop="${e.id}">${nomMat(e.materiau)} · ${e.libelle} · ${dmy(e.date)} · ${fmtC(e.montant)} F</button></li>`)}</ul></details>`})()}
     ${ch('rapNote','Note (facultatif)',html`<textarea id="rapNote" maxlength="1000" rows="3">${R.note}</textarea>`)}
-    <div class="row"><button class="btn small" type="submit">Enregistrer le rapport</button><button type="button" class="btn ghost small" data-rapfermer>Fermer</button><span class="hint" id="rapMsg" role="status"></span></div>
+    <div class="row"><button class="btn small" type="submit">Enregistrer le rapport</button><button type="button" class="btn ghost small" data-rapfermer>Fermer</button><button type="button" class="btn ghost small" data-rappdf>${icn('i-exporter')}<span>Exporter en PDF</span></button><span class="hint" id="rapMsg" role="status"></span></div>
   </form><div id="rapCorps">${rapportHtml(P,R)}</div>`}
 /* ================= devis d'un projet (24/12, demande de l'utilisateur) =================
    Un devis = des lignes (libellé, type, quantité, unité, prix unitaire) ; les prix se proposent d'après l'historique
@@ -266,7 +302,7 @@ function renderCarteProjet(){
     ${bud?html`<div class="pavance"><div class="pbar${P.dep>bud?' trop':''}" role="img" aria-label="${pc} % du budget dépensé"><span style="width:${Math.min(100,pc)}%"></span></div></div>`:''}
     <dl class="ckv">${kv('Budget',bud?fmtC(bud):brut('<span class="hint">non fixé</span>'))}${kv('Dépensé',html`${fmtC(P.dep)}${pc!==null?html` <span class="hint">(${pc} %)</span>`:''}`)}${bud?kv(resteB>=0?'Reste du budget':'Dépassement',html`<b>${fmtC(Math.abs(resteB))}</b>`,resteB<0?'warn':''):''}${C.length?[kv(html`Contrats (${C.length})`,fmtC(totC)),kv('Reste à payer',html`<b>${fmtC(resteC)}</b>`)]:''}${T.n?kv('Tâches faites',html`${T.faites} / ${T.n}`):''}${T.coutReste?kv('Coût estimé du reste',fmtC(T.coutReste)):''}${pj.debut?kv('Début',dmy(pj.debut)):''}${ech?kv(P.evt?'Fin':'Échéance',ech):''}${pj.avancement!==undefined&&pj.avancement!==''&&!P.evt?kv('Travaux réalisés',pj.avancement+' %'):''}${pj.responsable?kv('Responsable',html`${pj.responsable}${tel}`):''}</dl>
     ${pj.note?html`<p class="hint">${pj.note}</p>`:''}${bilan.length?html`<ul class="analyse">${bilan.map(t=>html`<li>${t}</li>`)}</ul>`:''}
-    <div class="row pjacts">${P.bien?(P.bien.vente?'':html`<button type="button" class="btn small" data-pjdep="${P.bien.id}" data-pjp="${pj.id}">${icn('i-plus')}<span>Investir</span></button>`):html`<button type="button" class="btn small" data-evdep="${pj.id}">${icn('i-plus')}<span>+ Dépense</span></button>`}<button type="button" class="btn ghost small" data-pjmod="${P.k}">${icn('i-crayon')}<span>Modifier le projet</span></button></div>
+    <div class="row pjacts">${P.bien?(P.bien.vente?'':html`<button type="button" class="btn small" data-pjdep="${P.bien.id}" data-pjp="${pj.id}">${icn('i-plus')}<span>Investir</span></button>`):html`<button type="button" class="btn small" data-evdep="${pj.id}">${icn('i-plus')}<span>+ Dépense</span></button><button type="button" class="btn small" data-evinv="${pj.id}">${icn('i-plus')}<span>Investir</span></button>`}<button type="button" class="btn ghost small" data-pjmod="${P.k}">${icn('i-crayon')}<span>Modifier le projet</span></button></div>
     ${P.bien?html`<h3 class="csous">${icn('i-contrat')}Contrats${C.length?html` (${C.length})`:''}</h3>
     ${C.length?html`<ul class="pctrs">${C.map(liC)}</ul>`:brut('<p class="hint">Aucun contrat : notez le prix convenu avec le maçon, le menuisier… ; chaque paiement lié au contrat fait baisser son reste.</p>')}
     ${ctrAjout&&!ctrModif?formC(null):html`<button type="button" class="btn ghost small" data-ctra>${icn('i-plus')}<span>Ajouter un contrat</span></button>`}`:''}
@@ -298,7 +334,19 @@ $('projetCorps').addEventListener('change',async ev=>{const c=ev.target.closest(
   catch(e){c.checked=!v;status('Non enregistré : '+e.message)}});
 $('projetCorps').addEventListener('input',ev=>{const li=ev.target.closest('.devl');
   if(li){if(ev.target.classList.contains('dlPU'))delete ev.target.dataset.auto;if(ev.target.classList.contains('dlQ'))ev.target.dataset.touche='1';majLigneDevis(li,ev.target.classList.contains('dlLib')?'lib':'');return}
-  const f=ev.target.closest('#rapForm');if(!f)return;const P=projetParCle(carteProjet);if(P)$('rapCorps').innerHTML=String(rapportHtml(P,lireRapport(f)))});
+  const f=ev.target.closest('#rapForm');if(!f)return;
+  const rk=ev.target.closest('[data-rk]');if(rk){const v=qteFrac(rk.value),o=rk.closest('li')&&rk.closest('li').querySelector('.rkv'),t=rk.value.trim();
+    if(o)o.textContent=!t?'':isNaN(v)?'illisible : écrivez 0,33 ou 1/3':/[\/¼½¾⅓⅔⅕⅛]/.test(t)?'≈ '+String(v).replace('.',','):''}
+  // 28/12 (« quand je note les éléments restants, ça saute ») : le bilan se refait après une courte pause, sans que la page
+  // bouge : hauteur du bilan gardée (pas de défilement forcé en bas de page), champ remis à la même place à l'écran
+  clearTimeout(rapMaj);rapMaj=setTimeout(()=>majBilanRapport(f,ev.target),300)});
+let rapMaj=0;
+function majBilanRapport(f,champ){const P=projetParCle(carteProjet),c=$('rapCorps');if(!P||!c||!f.isConnected)return;
+  const y=champ&&champ.isConnected?champ.getBoundingClientRect().top:null;c.style.minHeight=c.offsetHeight+'px';
+  c.innerHTML=String(rapportHtml(P,lireRapport(f)));
+  if(y!==null){const d=champ.getBoundingClientRect().top-y;if(Math.abs(d)>1)window.scrollBy(0,d)}}
+$('projetCorps').addEventListener('focusout',ev=>{const f=ev.target.closest('#rapForm');if(!f)return;
+  setTimeout(()=>{const c=$('rapCorps');if(c&&!f.contains(document.activeElement))c.style.minHeight=''},400)});
 $('projetCorps').addEventListener('change',ev=>{const li=ev.target.closest('.devl');if(!li)return;
   if(ev.target.classList.contains('dlMat')){ev.target.dataset.touche='1';majLigneDevis(li,'mat')}else if(ev.target.classList.contains('dlU'))majLigneDevis(li,'')});
 $('projetCorps').addEventListener('submit',async ev=>{
@@ -341,7 +389,12 @@ $('projetCorps').addEventListener('click',async ev=>{
   const dx=ev.target.closest('[data-devx]');
   if(dx){if(!dx.classList.contains('armed')){dx.classList.add('armed');dx.textContent='Retirer ?';return}const id=dx.dataset.devx;
     try{await changerProjet(carteProjet,p=>{p.devis=(p.devis||[]).filter(v=>v.id!==id);return p});status('Devis retiré.')}catch(e){status(e.message)}return}
-  if(ev.target.closest('[data-pjrap]')){rapOuvert=true;renderCarteProjet();const d=$('rapDate');if(d)d.focus({preventScroll:true});return}
+  if(ev.target.closest('[data-pjrap]')){
+    // 28/12 : ouvrir le rapport ne fait pas sauter la page : le titre « Rapport du projet » reste à la même place à l'écran
+    const titreRap=()=>[...$('projetCorps').querySelectorAll('h3.csous')].find(x=>x.textContent.includes('Rapport du projet')),h=titreRap()||ev.target.closest('[data-pjrap]'),y=h.getBoundingClientRect().top;
+    rapOuvert=true;renderCarteProjet();const h2=titreRap();
+    if(h2){const d=h2.getBoundingClientRect().top-y;if(Math.abs(d)>1)window.scrollBy(0,d)}const d=$('rapDate');if(d)d.focus({preventScroll:true});return}
+  if(ev.target.closest('[data-rappdf]')){exporterRapport(ev.target.closest('#rapForm'));return}
   if(ev.target.closest('[data-rapfermer]')){rapOuvert=false;renderCarteProjet();return}
   if(ev.target.closest('[data-ctra]')){ctrAjout=true;ctrModif=null;renderCarteProjet();const n=$('cNom');if(n)n.focus();return}
   if(ev.target.closest('[data-ctrano]')){const id=ctrModif;ctrAjout=false;ctrModif=null;renderCarteProjet();const a=$('projetCorps').querySelector(id?`[data-cmod="${CSS.escape(id)}"]`:'[data-ctra]');if(a)a.focus({preventScroll:true});return}
@@ -354,6 +407,7 @@ $('projetCorps').addEventListener('click',async ev=>{
   if(cx){if(!cx.classList.contains('armed')){cx.classList.add('armed');cx.textContent='Retirer ?';cx.setAttribute('aria-label',cx.getAttribute('aria-label')+' : confirmer');return}
     const id=cx.dataset.cx;try{await changerProjet(carteProjet,p=>{p.contrats=(p.contrats||[]).filter(c=>c.id!==id);return p});status('Contrat retiré.')}catch(e){status(e.message)}return}
   const d=ev.target.closest('[data-pjdep]');if(d){depenseProjet(d.dataset.pjdep,d.dataset.pjp,d.dataset.pjc);return}
+  const iv=ev.target.closest('[data-evinv]');if(iv){investirEvt(iv.dataset.evinv);return}
   const e=ev.target.closest('[data-evdep]');if(e){depenseEvt(e.dataset.evdep);return}
   const m=ev.target.closest('[data-pjmod]');if(m)modifierProjet(m.dataset.pjmod)});
 /* nommer le projet (07/12) */

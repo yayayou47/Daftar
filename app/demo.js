@@ -31,7 +31,7 @@
        vehicule: true, engin: 'voiture', vidange: {intervalle: 5000, dernier: 0, prochain: 0}},
       {id: 'yamaha', nom: 'Moto Yamaha', type: 'passif', date_achat: D0, prix_achat: 650000, poste: 'transport', mots: [], estimations: [],
        vehicule: true, engin: 'moto', vidange: {intervalle: 2000, dernier: 0, prochain: 0}},
-      {id: 'groupe', nom: 'Groupe électrogène 5 kVA', type: 'passif', date_achat: D0, prix_achat: 900000, poste: 'foyer', mots: [], estimations: [],
+      {id: 'groupe', nom: 'Groupe électrogène 5 kVA', type: 'passif', date_achat: D0, prix_achat: 900000, poste: 'loyer', mots: [], estimations: [],
        vehicule: true, engin: 'groupe', vidange: {intervalle: 250, dernier: 0, prochain: 0}},
       {id: 'villa', nom: 'Villa (construction)', type: 'actif', date_achat: D0, prix_achat: 3000000, poste: '', mots: ['ciment', 'brique', 'fer', 'sable', 'maçon', 'fondation', 'dalle', 'tôle', 'villa'], estimations: [],
        maison: true, projets: [   // plusieurs projets sur un bien, avec ce qui reste à faire (06/12)
@@ -45,7 +45,7 @@
           contrats: [{id: 'macon', nom: 'Maçon Adam Issa', montant: 450000, contact: '66 00 00 00'}, {id: 'menuisier', nom: 'Menuisier, porte et fenêtre', montant: 300000}],
           // devis à régler (24/12) : « Réglé » note ses lignes en une fois
           devis: [{id: 'toiture', nom: 'Toiture', fournisseur: 'Quincaillerie Ali', date: D0, lignes: [
-            {libelle: 'tôles nervurées', materiau: 'tole', quantite: 12, unite: 'u', pu: 13500}, {libelle: 'chevrons', materiau: 'bois', quantite: 8, unite: 'u', pu: 7000},
+            {libelle: 'tôles nervurées', materiau: 'tole_nervuree', quantite: 12, unite: 'u', pu: 13500}, {libelle: 'chevrons', materiau: 'chevron', quantite: 8, unite: 'u', pu: 7000},
             {libelle: 'clous de 8 cm', materiau: 'quincaillerie', quantite: 2, unite: 'kg', pu: 1500}]}],
           taches: [{id: 't8', texte: 'Briques', fait: true}, {id: 't9', texte: 'Ciment et fer', fait: false, cout: 250000}, {id: 't10', texte: 'Porte et fenêtre', fait: false, cout: 200000}]}]},
     ];
@@ -107,7 +107,7 @@
       if (jour === 3) op({date, montant: 15000, libelle: 'recharge mobile money', nature: 'virement', compte: 'banque', vers: 'mobile'});
       // dépenses courantes
       if (jour === 5) dep(date, 60000, 'contribution loyer', 'loyer');
-      if (dow === 3 || dow === 6) dep(date, arr(entre(6000, 18000), 500), pick(['marché', 'vivres', 'riz et huile', 'viande', 'poisson', 'légumes']), 'foyer');
+      if (dow === 3 || dow === 6) dep(date, arr(entre(6000, 18000), 500), pick(['marché', 'vivres', 'riz et huile', 'viande', 'poisson', 'légumes']), 'alimentation');
       if (rnd() < .6) dep(date, arr(entre(1000, 3500), 250), pick(['dej', 'café', 'jus', 'repas']), 'repas');
       if (rnd() < .3) dep(date, arr(entre(500, 2000), 250), pick(['taxi', 'transport', 'clando']), 'transport');
       if (dow === 1 && solde.mobile > 3000) op({date, montant: pick([2000, 3000, 5000]), libelle: 'crédit téléphone mobile', nature: 'depense', compte: 'mobile', categorie: 'tel'});
@@ -128,8 +128,8 @@
       if (k >= 12 && jour === 18 && solde.banque > 450000) {
         const lib = pick(['ciment villa', 'brique villa', 'fer à béton villa', 'sable villa', 'main d\'oeuvre maçon villa', 'tôle villa']);
         // type de matériau et quantité (22/12) : prix unitaire fixe, sans tirage de plus (la suite des tirages ne change pas)
-        const MAT_DEMO = {'ciment villa': ['ciment', 'sac', 5000], 'brique villa': ['brique', 'u', 250], 'fer à béton villa': ['fer', 'barre', 4000],
-          'sable villa': ['sable', 'benne', 60000], 'tôle villa': ['tole', 'u', 6500]}[lib];
+        const MAT_DEMO = {'ciment villa': ['ciment', 'sac', 5000], 'brique villa': ['brique', 'u', 250], 'fer à béton villa': ['fer8', 'barre', 4000],
+          'sable villa': ['sable_moyen', 'benne', 60000], 'tôle villa': ['tole_nervuree', 'u', 6500]}[lib];
         const montant = arr(entre(150000, 400000), 5000);
         op({date, montant, libelle: lib, nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'construction',
           ...(MAT_DEMO ? {materiau: MAT_DEMO[0], quantite: Math.max(1, Math.round(montant / MAT_DEMO[2])), unite: MAT_DEMO[1]} : {})});
@@ -139,7 +139,7 @@
         if (e.id === 'mariage-awa') { dep(date, 200000, 'dot mariage', 'aides', 'banque', {evenement: e.id}); dep(date, 60000, 'tenue mariage', 'perso', 'especes', {evenement: e.id}); dep(date, 40000, 'cadeau mariage', 'aides', 'especes', {evenement: e.id}); }
         if (e.id === 'mission-dakar') { op({date, montant: 450000, libelle: 'frais de mission dakar', nature: 'revenu', compte: 'banque', cat_revenu: 'mission', evenement: e.id});
           dep(date, 250000, 'billet avion dakar', 'transport', 'banque', {evenement: e.id}); dep(date, 150000, 'hôtel dakar', 'autre', 'banque', {evenement: e.id}); }
-        if (e.id === 'bapteme') { dep(date, 90000, 'mouton baptême', 'foyer', 'especes', {evenement: e.id}); dep(date, 45000, 'repas baptême', 'repas', 'especes', {evenement: e.id}); }
+        if (e.id === 'bapteme') { dep(date, 90000, 'mouton baptême', 'cadeaux', 'especes', {evenement: e.id}); dep(date, 45000, 'repas baptême', 'repas', 'especes', {evenement: e.id}); }
       }
     }
     // prêts (dates fixes dans la période)

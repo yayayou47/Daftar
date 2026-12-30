@@ -104,7 +104,7 @@ class Parite(unittest.TestCase):
                 self.assertEqual(js[i]["ok"], json.loads(json.dumps(p["ok"])))
 
     def test_nettoyer_cas_limites(self):
-        base = {"date": "2026-11-20", "montant": 1500, "libelle": "pain", "nature": "depense", "compte": "especes", "categorie": "foyer",
+        base = {"date": "2026-11-20", "montant": 1500, "libelle": "pain", "nature": "depense", "compte": "especes", "categorie": "alimentation",
                 "cree": "2026-11-20T08:00:00Z"}   # sans cree, chaque côté prend l'heure du moment
         variantes = [
             {}, {"montant": 0}, {"montant": -5}, {"montant": "abc"}, {"montant": "1500"}, {"montant": 1500.5}, {"montant": 1e13},
@@ -120,8 +120,8 @@ class Parite(unittest.TestCase):
             {"montant_devise": 12.5}, {"montant_devise": "12,5"}, {"montant_devise": -3}, {"montant_devise": 0}, {"montant_vers": 20},
             {"nature": "virement", "vers": "banque", "montant_devise": 10, "montant_vers": 15.25}, {"nature": "virement", "vers": "banque", "montant_vers": "x"},
             # dettes (2026-12-02)
-            {"nature": "dette", "personne": "Boutique Halima", "categorie": "foyer", "echeance": "2027-01-31"},
-            {"nature": "dette", "personne": "Ali", "recu": True, "categorie": "foyer"}, {"nature": "dette", "personne": ""},
+            {"nature": "dette", "personne": "Boutique Halima", "categorie": "alimentation", "echeance": "2027-01-31"},
+            {"nature": "dette", "personne": "Ali", "recu": True, "categorie": "alimentation"}, {"nature": "dette", "personne": ""},
             {"nature": "dette", "personne": "Ali", "echeance": "31/01/2027"}, {"nature": "dette", "personne": "Ali", "recu": "oui"},
             {"nature": "dette", "personne": "Ali", "categorie": "inconnu"}, {"dette": "a1b2c3d4e5f6"}, {"dette": "a b"},
             {"dette": 12}, {"nature": "paiement", "dette": "a1b2c3d4e5f6"}, {"nature": "paiement"}, {"nature": "paiement", "dette": ""},
@@ -177,13 +177,13 @@ class Parite(unittest.TestCase):
         postes = copy.deepcopy(prm["postes"])
         corps = [
             {"postes": postes[:-1] + [{"id": "sport", "label": "Sport", "couleur": "#123456", "mots": ["foot", "sport"]}] + postes[-1:]},
-            {"postes": [p for p in postes if p["id"] != "repas"], "deplacer": {"repas": "foyer"}},
+            {"postes": [p for p in postes if p["id"] != "repas"], "deplacer": {"repas": "alimentation"}},
             {"postes": [p for p in postes if p["id"] != "repas"]},
             {"postes": [{**postes[0], "label": postes[1]["label"]}] + postes[1:]},
             {"postes": [{**p, "pour": {"sante": "moi", "voiture": "n'importe quoi", "foyer": ""}.get(p["id"], p.get("pour"))} for p in postes]},
             {"postes": [{**postes[0], "id": "mauvais id !"}] + postes[1:]},
-            {"budgets": {"foyer": 150000, "inconnu": 5, "loyer": 0}},
-            {"budgets": {"foyer": "abc"}},
+            {"budgets": {"alimentation": 150000, "inconnu": 5, "loyer": 0}},
+            {"budgets": {"alimentation": "abc"}},
             {"comptes": prm["comptes"] + [{"id": "coffre", "nom": "Coffre", "type": "epargne", "mots": [], "releves": [{"date": "2026-11-01", "solde": 5000}]}]},
             {"comptes": [c for c in prm["comptes"] if c["id"] != "mobile"]},
             # devise d'un compte (04/12) : code de 3 lettres (minuscules acceptées), XAF = rien, code invalide refusé
@@ -256,6 +256,13 @@ class Parite(unittest.TestCase):
             {"evenements": prm["evenements"][:1]},
             {"programmees": prm["programmees"] + [{"id": "interets", "libelle": "Intérêts", "nature": "revenu", "mode": "interets",
                                                    "compte": "epargne", "cat_revenu": "interets", "periode": 6, "jour": 31, "debut": "2026-01-01"}]},
+            # échéances remises à plus tard (30/12) : doublon (la dernière gagne), ignorée, dates invalides, valeurs mal formées
+            *[{"programmees": [{**prm["programmees"][0], "ignorees": ["2026-10-30"], "reports": t}]} for t in (
+                [{"echeance": "2026-11-30", "jusqua": "2026-12-01"}, {"echeance": "2026-09-30", "jusqua": "2026-10-02"},
+                 {"echeance": "2026-11-30", "jusqua": "2026-12-03"}],
+                [{"echeance": "2026-10-30", "jusqua": "2026-11-01"}, {"echeance": "2026-11-30", "jusqua": "2026-11-30"},
+                 {"echeance": "30/11/2026", "jusqua": "2026-12-01"}, {"echeance": "2026-11-30"}, None, [], "x", 3],
+                [], None, "oui", {"echeance": "2026-11-30"}, 5)],
             {"origine": True},
         ]
         appels = [{"fn": "regler", "args": [CARNET, c]} for c in corps]
@@ -313,6 +320,27 @@ class Parite(unittest.TestCase):
         self.assertNotIn("erreur", attendu[0])
         self.assertIn("erreur", attendu[7])
         self.comparer(appels, attendu, "rapport")
+
+    def test_investissement_d_un_projet_sans_bien(self):
+        # 28/12 : un investissement peut viser un projet sans bien (événement) au lieu d'un bien ; sans l'un ni l'autre, refusé ;
+        # projet inconnu refusé ; avec un bien, le projet sans bien est gardé en plus ; mêmes résultats et messages
+        base = {"date": "2026-11-20", "montant": 50000, "libelle": "inscription colloque", "nature": "investissement", "compte": "banque", "cree": "2026-11-20T08:00:00Z"}
+        docs = [{**base, "evenement": "mission-dakar"}, {**base}, {**base, "evenement": "inconnu"}, {**base, "bien": "villa", "evenement": "mission-dakar"},
+                {**base, "bien": "", "evenement": "mission-dakar"}, {**base, "nature": "cession", "evenement": "mission-dakar"}]
+        js = node([{"fn": "nettoyer", "args": [x, PARTAGE]} for x in docs])["res"]
+        res = []
+        for i, x in enumerate(docs):
+            p = py(serveur.nettoyer, x, self.demo)
+            self.assertEqual("erreur" in js[i], "erreur" in p, x)
+            self.assertEqual(js[i].get("erreur", js[i].get("ok")), p.get("erreur", json.loads(json.dumps(p.get("ok")))))
+            res.append(p)
+        self.assertEqual(res[0]["ok"]["evenement"], "mission-dakar")
+        self.assertNotIn("bien", res[0]["ok"])
+        self.assertIn("erreur", res[1])
+        self.assertIn("erreur", res[2])
+        self.assertEqual((res[3]["ok"]["bien"], res[3]["ok"]["evenement"]), ("villa", "mission-dakar"))
+        self.assertNotIn("erreur", res[4])
+        self.assertIn("erreur", res[5])
 
     def test_devis_d_un_projet(self):
         # devis d'un projet (24/12) : mêmes résultats et messages ; un devis dont des achats sont notés ne se retire pas
@@ -389,9 +417,9 @@ class Parite(unittest.TestCase):
         # retour en arrière par type de réglage (2026-12-01) : historique construit par serveur.py, puis mêmes retours des deux côtés
         d = copy.deepcopy(self.demo)
         prm = d["parametres"]
-        serveur.regler(d, {"postes": [p for p in prm["postes"] if p["id"] != "repas"], "deplacer": {"repas": "foyer"}})
+        serveur.regler(d, {"postes": [p for p in prm["postes"] if p["id"] != "repas"], "deplacer": {"repas": "alimentation"}})
         serveur.regler(d, {"foyers": [{**prm["foyers"][0], "nom": "Maison A"}]})
-        serveur.regler(d, {"budgets": {"foyer": 50000}})
+        serveur.regler(d, {"budgets": {"alimentation": 50000}})
         n = len(d["historique"])
         corps = [{"retablir_sections": {"postes": n - 3}}, {"retablir_sections": {"foyers": n - 2, "budgets": n - 1}},
                  {"retablir_sections": {}}, {"retablir_sections": {"postes": n}}, {"retablir_sections": {"postes": -1}},

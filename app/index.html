@@ -111,7 +111,8 @@
   </section>
   <div class="alerte prog-bandeau" id="progBandeau" hidden role="status">
     <div><b id="progN"></b> <span class="hint" id="progDet"></span>
-      <div class="row" style="margin-top:6px"><button class="btn" type="button" id="progVoir">Vérifier et confirmer</button></div></div>
+      <div class="row" style="margin-top:6px"><button class="btn" type="button" id="progVoir">Vérifier et confirmer</button><button class="btn ghost" type="button" id="progTard" aria-expanded="false" aria-controls="progChoix">Plus tard</button></div>
+      <div class="row" id="progChoix" hidden style="margin-top:6px" role="group" aria-label="Remettre à plus tard"><span class="hint">Me le rappeler :</span><button class="btn ghost small" type="button" data-tard="1">Dans 1 jour</button><button class="btn ghost small" type="button" data-tard="2">Dans 2 jours</button><button class="btn ghost small" type="button" data-tard="3">Dans 3 jours</button></div></div>
   </div>
   <div class="alerte" id="majBandeau" hidden role="status"><div><b>Une nouvelle version de Daftar est prête.</b>
     <div class="row" style="margin-top:6px"><button class="btn" type="button" id="majRecharger">Recharger</button><button class="btn ghost" type="button" id="majPlusTard">Plus tard</button></div></div></div>
@@ -449,6 +450,7 @@
     <div id="progBox" hidden style="display:flex;flex-direction:column;gap:12px">
     <div class="phead"><h3 class="sub">Opérations programmées</h3><span class="hint">Frais de tenue de compte, abonnements, intérêts</span></div>
     <details class="aide"><summary>Comment ça marche ?</summary><div class="hint">Chaque échéance passée est <b>proposée à confirmer</b> (bandeau en haut de l'écran), jamais enregistrée seule. Le jour 30 ou 31 devient le dernier jour des mois plus courts. « Intérêts du compte » propose le solde du compte à l'échéance × son taux (réglé dans Comptes et biens) ; vous corrigez avec le montant du relevé.</div></details>
+    <div class="row" id="progRemises" hidden><span class="hint" id="progRemisesTxt"></span><button class="btn ghost small" type="button" id="progRemisesVoir">Confirmer maintenant</button></div>
     <div id="progList" class="evlist"></div>
     <div class="row"><button class="btn ghost" type="button" id="progAdd">+ Frais ou abonnement</button><button class="btn ghost" type="button" id="progAddInt">+ Intérêts d'un compte</button><button class="btn" type="button" id="progSave">Enregistrer</button><span id="progMsg" class="muted" role="status"></span></div>
     </div>
@@ -573,9 +575,10 @@ SOFTWARE.</pre></details>
 </dialog>
 <dialog id="dlgProg" class="confirm large" aria-labelledby="dlgProgTitre">
   <h3 id="dlgProgTitre">Opérations programmées à confirmer</h3>
-  <p class="hint">Rien n'est enregistré sans vous : cochez, corrigez la date ou le montant si le relevé diffère, puis enregistrez. « Ignorer » écarte l'échéance pour de bon (frais non prélevés ce mois-là).</p>
+  <p class="hint">Rien n'est enregistré sans vous : cochez, corrigez la date ou le montant si le relevé diffère, puis enregistrez. « Plus tard » remet les cochées de 1 à 3 jours ; « Ignorer » écarte l'échéance pour de bon (frais non prélevés ce mois-là).</p>
   <div id="dlgProgList" class="evlist"></div>
-  <div class="row"><button class="btn" id="dlgProgOk" type="button">Enregistrer les cochées</button><button class="btn ghost" id="dlgProgIgn" type="button">Ignorer les cochées</button><button class="btn ghost" id="dlgProgNon" type="button">Plus tard</button><span id="dlgProgMsg" class="muted" role="status"></span></div>
+  <div class="row"><button class="btn" id="dlgProgOk" type="button">Enregistrer les cochées</button><button class="btn ghost" id="dlgProgIgn" type="button">Ignorer les cochées</button><button class="btn ghost" id="dlgProgTard" type="button" aria-expanded="false" aria-controls="dlgProgChoix">Plus tard</button><button class="btn ghost" id="dlgProgNon" type="button">Fermer</button><span id="dlgProgMsg" class="muted" role="status"></span></div>
+  <div class="row" id="dlgProgChoix" hidden style="margin-top:6px" role="group" aria-label="Remettre à plus tard"><span class="hint">Me rappeler les cochées :</span><button class="btn ghost small" type="button" data-tard="1">Dans 1 jour</button><button class="btn ghost small" type="button" data-tard="2">Dans 2 jours</button><button class="btn ghost small" type="button" data-tard="3">Dans 3 jours</button></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastTxt"></span><button type="button" class="btn ghost" id="toastBtn">Annuler</button><button type="button" class="mini" id="toastX" aria-label="Fermer">✕</button></div>
 <dialog id="dlgVente" class="confirm" aria-labelledby="venteTitre">

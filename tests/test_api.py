@@ -69,7 +69,7 @@ class Api(unittest.TestCase):
                 return e.code, texte.decode("utf-8", "replace")
 
     def op(self, **k):
-        base = {"date": "2026-11-20", "montant": 1500, "libelle": "pain", "nature": "depense", "compte": "especes", "categorie": "foyer"}
+        base = {"date": "2026-11-20", "montant": 1500, "libelle": "pain", "nature": "depense", "compte": "especes", "categorie": "alimentation"}
         base.update(k)
         return base
 
@@ -128,13 +128,13 @@ class Api(unittest.TestCase):
         self.assertEqual(self.req("POST", "/api/corbeille", {"action": "vider"})[0], 200)
         self.assertEqual(self.req("GET", "/api/corbeille")[1]["operations"], [])
         self.req("POST", "/api/corbeille", {"action": "delai", "jours": 30})
-        self.assertEqual(self.req("PUT", "/api/parametres", {"budgets": {"foyer": 40000}})[0], 200)
+        self.assertEqual(self.req("PUT", "/api/parametres", {"budgets": {"alimentation": 40000}})[0], 200)
         h = self.req("GET", "/api/historique")[1]
         self.assertTrue(all(set(x) == {"date", "resume", "n", "sections"} for x in h))
         self.assertEqual(h[-1]["sections"], ["budgets"])
         code, _ = self.req("PUT", "/api/parametres", {"retablir_sections": {"budgets": len(h) - 1}})
         self.assertEqual(code, 200)
-        self.assertNotIn("foyer", self.donnees()["parametres"]["budgets"])
+        self.assertNotIn("alimentation", self.donnees()["parametres"]["budgets"])
         self.assertEqual(self.req("PUT", "/api/parametres", {"retablir_sections": {"budgets": 999}})[0], 400)
 
     def test_importer(self):
@@ -274,7 +274,7 @@ class Api(unittest.TestCase):
     def test_corps_de_mauvaise_forme(self):
         # 2026-11-27 : une liste envoyée à /api/reclasser donnait une erreur 500 ; tout corps mal formé est refusé (400)
         avant = self.fichier()
-        for methode, chemin, corps in [("POST", "/api/reclasser", [{"id": "x", "categorie": "foyer"}]),
+        for methode, chemin, corps in [("POST", "/api/reclasser", [{"id": "x", "categorie": "alimentation"}]),
                                        ("POST", "/api/reclasser", {"changements": ["x"]}),
                                        ("POST", "/api/reclasser", {"changements": {"id": "x"}}),
                                        ("PUT", "/api/parametres", [{"postes": []}]),

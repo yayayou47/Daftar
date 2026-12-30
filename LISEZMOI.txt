@@ -431,13 +431,31 @@ couleurs, « dont … du commun »). Chaque ligne montre aussi son évolution
 en % par rapport au mois ou à l'année d'avant (à la même date si la
 période est en cours). Un tableau croise les membres et les postes (santé,
 transport, habillement, coiffure…), commun réparti compris.
+En bas, « En dehors du foyer » ramène les dépenses de la période qui ne
+vont à personne du foyer : hors foyer (postes généraux comme voiture,
+loyer, aides, et dépenses sans foyer coché) et à préciser (poste sans
+destination, aucune personne choisie), poste par poste, avec la moyenne par
+mois en vue Année, la part de vos dépenses et l'évolution ; toucher un
+poste ouvre son journal. « Préciser pour qui » liste les dépenses à
+préciser : un toucher sur Moi, Commun, un membre ou Hors foyer
+l'enregistre. En vue Année, deux tableaux mois par mois : celui de chaque
+foyer (une ligne par membre et pour vous, total du foyer) et celui des
+dépenses en dehors du foyer ; toucher un mois l'ouvre.
+Pour qui : avec un foyer déclaré, les vues Mois et Année montrent en tête
+des dépenses par poste une barre Foyer · Moi · Hors foyer · À préciser
+(en % des dépenses courantes ; la toucher ouvre la vue Foyer), puis les
+postes groupés selon ces quatre destinations. Dans Une opération, « Pour »
+reprend le choix de la dernière dépense au même libellé.
 Dans « Dépenses par poste », toucher un poste (Foyer, Santé…) montre en
-tête du journal le coût de chaque membre pour ce poste, foyer par foyer,
+tête du journal, dans une carte repliée (la toucher pour la déplier), le coût de chaque membre pour ce poste, foyer par foyer,
 du plus cher au moins cher, avec sa part du foyer en % ; le commun du
 poste est réparti à parts égales entre les membres. « Moi » regroupe vos dépenses pour vous-même. Toucher une ligne
 ouvre son journal. Un membre montre sa part propre (hors commun) et sa part du
 commun. « Moi » (chef de famille) est membre de chaque foyer : sa part y est de
-vos dépenses divisées par le nombre de foyers, comptée dans le total du foyer. Les foyers et leurs membres se déclarent dans Données et
+vos dépenses divisées par le nombre de foyers, comptée dans le total du foyer.
+Vos dépenses y sont mises en commun : ajoutées au commun du foyer, elles se
+partagent avec lui entre les membres (poids 1/nombre de membres) et vous (poids
+1/nombre de foyers × 1/nombre de membres). Les foyers et leurs membres se déclarent dans Données et
 réglages › Foyers (prénom, rôle, date de naissance facultative, autres mots
 qui désignent le membre).
 
@@ -492,6 +510,14 @@ pas dans le prix moyen. Dès qu'un type est choisi, Quantité, Prix unitaire
 et Prix total s'affichent l'un sous l'autre : la quantité × le prix unitaire
 donne le prix total (le montant), et le prix total ÷ la quantité donne le prix
 unitaire. Le tableau « Matériaux achetés » est replié : touchez-le pour le voir.
+Types précis : fer à béton de 6, 8, 10 ou 12 mm, fer lisse de 6 mm ;
+lambourde, chevron, planche (5,6 à 5,8 m) ; sable fin, moyen grain, gros
+grain ; remblai sablé, remblai argileux ; tôle nervurée (5,8 × 0,9 m), tôle
+ondulée (2 à 6 m × 0,9 à 1 m) ; briquaillons à part des briques :
+  16500 6 fers de 8 mm           → Fer à béton 8 mm, 6 barres
+  45000 remblai sablé            → Remblai sablé
+  27000 2 tôles nervurées        → Tôle nervurée, 2 pièces
+Sans précision (« sable », « fer »), le type général reste (« non précisé »).
 
 Rapport du projet (carte d'un projet › « Faire le rapport du projet ») : estimez
 ce qui reste de chaque matériau acheté (briques, sable, tôles…), la surface
@@ -499,6 +525,18 @@ construite et une note. Le rapport calcule le coût réel estimé (dépensé + r
 dû aux contrats − valeur des restes, qui se réutilisent ailleurs) sans changer
 les achats, le coût au m², ce qui a été utilisé, la répartition par catégorie,
 l'écart au budget, les écarts de prix d'un même article et la durée.
+Le tableau du rapport montre tous les matériaux achetés, type par type, même
+ceux notés sans quantité (comptés pour leur montant).
+Un reste peut s'écrire en fraction : « 1/3 » d'un sac se lit 0,33, « 2 1/2 »
+se lit 2,5 ; le clavier Daftar a alors une touche « / » à la place de « − ».
+Un achat noté sans quantité n'a pas de reste à estimer : la liste repliée
+« achats sans quantité notée », sous les restes, l'ouvre pour la noter.
+« Exporter en PDF » (sous le rapport, ou dans son formulaire) crée un fichier
+PDF du rapport : bilan, matériaux, contrats, dépensé par catégorie,
+remarques et note. Sur le téléphone, le fichier se partage (WhatsApp,
+Fichiers…).
+Un complément de prix (« complément », « différence », « échange ») noté sans
+quantité est compris dans le prix moyen de son matériau.
 Il signale aussi les matériaux habituels d'un chantier qui ne sont pas notés
 (gravier, eau, électricité…) et les devis encore à régler.
 
@@ -566,6 +604,11 @@ description, statut, dates et budget ; ses dépenses sont exceptionnelles
 (rien n'est acheté qui reste) ; « + Dépense » sur sa ligne les rattache, et
 la ligne montre le dépensé face au budget. Il a la même carte de suivi,
 avec ses tâches.
+Un projet sans bien reçoit aussi des investissements (formation, dossier
+de promotion…) : « Investir » sur sa ligne ou sur sa carte ouvre Une
+opération en Investissement, Bien « aucun bien : projet sans bien », et le
+projet choisi. Ils comptent dans son dépensé face au budget et dans
+« Investi » ; aucun bien n'en prend la valeur.
 
 
 9. CORRIGER, ANNULER, EXPORTER
@@ -789,8 +832,10 @@ abonnements (montant fixe, chaque mois, trimestre…), intérêts d'un compte
 compte, prochaine échéance) ; « Modifier » ouvre ses champs, « Enregistrer »
 la garde et la referme en ligne. Chaque échéance passée s'annonce par un bandeau
 « … à confirmer » : on coche, on corrige la date ou le montant d'après le
-relevé, puis « Enregistrer » ; « Ignorer » écarte une échéance non
-prélevée. Rien n'est enregistré seul. Le 30 ou le 31 devient le dernier jour
+relevé, puis « Enregistrer » ; « Plus tard » (bandeau ou fenêtre) remet le
+rappel de 1, 2 ou 3 jours, sur le téléphone comme sur l'ordinateur (l'onglet
+« Programmées » permet de confirmer avant) ; « Ignorer » écarte une échéance
+non prélevée. Rien n'est enregistré seul. Le 30 ou le 31 devient le dernier jour
 des mois plus courts.
 
 Relevé bancaire (onglet « Relevé bancaire ») : choisissez le PDF ou une
@@ -965,3 +1010,8 @@ Heure d'un solde noté : l'historique d'un compte montre l'heure de chaque solde
 noté. « Modifier » permet de la donner ou de la corriger : les opérations du
 même jour notées plus tard comptent après ce solde ; sans heure, il compte après
 toutes les opérations du jour.
+
+Pour qui (Une opération) : touchez un foyer, puis cochez dans son menu « Tous
+(commun) », des membres ou « Moi » (chef de famille), seul ou avec des membres.
+Aucun foyer coché : dépense faite ailleurs. Les postes par défaut ne comptent
+plus de poste « Foyer » : le foyer se déclare dans Données et réglages › Foyers.

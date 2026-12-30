@@ -96,6 +96,16 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
         const fait=!!(tache()||{}).fait;$('projetRetour').click();await pause();
         diag.push('projet : '+JSON.stringify({seule,ajout:!!t,fait,retour:!carteProjet,msg:(document.querySelector('#projetCorps .ptmsg')||{}).textContent}));
         if(seule&&(MODE_DEMO||(t&&fait))&&!carteProjet&&!$('biensHub').hidden)vu.push('projetCarte')}}}
+    // rapport (28/12) : l'ouvrir ne fait pas sauter la page (titre à la même place) ; noter un reste « 1/3 » se lit 0,33 et ne fait pas
+    // bouger le champ à l'écran
+    {const k='b:villa:chambre';if(BIEN.villa){ouvrirProjet(k);await pause();const b=document.querySelector('#projetCorps [data-pjrap]');
+      if(b){const tr=()=>[...document.querySelectorAll('#projetCorps h3.csous')].find(x=>x.textContent.includes('Rapport du projet'));
+        tr().scrollIntoView({block:'center'});const y0=tr().getBoundingClientRect().top;b.click();await pause();const y1=tr().getBoundingClientRect().top;
+        const i=document.querySelector('#rapForm [data-rk]');if(i){i.focus();const z0=i.getBoundingClientRect().top;i.value='1/3';i.dispatchEvent(new Event('input',{bubbles:true}));
+          await pause();await pause();await pause();const z1=i.getBoundingClientRect().top,R=lireRapport($('rapForm')),v=Object.values(R.restes)[0];
+          diag.push('rapport : '+JSON.stringify({y0,y1,z0,z1,v,info:i.closest('li').querySelector('.rkv').textContent}));
+          if(Math.abs(y1-y0)<2&&Math.abs(z1-z0)<2&&v===0.33)vu.push('rapportStable')}
+        const fe=document.querySelector('#projetCorps [data-rapfermer]');if(fe)fe.click();await pause()}}}
     // devis (24/12) : « Nouveau devis » propose type et prix d'après le libellé et l'historique ; « Réglé » note toutes les lignes
     // au journal du projet (écriture : mode ordinateur seulement)
     {const k='b:villa:chambre';if(BIEN.villa){ouvrirProjet(k);await pause();const n=document.querySelector('#projetCorps [data-devn]');
@@ -110,6 +120,12 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
         diag.push('règlement : '+JSON.stringify({notes:notes(),msg:($('drMsg')||{}).textContent}));
         if(notes()===3&&all.filter(e=>e.devis==='toiture').every(e=>e.materiau&&e.quantite>0&&e.projet==='chambre')&&document.querySelector('#projetCorps .tagc.ok'))vu.push('devisRegle')}}
       carteProjet=null;render()}}
+    // pour qui (26/12) : barre en tête des postes (Mois) ; vue Foyer, « À préciser » : un toucher règle « pour » (ordinateur)
+    {$('aFin').click();await pause();$('vMois').click();await pause();if(document.querySelector('#bars [data-foyvue]')&&document.querySelector('#bars .bargrp'))vu.push('pourQui');
+     view='foyer';foyMode='annee';render();await pause();if(document.querySelector('#foyBody .foymm'))vu.push('foyMoisParMois');
+     const b=document.querySelector('#foyBody [data-prec][data-pp="aucun"]'),e=b&&all.find(x=>x.id===b.dataset.prec);
+     if(b&&!MODE_DEMO){b.click();for(let i=0;i<20&&destDe(all.find(x=>x.id===e.id))!=='hors';i++)await pause();if(destDe(all.find(x=>x.id===e.id))==='hors')vu.push('preciser')}
+     diag.push('préciser : '+JSON.stringify({e:!!e,b:!!b}));view='mois';render();await pause()}
     // repères de vidange : dans Engins, pour l'engin affiché
     document.getElementById('aVeh').click();await pause();document.getElementById('vidModif').click();await pause();
     if(!document.getElementById('vidPanel').hidden&&document.getElementById('sInt').value)vu.push('vidange');
@@ -178,14 +194,15 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
       // « Tous les enfants » : tous les enfants du foyer, parts égales
       const te=document.querySelector('#fPour [data-enfants]');if(te){te.checked=true;te.dispatchEvent(new Event('change',{bubbles:true}));await pause();
         const E=F.membres.filter(x=>x.role==='enfant').map(x=>x.id);if(JSON.stringify(pourEffectif())===JSON.stringify(E))vu.push('enfants')}
-      // toucher « Moi » une deuxième fois le décoche : dépense faite ailleurs
-      document.querySelector('#fPour [data-p="moi"]').click();await pause();const m1=JSON.stringify(pourEffectif());
-      document.querySelector('#fPour [data-p="moi"]').click();await pause();if(m1==='["moi"]'&&JSON.stringify(pourEffectif())==='["aucun"]'&&!document.querySelector('#fPour [aria-pressed="true"]'))vu.push('decoche');
+      // « Moi » (25/12) : plus de puce ; une case du menu du foyer, avec les membres ; toucher le foyer actif décoche tout
+      const cm=document.querySelector('#fPour [data-moi]');if(cm&&!document.querySelector('#fPour [data-p="moi"]')){cm.checked=true;cm.dispatchEvent(new Event('change',{bubbles:true}));await pause();
+        const m1=pourEffectif();const fb=document.querySelector('#fPour [data-p="'+F.id+'"]');fb.click();await pause();
+        if(m1[0]==='moi'&&m1.length>1&&JSON.stringify(pourEffectif())==='["aucun"]'&&!document.querySelector('#fPour [aria-pressed="true"]'))vu.push('decoche')}
       resetForm();
-      // dépense générale (voiture) : boutons Moi et foyer affichés, aucun coché ; on peut cocher
+      // dépense générale (voiture) : puces des foyers affichées, aucune cochée ; on peut cocher
       document.getElementById('fLib').value='lavage voiture';document.getElementById('fLib').dispatchEvent(new Event('input'));await pause();
-      const bm=document.querySelector('#fPour [data-p="moi"]');if(bm&&!document.querySelector('#fPour [aria-pressed="true"]')){bm.click();await pause();
-        if(JSON.stringify(pourEffectif())==='["moi"]')vu.push('pourReplie')}resetForm()}
+      const bm=document.querySelector('#fPour [data-p="'+F.id+'"]');if(bm&&!document.querySelector('#fPour [aria-pressed="true"]')&&!document.querySelector('#fPour [data-p="moi"]')){bm.click();await pause();
+        if(JSON.stringify(pourEffectif())===JSON.stringify([F.id]))vu.push('pourReplie')}resetForm()}
     // corbeille : une opération supprimée y va ; « Rétablir » la remet (même identifiant) ; « Annuler » aussi
     // (E/S réelles, serveur ou IndexedDB : on attend les promesses de la page, pas des pauses, qui filent en temps virtuel)
     // Mode ordinateur seulement (01/12) : dans la démo, chaque écriture réécrit les 3 ans simulés dans IndexedDB ; sur la
@@ -197,11 +214,11 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
      if(bouton()&&all.length===n0-1){await corbAgir(CORBE[+bouton().dataset.cr],'retablir');   // l'action du bouton, attendue (E/S réelles)
        if(all.some(x=>x.id===e.id)&&!CORBE.some(x=>x.id===e.id))vu.push('corbeille')}
      // retour en arrière : seul le dernier changement est affiché ; « Rétablir… » propose les types de réglages
-     await api.params({budgets:{...budgets,foyer:12345}});await renderHistorique();
+     await api.params({budgets:{...budgets,alimentation:12345}});await renderHistorique();
      if(document.querySelectorAll('#histList .histrow').length===1&&document.getElementById('retBtn')){document.getElementById('retBtn').click();
        const c=document.querySelector('#retChoix input[value="budgets"]');
        if(document.getElementById('dlgRet').open&&c){c.click();if(!document.getElementById('retOk').disabled){await retablirSections({budgets:+c.dataset.i});document.getElementById('dlgRet').close();
-         if(!budgets.foyer||budgets.foyer!==12345)vu.push('retablirType')}}}
+         if(!budgets.alimentation||budgets.alimentation!==12345)vu.push('retablirType')}}}
      await api.del(e.id);await api.retablir(e);await pause();if(all.filter(x=>x.id===e.id).length===1&&all.length===n0)vu.push('annulerSup')}
     // prêts (02/12, carte 03/12) : toucher une ligne ouvre la CARTE (seule à l'écran, aucun champ ne prend le focus) ;
     // « Rembourser » : récapitulatif à confirmer, noté au nom de la personne ; « Retour » ramène au tableau
@@ -222,16 +239,16 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
     // dettes (02/12) : achat à crédit inscrit (aucun compte ne bouge, patrimoine net en moins) ; « Payer » note une DÉPENSE
     // liée à la dette ; réglée : étiquette « Réglée » dans la carte et au journal, ligne dans l'historique
     if(!MODE_AUTONOME){const P0=patrimoine(),s0=etatCompte(CPT.especes).solde;
-     const d=await api.add({date:today,montant:150000,libelle:'frigo à crédit',nature:'dette',personne:'Boutique Essai',categorie:'foyer',compte:'especes',cree:new Date().toISOString()});
+     const d=await api.add({date:today,montant:150000,libelle:'frigo à crédit',nature:'dette',personne:'Boutique Essai',categorie:'alimentation',compte:'especes',cree:new Date().toISOString()});
      render();await pause();const P1=patrimoine(),s1=etatCompte(CPT.especes).solde;
      const tr=document.querySelector('#dettesList tr[data-ouvre="'+d.id+'"]');
      diag.push('dette : '+JSON.stringify({net:P0.net-P1.net,det:P1.det,solde:s1-s0,ligne:!!tr}));
      if(tr&&P0.net-P1.net===150000&&s1===s0){tr.click();await pause();const f=document.querySelector('#creditCorps .pretform');
-       if(f&&f.querySelector('#prP')&&f.querySelector('#prP').value==='foyer'&&cfa(f.querySelector('#prM').value)===150000){await confirmer(f);
+       if(f&&f.querySelector('#prP')&&f.querySelector('#prP').value==='alimentation'&&cfa(f.querySelector('#prM').value)===150000){await confirmer(f);
          const x=all[all.length-1],P2=patrimoine();
          const tag=/Réglée/.test(document.getElementById('creditCorps').textContent);
          document.getElementById('creditRetour').click();await pause();await pause();
-         if(x.nature==='depense'&&x.dette===d.id&&x.categorie==='foyer'&&P2.det===P0.det&&tag&&document.querySelector('#dettesList .pretshist tr.solde'))vu.push('dette');
+         if(x.nature==='depense'&&x.dette===d.id&&x.categorie==='alimentation'&&P2.det===P0.det&&tag&&document.querySelector('#dettesList .pretshist tr.solde'))vu.push('dette');
          await api.del(x.id)}}
      await api.del(d.id);render()}
     // journal (02/12) : « Rembourser » sur la ligne d'un prêt encore dû ouvre sa carte
@@ -241,6 +258,16 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
       if(b){b.click();await pause();if(view==='patrimoine'&&carteCredit&&document.querySelector('#creditCorps .pretform'))vu.push('journalCredit');
         document.getElementById('creditRetour').click();await pause();await pause()}
       filtre='';view='mois';render()}}
+    // programmées (30/12) : « Plus tard » › « Dans 2 jours » dans le bandeau ; il disparaît, l'onglet Programmées compte les
+    // échéances remises et « Confirmer maintenant » les rouvre ; dans la fenêtre, seules les cochées sont remises
+    if(!MODE_AUTONOME){const $i=i=>document.getElementById(i),n=aConfirmer().length,att=async f=>{for(let i=0;i<40&&!f();i++)await pause()};
+     $i('progTard').click();const choix=!$i('progChoix').hidden;$i('progChoix').querySelector('[data-tard="2"]').click();await att(()=>$i('progBandeau').hidden);
+     const cache=$i('progBandeau').hidden&&PROGS.some(p=>p.reports.some(r=>r.jusqua===addJ(today,2))),compte=!$i('progRemises').hidden;
+     $i('progRemisesVoir').click();await pause();const ouvert=$i('dlgProg').open&&progListe.length===n;
+     $i('dlgProgList').querySelectorAll('[data-i]').forEach((c,i)=>{c.checked=i===0});$i('dlgProgTard').click();$i('dlgProgChoix').querySelector('[data-tard="3"]').click();
+     await att(()=>!$i('dlgProg').open);const trois=PROGS.flatMap(p=>p.reports).filter(r=>r.jusqua===addJ(today,3)).length;
+     diag.push('plus tard : '+JSON.stringify({n,choix,cache,compte,ouvert,trois}));
+     if(n&&choix&&cache&&compte&&ouvert&&trois===1)vu.push('plusTard')}
     // logo : retour à l'accueil (Mes finances, vue Mois)
     document.getElementById('aVeh').click();await pause();document.getElementById('logoAccueil').click();await pause();
     if(view==='mois'&&vueFin==='mois')vu.push('logoAccueil');
@@ -322,9 +349,9 @@ class Navigateur(unittest.TestCase):
         self.assertIn("logoAccueil", b["vu"], "le logo ne ramène pas à l'accueil")
         b_diag = b.get("diag")
         if not autonome:   # corbeille et retour par type : mode ordinateur seulement (voir le parcours)
-            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel", "devisRegle"):
+            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel", "devisRegle", "preciser", "plusTard"):
                 self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b.get("diag")))
-        for etape in ("hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "projetCarte", "devisPrix", "histCompte", "litres"):
+        for etape in ("pourQui", "foyMoisParMois", "hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "projetCarte", "rapportStable", "devisPrix", "histCompte", "litres"):
             self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b_diag))
 
     def test_ordinateur(self):

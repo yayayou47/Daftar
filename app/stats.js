@@ -451,6 +451,57 @@ document.addEventListener('click',ev=>{if(!ev.target.closest('.expmenu'))fermerM
 
 /* enregistrer un fichier produit par la page : navigateur = téléchargement ; APK Android (Capacitor, qui ne gère pas
    les téléchargements) = fichier temporaire puis menu « Partager » (Drive, WhatsApp, Fichiers…) */
+/* ================= PDF simple (28/12, demande de l'utilisateur : exporter le rapport d'un projet) =================
+   Sans bibliothèque : A4, polices standard Helvetica (WinAnsi : accents français, ², ×, « ») ; titres, paires
+   intitulé/valeur, tableau, paragraphes à puces, pages ajoutées au besoin, pied de page numéroté. Marche aussi dans l'APK
+   (pas d'impression du navigateur) : le fichier part par enregistrerFichier. */
+const PDF_L=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+const PDF_W={'\u20ac':0x80,'\u2026':0x85,'\u2018':0x91,'\u2019':0x92,'\u201c':0x93,'\u201d':0x94,'\u2022':0x95,'\u2013':0x96,'\u2014':0x97,'\u0153':0x9c,'\u0152':0x8c,'\u2212':0x2d,'\u2248':0x7e,'\u202f':0xa0,'\u2009':0x20,'\u00a0':0xa0,'\u2264':0x3c,'\u2265':0x3e,'\u2192':0x3e};
+function pdfOctets(t){let o='';for(const c of String(t).normalize('NFC')){const k=c.charCodeAt(0);o+=String.fromCharCode(PDF_W[c]!==undefined?PDF_W[c]:k<256?k:0x3f)}return o}
+function pdfLargeur(t,taille,gras){let w=0;for(const c of pdfOctets(t)){const k=c.charCodeAt(0);
+  const base=k>=32&&k<127?k:(c.normalize('NFD').charCodeAt(0)<127&&k>=0xc0?c.normalize('NFD').charCodeAt(0):0);w+=base>=32&&base<127?PDF_L[base-32]:556}
+  return w*taille/1000*(gras?1.06:1)}
+function pdfCoupe(t,larg,taille,gras){const mots=String(t).split(/ +/),L=[];let l='';
+  for(const m of mots){const e=l?l+' '+m:m;if(l&&pdfLargeur(e,taille,gras)>larg){L.push(l);l=m}else l=e}if(l||!L.length)L.push(l);return L}
+function creerPdf(titreDoc){const W=595.28,H=841.89,M=42,pages=[];let c=null,y=0;
+  const esc=t=>pdfOctets(t).replace(/[\\()]/g,x=>'\\'+x);
+  const nouvelle=()=>{c=[];pages.push(c);y=H-M};
+  const place=h=>{if(!c||y-h<M+24)nouvelle()};
+  const texte=(x,yy,t,taille=10,gras=false,gris=false)=>{c.push(`BT ${gris?'0.38 g ':''}/${gras?'F2':'F1'} ${taille} Tf ${x.toFixed(2)} ${yy.toFixed(2)} Td (${esc(t)}) Tj ET${gris?' 0 g':''}`)};
+  const trait=(x1,yy,x2,g=0.75,e=0.5)=>c.push(`${g} G ${e} w ${x1.toFixed(2)} ${yy.toFixed(2)} m ${x2.toFixed(2)} ${yy.toFixed(2)} l S 0 G`);
+  const D={largeur:W-2*M,
+    titre(t,taille=16){place(taille+10);for(const l of pdfCoupe(t,W-2*M,taille,true)){place(taille+4);y-=taille;texte(M,y,l,taille,true);y-=4}y-=4},
+    intertitre(t){place(40);y-=8;y-=12;texte(M,y,t,12,true);y-=3;trait(M,y,W-M);y-=8},
+    ligne(t,taille=10,gris=false){for(const l of pdfCoupe(t,W-2*M,taille)){place(taille+4);y-=taille;texte(M,y,l,taille,false,gris);y-=3.5}},
+    paires(L){const lg=Math.max(...L.map(([a])=>pdfLargeur(a,10)))+14;for(const [a,b,gras] of L){place(15);y-=11;texte(M,y,a,10,false,true);texte(M+lg,y,b,10,!!gras);y-=4}y-=4},
+    puces(L){for(const t of L){const ls=pdfCoupe(t,W-2*M-14,10);ls.forEach((l,i)=>{place(14);y-=10;if(!i)texte(M+2,y,'\u2022',10);texte(M+14,y,l,10);y-=3.5});y-=3}},
+    /* tableau : cols [{t, l (largeur relative), d (à droite)}], lignes = tableaux de textes ; titres répétés sur chaque page */
+    tableau(cols,lignes){const tot=cols.reduce((a,x)=>a+x.l,0),ws=cols.map(x=>x.l/tot*(W-2*M)),xs=ws.map((w,i)=>M+ws.slice(0,i).reduce((a,v)=>a+v,0));
+      const cellule=(t,i,taille,gras)=>pdfCoupe(t,ws[i]-6,taille,gras);
+      const tete=()=>{const cs=cols.map((x,i)=>cellule(x.t,i,8.5,true)),h=Math.max(...cs.map(z=>z.length))*10+4;place(h+16);
+        cs.forEach((z,i)=>z.forEach((l,j)=>{const xx=cols[i].d?xs[i]+ws[i]-3-pdfLargeur(l,8.5,true):xs[i]+3;texte(xx,y-9-j*10,l,8.5,true)}));y-=h;trait(M,y,W-M,0.3,0.8)};
+      tete();
+      for(const r of lignes){const cs=r.map((t,i)=>cellule(t,i,9,false)),h=Math.max(...cs.map(z=>z.length))*11+5;
+        if(y-h<M+24){nouvelle();tete()}
+        cs.forEach((z,i)=>z.forEach((l,j)=>{const xx=cols[i].d?xs[i]+ws[i]-3-pdfLargeur(l,9):xs[i]+3;texte(xx,y-10-j*11,l,9)}));y-=h;trait(M,y,W-M)}
+      y-=10},
+    espace(h=8){y-=h},
+    blob(){const n=pages.length,objs=[];const pied=`${titreDoc} · Daftar · ${dmy(today)}`;
+      pages.forEach((p,i)=>{c=p;texte(M,M-10,pied,8,false,true);const pg=`page ${i+1} / ${n}`;texte(W-M-pdfLargeur(pg,8),M-10,pg,8,false,true)});
+      objs[1]='<< /Type /Catalog /Pages 2 0 R >>';
+      objs[3]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+      objs[4]='<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+      const kids=[];pages.forEach((p,i)=>{const po=5+2*i,co=po+1,flux=p.join('\n');kids.push(po+' 0 R');
+        objs[po]=`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${co} 0 R >>`;
+        objs[co]=`<< /Length ${flux.length} >>\nstream\n${flux}\nendstream`});
+      objs[2]=`<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${n} >>`;
+      objs.push(`<< /Title (${esc(titreDoc)}) /Producer (Daftar) >>`);const info=objs.length-1;
+      let out='%PDF-1.4\n%\xe2\xe3\xcf\xd3\n';const off=[];
+      for(let k=1;k<objs.length;k++){off[k]=out.length;out+=`${k} 0 obj\n${objs[k]}\nendobj\n`}
+      const xr=out.length;out+=`xref\n0 ${objs.length}\n0000000000 65535 f \n`+off.slice(1).map(o=>String(o).padStart(10,'0')+' 00000 n \n').join('');
+      out+=`trailer\n<< /Size ${objs.length} /Root 1 0 R /Info ${info} 0 R >>\nstartxref\n${xr}\n%%EOF\n`;
+      const b=new Uint8Array(out.length);for(let k=0;k<out.length;k++)b[k]=out.charCodeAt(k)&255;return new Blob([b],{type:'application/pdf'})}};
+  nouvelle();return D}
 async function enregistrerFichier(nom,blob){
   const C=window.Capacitor,P=C&&C.Plugins;
   if(C&&C.isNativePlatform&&C.isNativePlatform()&&P&&P.Filesystem&&P.Share){

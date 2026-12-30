@@ -119,21 +119,40 @@ function prochaineEcheance(p){const l=echeances(p,iso(new Date(new Date().getFul
 function soldeAu(c,date){const rel=[...(c.releves||[])].filter(r=>r.date<=date).sort((a,b)=>a.date<b.date?-1:1).pop(),d0=rel?rel.date:'';
   return (rel?rel.solde:0)+all.filter(e=>apresReleve(e,rel)&&e.date<=date).reduce((s,e)=>s+effetD(e,c.id),0)}   // dans la devise du compte
 function montantProg(p,date){if(p.mode!=='interets')return p.montant;const c=CPT[p.compte];if(!c||c.taux==null)return 0;return Math.max(0,Math.round(soldeAu(c,date)*c.taux/100*(c.devise?devInfo(c.devise).taux||1:1)))}
-function aConfirmer(){const faites=new Set(all.filter(e=>e.prog).map(e=>e.prog+'|'+e.prog_date));
-  return PROGS.flatMap(p=>echeances(p,today).filter(d=>!faites.has(p.id+'|'+d)&&!p.ignorees.includes(d)).map(d=>({p,date:d,montant:montantProg(p,d)})))}
-function majBandeauProg(){const l=ready?aConfirmer():[];$('progBandeau').hidden=!l.length;if(!l.length)return;
+/* Plus tard (30/12, demande de l'utilisateur) : une échéance remise de 1 à 3 jours n'est plus annoncée avant ce jour ;
+   gardé dans les réglages (reports), donc commun au téléphone et à l'ordinateur. tout = avec celles remises à plus tard */
+const remiseAu=(p,d)=>{const r=(p.reports||[]).find(r=>r.echeance===d);return r&&r.jusqua>today?r.jusqua:''};
+function aConfirmer(tout){const faites=new Set(all.filter(e=>e.prog).map(e=>e.prog+'|'+e.prog_date));
+  return PROGS.flatMap(p=>echeances(p,today).filter(d=>!faites.has(p.id+'|'+d)&&!p.ignorees.includes(d)&&(tout||!remiseAu(p,d))).map(d=>({p,date:d,montant:montantProg(p,d)})))}
+async function reporterProg(l,n){
+  const au=addJ(today,n),ech={};l.forEach(x=>(ech[x.p.id]=ech[x.p.id]||[]).push(x.date));
+  await api.params({programmees:PROGS.map(p=>!ech[p.id]?p:{...p,reports:p.reports.filter(r=>r.jusqua>today&&!ech[p.id].includes(r.echeance)).concat(ech[p.id].map(echeance=>({echeance,jusqua:au})))})});
+  await charger();status(`${l.length} échéance${l.length>1?'s':''} remise${l.length>1?'s':''} au ${dmy(au)}.`);
+}
+function montrerPlusTard(b,choix,oui){$(choix).hidden=!oui;$(b).setAttribute('aria-expanded',String(oui))}
+function majRemises(){const n=ready?aConfirmer(true).filter(x=>remiseAu(x.p,x.date)).length:0;$('progRemises').hidden=!n;
+  if(n)$('progRemisesTxt').textContent=`${n} échéance${n>1?'s':''} remise${n>1?'s':''} à plus tard.`}
+function majBandeauProg(){majRemises();const l=ready?aConfirmer():[];$('progBandeau').hidden=!l.length;if(!l.length)return;
   $('progN').textContent=`${l.length} opération${l.length>1?'s':''} programmée${l.length>1?'s':''} à confirmer`;
   const noms=[...new Set(l.map(x=>x.p.libelle))];$('progDet').textContent=noms.slice(0,3).join(' · ')+(noms.length>3?' …':'')}
 let progListe=[];
-function ouvrirProg(){
-  progListe=aConfirmer().sort((a,b)=>a.date<b.date?-1:1);if(!progListe.length)return;
+function ouvrirProg(tout){
+  progListe=aConfirmer(tout).sort((a,b)=>a.date<b.date?-1:1);if(!progListe.length)return;
   $('dlgProgList').innerHTML=progListe.map((x,i)=>`<div class="pgrow"><input type="checkbox" checked data-i="${i}" aria-label="Retenir ${esc(x.p.libelle)} du ${dmy(x.date)}">
-    <span class="pgl">${esc(x.p.libelle)} <span class="hint">${NAT[x.p.nature].l.toLowerCase()} · ${esc(nomCpt(x.p.compte))} · échéance du ${dmy(x.date)}${x.p.mode==='interets'?' · intérêts calculés : solde × '+String(CPT[x.p.compte]?.taux).replace('.',',')+' %':''}</span></span>
+    <span class="pgl">${esc(x.p.libelle)} <span class="hint">${NAT[x.p.nature].l.toLowerCase()} · ${esc(nomCpt(x.p.compte))} · échéance du ${dmy(x.date)}${remiseAu(x.p,x.date)?' · remise au '+dmy(remiseAu(x.p,x.date)):''}${x.p.mode==='interets'?' · intérêts calculés : solde × '+String(CPT[x.p.compte]?.taux).replace('.',',')+' %':''}</span></span>
     <span class="pgf"><input type="date" value="${x.date}" data-d="${i}" aria-label="Date"><input inputmode="numeric" value="${x.montant||''}" data-m="${i}" aria-label="Montant en FCFA" placeholder="montant FCFA"></span></div>`).join('');
-  $('dlgProgMsg').textContent='';$('dlgProg').showModal();
+  $('dlgProgMsg').textContent='';montrerPlusTard('dlgProgTard','dlgProgChoix',false);$('dlgProg').showModal();
 }
 function progCoches(){return progListe.map((x,i)=>({...x,ok:$('dlgProgList').querySelector(`[data-i="${i}"]`).checked,d:$('dlgProgList').querySelector(`[data-d="${i}"]`).value,m:Math.round(num($('dlgProgList').querySelector(`[data-m="${i}"]`).value))})).filter(x=>x.ok)}
-$('progVoir').onclick=ouvrirProg;
+$('progVoir').onclick=()=>ouvrirProg();
+$('progRemisesVoir').onclick=()=>ouvrirProg(true);
+$('progTard').onclick=()=>montrerPlusTard('progTard','progChoix',$('progChoix').hidden);
+$('dlgProgTard').onclick=()=>montrerPlusTard('dlgProgTard','dlgProgChoix',$('dlgProgChoix').hidden);
+$('progChoix').onclick=async ev=>{const b=ev.target.closest('[data-tard]');if(!b)return;   // bandeau : toutes les échéances annoncées
+  try{await reporterProg(aConfirmer(),+b.dataset.tard);montrerPlusTard('progTard','progChoix',false)}catch(e){status(e.message)}};
+$('dlgProgChoix').onclick=async ev=>{const b=ev.target.closest('[data-tard]');if(!b)return;   // fenêtre : les cochées
+  const l=progCoches();if(!l.length){$('dlgProgMsg').textContent='Rien de coché.';return}
+  try{await reporterProg(l,+b.dataset.tard);$('dlgProg').close()}catch(e){$('dlgProgMsg').textContent=e.message}};
 $('dlgProgNon').onclick=()=>$('dlgProg').close();
 $('dlgProgOk').onclick=async()=>{
   const l=progCoches();if(!l.length){$('dlgProgMsg').textContent='Rien de coché.';return}
@@ -155,7 +174,7 @@ let progDirty=false;
 function progRow(p){
   const cls=p.nature==='revenu'?REVENUS.map(r=>`<option value="${r.id}"${r.id===p.cat_revenu?' selected':''}>${esc(r.label)}</option>`).join(''):optsPostes(p.categorie||'autre');
   const nx=prochaineEcheance(p);
-  return `<div class="evrow" data-id="${p.id||''}" data-ign="${esc(JSON.stringify(p.ignorees||[]))}"><input class="pLib" value="${esc(p.libelle||'')}" placeholder="Frais de tenue de compte…" aria-label="Libellé" maxlength="200" style="flex:3 1 16em;font-weight:600">
+  return `<div class="evrow" data-id="${p.id||''}" data-ign="${esc(JSON.stringify(p.ignorees||[]))}" data-rep="${esc(JSON.stringify(p.reports||[]))}"><input class="pLib" value="${esc(p.libelle||'')}" placeholder="Frais de tenue de compte…" aria-label="Libellé" maxlength="200" style="flex:3 1 16em;font-weight:600">
     <select class="pNat" aria-label="Nature"><option value="depense"${p.nature!=='revenu'?' selected':''}>Dépense</option><option value="revenu"${p.nature==='revenu'?' selected':''}>Revenu</option></select>
     <select class="pMode" aria-label="Montant"><option value="fixe"${p.mode!=='interets'?' selected':''}>montant fixe</option><option value="interets"${p.mode==='interets'?' selected':''}>intérêts du compte</option></select>
     ${p.mode==='interets'?'<span class="hint">montant calculé à chaque échéance</span>':`<input class="pMt" inputmode="numeric" value="${p.montant||''}" placeholder="montant FCFA" aria-label="Montant en FCFA" style="flex:0 1 8em">`}
@@ -172,7 +191,7 @@ function lireProg(r){return {id:r.dataset.id,libelle:r.querySelector('.pLib').va
   montant:r.querySelector('.pMt')?Math.round(num(r.querySelector('.pMt').value))||0:0,compte:r.querySelector('.pCpt').value,
   categorie:r.querySelector('.pNat').value==='depense'?r.querySelector('.pCls').value:'',cat_revenu:r.querySelector('.pNat').value==='revenu'?r.querySelector('.pCls').value:'',
   periode:+r.querySelector('.pPer').value,jour:parseInt(r.querySelector('.pJour').value,10)||1,debut:r.querySelector('.pDeb').value,fin:r.querySelector('.pFin').value,
-  actif:r.querySelector('.pAct').checked,ignorees:JSON.parse(r.dataset.ign||'[]')}}
+  actif:r.querySelector('.pAct').checked,ignorees:JSON.parse(r.dataset.ign||'[]'),reports:JSON.parse(r.dataset.rep||'[]')}}
 /* en lignes (09/12, demande de l'utilisateur) : chaque opération programmée se lit en une ligne ; « Modifier » ouvre ses
    champs, « Enregistrer » / « Annuler » sous la ligne ouverte ; une ligne ajoutée s'ouvre directement */
 function resumeProg(r){const p=lireProg(r),c=CPT[p.compte],nx=prochaineEcheance(p);
@@ -219,7 +238,7 @@ function evtRow(x){const used=x.id&&utiliseEvt(x.id),ch=(l,h,c='')=>`<label clas
     </fieldset>
     <div class="bSup2"><button type="button" class="btn ghost small danger" data-x ${used?'disabled title="Événement utilisé : impossible à supprimer"':''}>✕ Supprimer</button></div></div>`}
 /* dépensé (dépenses rattachées, net des revenus rattachés non compris) face au budget */
-function etatEvt(id){const ops=all.filter(e=>e.evenement===id),dep=sum(ops.filter(e=>e.nature==='depense')),ent=sum(ops.filter(e=>e.nature==='revenu'));
+function etatEvt(id){const ops=all.filter(e=>e.evenement===id),dep=sum(ops.filter(e=>e.nature==='depense'||e.nature==='investissement')),ent=sum(ops.filter(e=>e.nature==='revenu'));   // 28/12 : dépensé = dépenses + investissements
   const b=(EVT[id]||{}).budget||0;return {dep,ent,n:ops.length,budget:b,pc:b>0?dep/b*100:null}}
 function revRow(r){const used=r.id&&utiliseRev(r.id),autre=r.id==='autre';
   return `<div class="evrow" data-id="${r.id||''}"><input class="rNom" value="${esc(r.label||'')}" placeholder="Nom du type" aria-label="Nom du type de revenu" maxlength="60">
@@ -245,6 +264,11 @@ $('pjAddLibre').onclick=()=>ajouterEvt({type:'projet',statut:'etude',debut:today
 function depenseEvt(id){if(!EVT[id])return;nouveauJour();resetForm();navEtape(()=>{saisieSeule=true;view='donnees';showTab('tOne');render()});
   $('fNat').value='depense';touched.nat=true;majChamps();$('fEvt').value=id;touched.evt=true;majChamps();
   const E=etatEvt(id);$('addMsg').textContent=`Dépense de « ${EVT[id].nom} » : exceptionnelle, hors dépenses courantes.${E.budget?` Déjà dépensé ${fmtC(E.dep)} FCFA sur un budget de ${fmtC(E.budget)} FCFA.`:''}`;
+  window.scrollTo({top:0,behavior:'instant'});$('fAmt').focus()}
+// investissement d'un projet sans bien (28/12, demande de l'utilisateur) : nature Investissement, aucun bien, le projet choisi
+function investirEvt(id){if(!EVT[id])return;nouveauJour();resetForm();navEtape(()=>{saisieSeule=true;view='donnees';showTab('tOne');render()});
+  $('fNat').value='investissement';touched.nat=true;majChamps();$('fBien').value='';touched.bien=true;$('fEvt').value=id;touched.evt=true;majChamps();
+  const E=etatEvt(id);$('addMsg').textContent=`Investissement de « ${EVT[id].nom} » (projet sans bien).${E.budget?` Déjà dépensé ${fmtC(E.dep)} FCFA sur un budget de ${fmtC(E.budget)} FCFA.`:''}`;
   window.scrollTo({top:0,behavior:'instant'});$('fAmt').focus()}
 $('evtList').addEventListener('click',ev=>{const d=ev.target.closest('[data-evdep]');if(d){ev.stopPropagation();depenseEvt(d.dataset.evdep)}});
 $('revAdd').onclick=()=>{const l=$('revList'),a=l.querySelector('.evrow[data-id="autre"]');a.insertAdjacentHTML('beforebegin',revRow({courant:false}));ficher(a.previousElementSibling,resumeRev,true);a.previousElementSibling.querySelector('.rNom').focus();evtDirty=true};

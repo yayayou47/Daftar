@@ -122,7 +122,8 @@ TYPES_EVENEMENT = tuple(REGLES["types_evenement"])   # app/regles.js
 
 # Opérations programmées (frais fixes, abonnements, intérêts) : rien n'est enregistré seul ; la page propose chaque
 # échéance passée à confirmer. Une opération confirmée porte prog (id) et prog_date (échéance) ; une échéance
-# ignorée est notée dans « ignorees ». mode « interets » : montant = solde du compte × taux du compte.
+# ignorée est notée dans « ignorees » ; une échéance remise à plus tard (30/12) dans « reports » [{echeance, jusqua}] :
+# elle n'est plus proposée avant « jusqua ». mode « interets » : montant = solde du compte × taux du compte.
 PERIODES_PROG = tuple(REGLES["periodes_prog"])   # app/regles.js
 
 
@@ -1013,9 +1014,14 @@ def nettoyer(doc, d):
             out["recu"] = True          # emprunt : l'argent est entré sur « compte »
         elif doc.get("categorie") in ids_postes(d):
             out["categorie"] = doc["categorie"]   # achat à crédit : poste de la dépense au moment du paiement
+    elif nature == "investissement" and doc.get("bien") in (None, "") and doc.get("evenement"):
+        # investissement d'un projet sans bien (28/12, demande de l'utilisateur : formation, dossier de promotion…) : le
+        # projet (événement) suffit, sans bien ; la sortie compte dans « Investi », aucun bien n'en prend la valeur
+        if doc["evenement"] not in ids_de(d, "evenements"):
+            raise ValueError("Projet inconnu : %s" % doc["evenement"])
     elif nature in ("investissement", "cession"):
         if doc.get("bien") not in ids_de(d, "biens"):
-            raise ValueError("Choisissez le bien concerné par l'investissement." if nature == "investissement" else "Choisissez le bien vendu.")
+            raise ValueError("Choisissez le bien ou le projet concerné par l'investissement." if nature == "investissement" else "Choisissez le bien vendu.")
         out["bien"] = doc["bien"]
         if doc.get("achat") is True and nature == "investissement":
             # achat du bien lui-même (2026-12-01, demande de l'utilisateur) : la sortie d'argent du prix d'achat, notée au
@@ -1076,10 +1082,11 @@ def nettoyer(doc, d):
                 raise ValueError("Membre du foyer inconnu : %s" % p)
             if p not in vus:
                 vus.append(p)
-        if len(vus) > 1 and any(connus[p] in ("foyer", "moi", "aucun") for p in vus):
-            raise ValueError("Une dépense pour vous, commune au foyer ou faite ailleurs ne vise pas en plus un membre.")
+        # « moi » peut aller avec des membres (25/12 : Moi, chef de famille, se coche parmi les membres d'un foyer)
+        if len(vus) > 1 and any(connus[p] in ("foyer", "aucun") for p in vus):
+            raise ValueError("Une dépense commune au foyer ou faite ailleurs ne vise pas en plus un membre.")
         out["pour"] = vus
-    if nature in ("depense", "revenu") and doc.get("evenement"):
+    if nature in ("depense", "revenu", "investissement") and doc.get("evenement"):
         if doc["evenement"] not in ids_de(d, "evenements"):
             raise ValueError("Événement inconnu : %s" % doc["evenement"])
         out["evenement"] = doc["evenement"]
@@ -1206,6 +1213,18 @@ def nettoyer_evenements(liste, d):
     return out
 
 
+def nettoyer_reports(liste, ignorees):
+    """Échéances remises à plus tard : une date de rappel par échéance (la dernière donnée), 60 au plus."""
+    out = {}
+    for r in liste if isinstance(liste, list) else []:
+        if not isinstance(r, dict):
+            continue
+        e, j = str(r.get("echeance") or ""), str(r.get("jusqua") or "")
+        if RE_DATE.match(e) and RE_DATE.match(j) and j > e and e not in ignorees:
+            out[e] = j
+    return [{"echeance": e, "jusqua": out[e]} for e in sorted(out)][-60:]
+
+
 def nettoyer_programmees(liste, d):
     out, vus = [], set()
     comptes = {c["id"]: c for c in d.get("parametres", {}).get("comptes", [])} or {"especes": {}}
@@ -1236,6 +1255,9 @@ def nettoyer_programmees(liste, d):
              "debut": debut, "fin": fin, "actif": x.get("actif") is not False,
              "montant": montant_positif(x.get("montant") or 0, "Montant de %s" % lib, zero=(mode == "interets")),
              "ignorees": sorted({str(v) for v in (x.get("ignorees") or []) if RE_DATE.match(str(v))})[-60:]}
+        reports = nettoyer_reports(x.get("reports"), p["ignorees"])
+        if reports:
+            p["reports"] = reports
         if nature == "depense":
             p["categorie"] = x.get("categorie") if x.get("categorie") in ids_postes(d) else "autre"
         else:
@@ -1623,7 +1645,7 @@ def nettoyer_biens(liste, d):
                             and o.get("bien") == bid and o.get("projet")} - pids)
         if orphelins:
             raise ValueError("Impossible de retirer un projet de %s qui a des investissements : %s" % (nom, ", ".join(orphelins)))
-    manquants = ({o.get("bien") for o in d.get("operations", []) if o.get("nature") in ("investissement", "cession")}
+    manquants = ({o.get("bien") for o in d.get("operations", []) if o.get("nature") in ("investissement", "cession") and o.get("bien")}
                  | {o.get("vehicule") for o in d.get("operations", []) if o.get("vehicule")}) - vus
     if manquants:
         raise ValueError("Impossible de supprimer un bien qui a des investissements : %s" % ", ".join(sorted(manquants)))

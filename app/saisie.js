@@ -8,8 +8,9 @@ let touched={};  // champs réglés à la main : la reconnaissance du libellé n
 function fillSelects(){
   const keep=id=>$(id).value;
   const v={nat:keep('fNat'),cpt:keep('fCpt'),cat:keep('fCat'),vers:keep('fVers'),bien:keep('fBien')};
+  const sansBien=$('fBien').options.length>0&&$('fBien').value==='';   // « aucun bien : projet sans bien » choisi (28/12) : gardé
   $('fNat').innerHTML=optsNat(v.nat||'depense');$('fCpt').innerHTML=optsComptes(v.cpt||'especes');
-  $('fCat').innerHTML=optsPostes(CAT[v.cat]?v.cat:'autre');$('fVers').innerHTML=optsComptes(v.vers);$('fBien').innerHTML=optsBiens(v.bien);
+  $('fCat').innerHTML=optsPostes(CAT[v.cat]?v.cat:'autre');$('fVers').innerHTML=optsComptes(v.vers);$('fBien').innerHTML=optsBiens(v.bien)+(EVTS.some(estProjetLibre)?'<option value="">— aucun bien : projet sans bien —</option>':'');$('fBien').value=sansBien&&EVTS.some(estProjetLibre)?'':v.bien||(BIENS[0]||{}).id||'';
   $('dlPers').innerHTML=creances().map(c=>`<option value="${esc(c.nom)}">`).join('');
   const mt=$('fMat').value,mu=$('fMatU').value;$('fMat').innerHTML=`<option value="">— aucun —</option>`+MATERIAUX.map(m=>`<option value="${m.id}">${esc(m.label)}</option>`).join('');$('fMat').value=mt;
   $('fMatU').innerHTML=Object.entries(UNITES_MAT).map(([id,u])=>`<option value="${id}">${esc(u.pl)}</option>`).join('');$('fMatU').value=UNITES_MAT[mu]?mu:'sac';
@@ -29,20 +30,26 @@ const pourEffectif=()=>pourSel||pourAuto||pourDe({nature:'depense',categorie:$('
 /* Champ « Pour » (2026-11-27, demande de l'utilisateur) : Moi | Foyer 1 | Foyer 2… ; un foyer choisi ouvre son menu
    déroulant : « Tous (commun) » ou un ou plusieurs de ses membres (épouse, enfants…), cochés (parts égales). */
 let pourOuvert=false;
-const foyerDe=p=>p.length?(FOYER[p[0]]?p[0]:(MEMBRE[p[0]]||{}).foyer||''):'';
+// foyer affiché : celui du 1er foyer ou membre choisi ; « Moi » (chef de famille, membre de chaque foyer, 25/12) : le foyer
+// dont le menu a été ouvert en dernier (pourFoyerVu), sinon le premier
+let pourFoyerVu='';
+const foyerDe=p=>{const x=p.find(i=>i!=='moi');if(x)return FOYER[x]?x:(MEMBRE[x]||{}).foyer||'';return p.includes('moi')&&FOYERS.length?(FOYER[pourFoyerVu]?pourFoyerVu:FOYERS[0].id):''};
 function renderPour(){if($('wPour').hidden)return;const p=pourEffectif(),fo=foyerDe(p),F=FOYER[fo];
-  // boutons Moi et foyers toujours visibles (demande du 28/11) : dépense générale = aucun coché ; on coche ou décoche
-  const chip=(id,lab)=>`<button type="button" data-p="${id}" aria-pressed="${id==='moi'?p.includes('moi'):id===fo}">${esc(lab)}</button>`;
-  let h=`<div class="chips">${chip('moi','Moi')}${FOYERS.map(f=>chip(f.id,f.nom)).join('')}</div>`;
-  // rien de coché : dépense faite ailleurs (ni pour vous ni pour un foyer) — on décoche en touchant le choix actif
-  if(!p.includes('moi')&&!F)h+=`<span class="hint">${(CAT[$('fCat').value]||{}).pour==='general'&&!pourSel?'Dépense générale : ':''}aucun coché, dépense faite ailleurs (ni pour vous ni pour un foyer).</span>`;
-  if(F){const mb=p.filter(x=>MEMBRE[x]),tous=!mb.length;
-    const lab=tous?'Tous (commun)':/^tous les enfants/.test(libellePour(mb))?`Tous les enfants (${mb.length})`:mb.map(x=>MEMBRE[x].nom).join(', ')+(mb.length>1?` (${mb.length})`:'');
+  // puces des foyers toujours visibles (demande du 28/11 ; « Moi » retiré des puces le 25/12 : il se coche dans le menu de
+  // chaque foyer, avec son poids) : dépense générale = aucun coché ; on coche ou décoche
+  const chip=(id,lab)=>`<button type="button" data-p="${id}" aria-pressed="${id===fo}">${esc(lab)}</button>`;
+  let h=`<div class="chips">${FOYERS.map(f=>chip(f.id,f.nom)).join('')}</div>`;
+  // rien de coché : dépense faite ailleurs (pour aucun foyer) — on décoche en touchant le choix actif
+  if(!F)h+=`<span class="hint">${(CAT[$('fCat').value]||{}).pour==='general'&&!pourSel?'Dépense générale : ':''}aucun foyer coché : hors foyer.</span>`;
+  if(F){const moi=p.includes('moi'),mb=p.filter(x=>MEMBRE[x]),tous=!mb.length&&!moi,nF=FOYERS.length;
+    const noms=(moi?['Moi']:[]).concat(mb.map(x=>MEMBRE[x].nom));
+    const lab=tous?'Tous (commun)':!moi&&/^tous les enfants/.test(libellePour(mb))?`Tous les enfants (${mb.length})`:noms.join(', ')+(noms.length>1?` (${noms.length})`:'');
     h+=`<div class="pourdd"><button type="button" class="pourBtn" aria-expanded="${pourOuvert}" aria-controls="pourList">${esc(F.nom)} : <b>${esc(lab)}</b> <span aria-hidden="true">▾</span></button>
       <div class="pourList" id="pourList"${pourOuvert?'':' hidden'}>
         <label class="check"><input type="checkbox" data-tous${tous?' checked':''}> Tous (commun)</label>
         ${(()=>{const E=F.membres.filter(m=>m.role==='enfant');if(E.length<2)return '';const tousE=E.every(m=>mb.includes(m.id))&&mb.length===E.length;
           return `<label class="check"><input type="checkbox" data-enfants${tousE?' checked':''}> Tous les enfants (${E.length}) <span class="hint">parts égales</span></label>`})()}
+        <label class="check"><input type="checkbox" data-moi${moi?' checked':''}> Moi <span class="hint">chef de famille${nF>1?` · poids 1/${nF} dans chaque foyer`:''}</span></label>
         ${F.membres.map(m=>`<label class="check"><input type="checkbox" data-m="${m.id}"${mb.includes(m.id)?' checked':''}> ${esc(m.nom)} <span class="hint">${esc(ROLES[m.role]||'')}</span></label>`).join('')||'<span class="hint">Aucun membre : ajoutez-les dans Données et réglages › Foyers.</span>'}
       </div></div>`}
   $('fPour').innerHTML=h;$('fPourHint').hidden=!F}
@@ -50,14 +57,14 @@ $('fPour').addEventListener('click',ev=>{const t=ev.target.closest('[data-p],.po
   if(t.classList.contains('pourBtn')){pourOuvert=!pourOuvert;renderPour();return}
   const id=t.dataset.p,p=pourEffectif();
   // toucher le choix actif le décoche (demande du 28/11) : « aucun » = dépense faite ailleurs
-  if(id==='moi'){pourSel=p.includes('moi')?['aucun']:['moi'];pourOuvert=false}
-  else if(foyerDe(p)===id){pourSel=['aucun'];pourOuvert=false}
-  else{pourSel=[id];pourOuvert=true}
+  if(foyerDe(p)===id){pourSel=['aucun'];pourOuvert=false}
+  else{pourSel=[id];pourFoyerVu=id;pourOuvert=true}
   touched.pour=true;renderPour()});
 $('fPour').addEventListener('change',ev=>{const c=ev.target;if(c.type!=='checkbox')return;const fo=foyerDe(pourEffectif());if(!fo)return;
   if(c.dataset.tous!==undefined)pourSel=[fo];
   else if(c.dataset.enfants!==undefined){const E=FOYER[fo].membres.filter(m=>m.role==='enfant').map(m=>m.id);pourSel=c.checked?E:[fo]}
-  else{let mb=pourEffectif().filter(x=>MEMBRE[x]);mb=c.checked?mb.concat([c.dataset.m]):mb.filter(x=>x!==c.dataset.m);pourSel=mb.length?mb:[fo]}
+  else{pourFoyerVu=fo;const id=c.dataset.moi!==undefined?'moi':c.dataset.m;let mb=pourEffectif().filter(x=>MEMBRE[x]||x==='moi');
+    mb=c.checked?mb.concat([id]):mb.filter(x=>x!==id);pourSel=mb.length?(mb.includes('moi')?['moi'].concat(mb.filter(x=>x!=='moi')):mb):[fo]}
   touched.pour=true;renderPour()});
 /* carburant (05/12) : litres = montant ÷ prix du litre de l'engin, tant que la quantité n'est pas tapée à la main */
 // type de matériau et quantité d'un achat pour une maison (22/12) : lus dans le libellé tant qu'ils ne sont pas touchés.
@@ -139,7 +146,12 @@ function majChamps(){
    const b=BIEN[$('fBien').value],vs=n==='cession'&&b&&b.vente?etatVente(b):null,m=cfa($('fAmt').value);
    $('fBienHint').textContent=n!=='cession'?'':!b?'':!b.vente?"Ce bien n'a pas de vente enregistrée : « Vendre » sur sa carte (Mes biens) fixe le prix et le reste dû.":
      `Encaissement d'échéance : reste dû ${fmtC(Math.max(0,vs.reste))} FCFA${b.vente.acheteur?' par '+b.vente.acheteur:''}${m>0?` → après : ${fmtC(Math.max(0,vs.reste-(editId&&(all.find(e=>e.id===editId)||{}).bien===b.id?m-(all.find(e=>e.id===editId)||{}).montant:m)))} FCFA`:''}.`}
-  $('wRev').hidden=n!=='revenu';$('wEvt').hidden=!((n==='depense'||n==='revenu')&&EVTS.length);
+  $('wRev').hidden=n!=='revenu';$('wEvt').hidden=!(((n==='depense'||n==='revenu')&&EVTS.length)||(n==='investissement'&&EVTS.some(estProjetLibre)));
+  // investissement (28/12) : la liste ne propose que les projets sans bien ; « Projet sans bien » au lieu d'« Événement »
+  {const inv=n==='investissement',lab=document.querySelector('label[for="fEvt"]');if(lab)lab.textContent=inv?'Projet sans bien (facultatif avec un bien)':'Événement (facultatif)';
+   $('fEvtHint').textContent=inv?"Investissement d'un projet sans bien (formation, dossier…) : choisissez « aucun bien » plus haut, ou gardez le bien.":"Rattachée à un événement, l'opération compte comme exceptionnelle.";
+   [...$('fEvt').options].forEach(o=>{if(o.value){const x=EVT[o.value];o.hidden=o.disabled=inv&&!(x&&estProjetLibre(x))}});
+   if(inv&&$('fEvt').value&&!estProjetLibre(EVT[$('fEvt').value]||{}))$('fEvt').value=''}
   // « dont ponctuel » : seulement pour un revenu courant hors événement (un revenu ponctuel l'est déjà en entier)
   $('wPonct').hidden=!(n==='revenu'&&(REV[$('fCatR').value]||{}).courant&&!($('fEvt').value&&!$('wEvt').hidden));
   // revenu du mois de (prime de novembre versée en décembre) : mois de la date par défaut, sinon de 3 mois avant à 1 mois après
@@ -294,7 +306,8 @@ let CLAVIER=(()=>{const v=lsGet('daftar-clavier');if(v!==null)return v==='1';ret
 let clavCible=null,clavTel=null;
 const champClav=el=>!!el&&el.tagName==='INPUT'&&(el.getAttribute('inputmode')==='decimal'||el.dataset.clav==='1')&&!el.closest('dialog')&&!el.disabled&&!el.readOnly;
 function clavApercu(){const el=clavCible;$('clavApercu').textContent=el?(el.getAttribute('aria-label')||(el.labels&&el.labels[0]?el.labels[0].textContent:'')||'').trim():''}
-function clavOuvrir(el){clavCible=el;el.dataset.clav='1';el.setAttribute('inputmode','none');$('clavier').hidden=false;document.body.classList.add('avec-clavier');clavApercu();
+function clavOuvrir(el){const mb=$('clavier').querySelector('[data-c="moins"]');if(mb){const fr=el.dataset.frac==='1';mb.textContent=fr?'/':'−';mb.setAttribute('aria-label',fr?'Fraction (barre)':'Signe moins')}   // 28/12 : « / » pour 1/3
+  clavCible=el;el.dataset.clav='1';el.setAttribute('inputmode','none');$('clavier').hidden=false;document.body.classList.add('avec-clavier');clavApercu();
   setTimeout(()=>el.scrollIntoView({block:'center',behavior:doux()}),50)}
 function clavFermer(){const el=clavCible;clavCible=null;$('clavier').hidden=true;document.body.classList.remove('avec-clavier');if(el)el.setAttribute('inputmode','decimal')}
 document.addEventListener('focusin',ev=>{const el=ev.target;if(CLAVIER&&champClav(el)&&el.dataset.telephone!=='1')clavOuvrir(el);else if(clavCible&&el!==clavCible)clavFermer()});
@@ -308,8 +321,9 @@ $('clavier').addEventListener('click',ev=>{const b=ev.target.closest('[data-c]')
   if(c==='tel'){el.dataset.telephone='1';clavTel=el;clavFermer();el.blur();el.focus({preventScroll:true});clavTel=null;return}
   let a=el.selectionStart??el.value.length,z=el.selectionEnd??a;
   if(c==='del'){if(a===z&&a>0)a--;el.setRangeText('',a,z,'end')}
+  else if(c==='moins'&&el.dataset.frac==='1')el.setRangeText('/',a,z,'end');
   else if(c==='moins'){const neg=/^\s*[-−]/.test(el.value);el.value=neg?el.value.replace(/^\s*[-−]\s*/,''):'-'+el.value;const p=el.value.length;el.setSelectionRange(p,p)}
-  else if(c===','){if(!el.value.includes(','))el.setRangeText(el.value?',':'0,',a,z,'end')}
+  else if(c===','){if(!el.value.includes(',')||el.dataset.frac==='1')el.setRangeText(el.value?',':'0,',a,z,'end')}
   else el.setRangeText(c,a,z,'end');
   el.dispatchEvent(new Event('input',{bubbles:true}))});
 function majClavier(){$('clavierK').checked=CLAVIER;$('clavierKInfo').textContent=CLAVIER?'Activé : toucher un champ de montant ouvre le clavier Daftar ; « ⌨ Clavier du téléphone » revient au clavier habituel.':'Désactivé : le clavier du téléphone s\'ouvre dans les champs de montant.'}
@@ -318,7 +332,8 @@ majClavier();
 function majAbrege(){$('abregeK').checked=ABREGE;$('abregeKInfo').textContent=ABREGE?'Activé : les grands montants des cartes sont abrégés (K = milliers, M = millions) ; le montant exact apparaît en survolant le chiffre. Le journal et les tableaux restent en entier.':'Désactivé : les cartes affichent les montants en entier.'}
 $('abregeK').addEventListener('change',()=>{ABREGE=$('abregeK').checked;lsSet('daftar-abrege',ABREGE?'1':'0');majAbrege();render();status(ABREGE?'Montants abrégés dans les cartes.':'Montants en entier dans les cartes.')});
 majAbrege();
-function resetForm(){$('fMat').value='';$('fMatPU').value='';$('fMatPT').value='';matDernier='pt';prixAuto=null;['fAmt','fLib','fRem','fPers','fEch','fKm','fQty','fMatQ'].forEach(i=>$(i).value='');$('fAchat').checked=false;achatFixe='';$('fRecu').checked=false;detteLien='';$('fMV').value='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
+function resetForm(){if(!$('fBien').value&&BIENS[0])$('fBien').value=BIENS[0].id;   // « aucun bien » ne reste pas d'une saisie à l'autre (28/12)
+  $('fMat').value='';$('fMatPU').value='';$('fMatPT').value='';matDernier='pt';prixAuto=null;['fAmt','fLib','fRem','fPers','fEch','fKm','fQty','fMatQ'].forEach(i=>$(i).value='');$('fAchat').checked=false;achatFixe='';$('fRecu').checked=false;detteLien='';$('fMV').value='';$('fPonct').value='';$('fMoisR').value='';pourSel=null;pourAuto=null;pourOuvert=false;$('fLibHint').textContent='';$('fUnit').value='L';$('fVid').checked=true;touched={};$('fVidNext').value='';$('fNat').value='depense';$('fCpt').value='especes';$('fCat').value='autre';$('fEvt').value='';editId=null;$('editBar').hidden=true;$('addBtn').textContent='Ajouter';majChamps();amtHint();render()}
 /* fenêtre de confirmation : résumé lisible de l'opération avant l'enregistrement (Échap ou « Modifier » = annuler) */
 /* ================= annuler : message en bas de l'écran, 10 secondes ================= */
 let toastT=null,HIST=null;
@@ -427,7 +442,7 @@ function startEdit(id){
   const e=all.find(x=>x.id===id);if(!e)return;
   navEtape(()=>{editId=id;saisieSeule=false;if(view!=='donnees'){retourVue=view;retourY=window.scrollY;view='donnees';editEtape=true}showTab('tOne')});
   $('fDate').value=e.date;$('fAmt').value=e.montant_devise&&enDevise(e.compte)?String(e.montant_devise).replace('.',','):versSaisie(e.montant);$('fMV').value=e.montant_vers?String(e.montant_vers).replace('.',','):'';$('fLib').value=e.libelle;$('fNat').value=e.nature;$('fCpt').value=e.compte;
-  $('fCat').value=e.categorie||'autre';$('fVers').value=e.vers;$('fPers').value=e.personne;$('fEch').value=e.echeance;$('fBien').value=e.bien;$('fAchat').checked=!!e.achat;achatFixe=e.achat?e.bien:'';$('fRecu').checked=!!e.recu;detteLien=e.dette||'';$('fRem').value=e.remarque;
+  $('fCat').value=e.categorie||'autre';$('fVers').value=e.vers;$('fPers').value=e.personne;$('fEch').value=e.echeance;$('fBien').value=e.bien||'';$('fAchat').checked=!!e.achat;achatFixe=e.achat?e.bien:'';$('fRecu').checked=!!e.recu;detteLien=e.dette||'';$('fRem').value=e.remarque;
   $('fCatM').value=e.cat_maison||guessCatM(e.libelle);$('fCatV').value=e.cat_vehicule||guessCatV(e.libelle);$('fKm').value=e.km||'';$('fQty').value=e.quantite?String(e.quantite).replace('.',','):'';$('fUnit').value=e.unite==='u'?'u':'L';$('fVid').checked=false;
   {const g=e.materiau||(e.quantite>0&&!e.vehicule)?{materiau:e.materiau,quantite:e.quantite,unite:e.unite}:guessMat(e.libelle);   // ancienne ligne : lu dans le libellé
     $('fMat').value=g.materiau||'';$('fMatQ').value=g.quantite?String(g.quantite).replace('.',','):'';$('fMatU').value=UNITES_MAT[g.unite]?g.unite:(MAT[g.materiau]||MAT.autre).unite}
@@ -458,7 +473,7 @@ function docOp(o){
   if(o.nature==='investissement'&&o.cat_maison){d.cat_maison=o.cat_maison;   // maison : type de matériau et quantité (22/12)
     if(o.materiau)d.materiau=o.materiau;if(!o.vehicule&&o.quantite>0){d.quantite=o.quantite;d.unite=o.unite||(MAT[o.materiau]||MAT.autre).unite}}
   if(o.nature==='revenu'){d.cat_revenu=o.cat_revenu||guessCatR(o.libelle);if(o.ponctuel>0){d.ponctuel=o.ponctuel;d.cat_ponctuel=o.cat_ponctuel||'autre'}if(o.mois&&o.mois!==String(o.date).slice(0,7))d.mois=o.mois}
-  if((o.nature==='depense'||o.nature==='revenu')&&o.evenement)d.evenement=o.evenement;
+  if((o.nature==='depense'||o.nature==='revenu'||o.nature==='investissement')&&o.evenement)d.evenement=o.evenement;   // investissement d'un projet sans bien (28/12)
   if(o.nature==='depense'&&Array.isArray(o.pour)&&o.pour.length)d.pour=o.pour.slice();
   if(o.prog&&o.prog_date){d.prog=o.prog;d.prog_date=o.prog_date}
   if(o.remarque)d.remarque=o.remarque;
@@ -477,7 +492,8 @@ $('oneForm').addEventListener('submit',async ev=>{
   if((nature==='pret'||nature==='remboursement')&&!$('fPers').value.trim()){$('addMsg').textContent='Indiquez la personne.';return}
   if(nature==='dette'&&!$('fPers').value.trim()){$('addMsg').textContent='Indiquez à qui vous devez (personne ou entité).';return}
   if(nature==='paiement'&&!detteLien){$('addMsg').textContent="Un emprunt se rembourse depuis Patrimoine › Dettes (touchez la ligne de la dette).";return}
-  if((nature==='investissement'||nature==='cession')&&!$('fBien').value){$('addMsg').textContent="Choisissez le bien (ajoutez-le d'abord dans « Comptes et biens »).";return}
+  if(nature==='investissement'&&!$('fBien').value&&!(!$('wEvt').hidden&&$('fEvt').value)){$('addMsg').textContent="Choisissez le bien, ou le projet sans bien de cet investissement.";return}
+  if(nature==='cession'&&!$('fBien').value){$('addMsg').textContent="Choisissez le bien (ajoutez-le d'abord dans « Comptes et biens »).";return}
   // engin : celui choisi dans la liste (vide = aucun) ; liste cachée (un seul engin, poste dédié) = l'engin affiché
   const vehChoisi=$('wVeh').hidden?'':nature==='investissement'?$('fBien').value:$('wVehSel').hidden?VEH().id:$('fVeh').value;
   const avecVeh=!!vehChoisi,km=avecVeh?Math.round(num($('fKm').value))||0:0,qte=avecVeh?num($('fQty').value)||0:0;

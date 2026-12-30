@@ -30,15 +30,15 @@ class FusionReglages(unittest.TestCase):
     def test_ajouts_des_deux_cotes_gardes(self):
         d = carnet()
         base = copy.deepcopy(d["parametres"]["postes"])
-        # ordinateur : ajoute un poste « cadeaux »
-        pc = base[:-1] + [{"id": "cadeaux", "label": "Cadeaux", "couleur": "#123456", "mots": []}, base[-1]]
+        # ordinateur : ajoute un poste « jouets »
+        pc = base[:-1] + [{"id": "jouets", "label": "Jouets", "couleur": "#123456", "mots": []}, base[-1]]
         serveur.regler(d, {"postes": pc})
         # téléphone (hors ligne, à partir de base) : ajoute « sport »
         tel = base[:-1] + [{"id": "sport", "label": "Sport", "couleur": "#654321", "mots": []}, base[-1]]
         r = serveur.synchroniser(d, {"depuis": 0, "horloge": heure(), "changements": [
             {"type": "params", "id": "p1", "maj": heure(), "corps": {"postes": tel}, "base": {"postes": base}}]})
         postes = ids(d["parametres"]["postes"])
-        self.assertIn("cadeaux", postes)
+        self.assertIn("jouets", postes)
         self.assertIn("sport", postes)
         self.assertEqual(postes[-1], "autre")
         self.assertEqual(r["rejets"], [])
@@ -47,10 +47,10 @@ class FusionReglages(unittest.TestCase):
     def test_sans_base_comportement_ancien(self):
         d = carnet()
         base = copy.deepcopy(d["parametres"]["postes"])
-        serveur.regler(d, {"postes": base[:-1] + [{"id": "cadeaux", "label": "Cadeaux", "mots": []}, base[-1]]})
+        serveur.regler(d, {"postes": base[:-1] + [{"id": "jouets", "label": "Jouets", "mots": []}, base[-1]]})
         serveur.synchroniser(d, {"depuis": 0, "changements": [
             {"type": "params", "id": "p1", "maj": heure(), "corps": {"postes": base}}]})
-        self.assertNotIn("cadeaux", ids(d["parametres"]["postes"]))
+        self.assertNotIn("jouets", ids(d["parametres"]["postes"]))
 
     def test_champ_change_seulement_par_le_telephone(self):
         d = carnet()
@@ -83,24 +83,24 @@ class FusionReglages(unittest.TestCase):
         d = carnet()
         base = copy.deepcopy(d["parametres"]["postes"])
         retire = base[1]["id"]
-        serveur.regler(d, {"postes": base[:-1] + [{"id": "cadeaux", "label": "Cadeaux", "mots": []}, base[-1]]})
+        serveur.regler(d, {"postes": base[:-1] + [{"id": "jouets", "label": "Jouets", "mots": []}, base[-1]]})
         tel = [x for x in base if x["id"] != retire]
         serveur.synchroniser(d, {"depuis": 0, "changements": [
             {"type": "params", "id": "p1", "maj": heure(), "corps": {"postes": tel}, "base": {"postes": base}}]})
         postes = ids(d["parametres"]["postes"])
         self.assertNotIn(retire, postes)
-        self.assertIn("cadeaux", postes)
+        self.assertIn("jouets", postes)
 
     def test_ordre_change_par_le_telephone(self):
         d = carnet()
         base = copy.deepcopy(d["parametres"]["postes"])
-        serveur.regler(d, {"postes": base[:-1] + [{"id": "cadeaux", "label": "Cadeaux", "mots": []}, base[-1]]})
+        serveur.regler(d, {"postes": base[:-1] + [{"id": "jouets", "label": "Jouets", "mots": []}, base[-1]]})
         tel = [base[1], base[0]] + base[2:]
         serveur.synchroniser(d, {"depuis": 0, "changements": [
             {"type": "params", "id": "p1", "maj": heure(), "corps": {"postes": tel}, "base": {"postes": base}}]})
         postes = ids(d["parametres"]["postes"])
         self.assertEqual(postes[:2], [base[1]["id"], base[0]["id"]])
-        self.assertIn("cadeaux", postes)
+        self.assertIn("jouets", postes)
         self.assertEqual(postes[-1], "autre")
 
     def test_budget_et_releves(self):
@@ -148,7 +148,7 @@ class Corbeille(unittest.TestCase):
     def test_suppression_puis_remise_par_le_telephone(self):
         d = carnet()
         o = serveur.marquer(d, {"id": "op1", **serveur.nettoyer({"date": "2026-11-20", "montant": 500, "libelle": "pain",
-                                                                   "nature": "depense", "compte": "especes", "categorie": "foyer"}, d)})
+                                                                   "nature": "depense", "compte": "especes", "categorie": "alimentation"}, d)})
         d["operations"].append(o)
         serveur.synchroniser(d, {"depuis": 0, "horloge": heure(), "changements": [{"type": "del", "id": "op1", "maj": heure()}]})
         self.assertEqual(ids(d["operations"]), [])

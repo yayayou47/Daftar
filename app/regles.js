@@ -29,14 +29,13 @@
  ],
  "postes_defaut": [
   {
-   "id": "foyer",
-   "label": "Foyer, vivres",
+   "id": "alimentation",
+   "label": "Alimentation, vivres",
    "pour": "foyer",
    "couleur": "#2f6fa8",
    "mots": [
     "riz",
     "huile",
-    "savon",
     "sucre",
     "farine",
     "alimentaire",
@@ -46,8 +45,42 @@
     "viande",
     "poisson",
     "légumes",
-    "marché",
-    "famille"
+    "marché"
+   ]
+  },
+  {
+   "id": "hygiene",
+   "label": "Hygiène et entretien",
+   "pour": "foyer",
+   "couleur": "#4a9bb5",
+   "mots": [
+    "savon",
+    "détergent",
+    "javel",
+    "lessive",
+    "pommade",
+    "blanchisseur"
+   ]
+  },
+  {
+   "id": "cadeaux",
+   "label": "Cadeaux et fêtes",
+   "pour": "foyer",
+   "couleur": "#b0466e",
+   "mots": [
+    "fête",
+    "anniversaire"
+   ]
+  },
+  {
+   "id": "sorties",
+   "label": "Sorties et loisirs",
+   "pour": "foyer",
+   "couleur": "#6b5bab",
+   "mots": [
+    "sortie",
+    "loisir",
+    "promenade"
    ]
   },
   {
@@ -197,6 +230,18 @@
    "couleur": "#cc5f86",
    "mots": [
     "cadeau"
+   ]
+  },
+  {
+   "id": "travail",
+   "label": "Travail et frais professionnels",
+   "pour": "general",
+   "couleur": "#5a6b7d",
+   "mots": [
+    "publication",
+    "colloque",
+    "conférence",
+    "inscription"
    ]
   },
   {
@@ -395,7 +440,7 @@
   },
   {
    "id": "fer",
-   "label": "Fer à béton",
+   "label": "Fer à béton (diamètre non précisé)",
    "unite": "barre",
    "mots": [
     "fer",
@@ -410,6 +455,55 @@
    ]
   },
   {
+   "id": "fer6l",
+   "label": "Fer lisse 6 mm",
+   "unite": "barre",
+   "mots": [],
+   "famille": "fer",
+   "motif": "\\blisses?\\b"
+  },
+  {
+   "id": "fer6",
+   "label": "Fer à béton 6 mm",
+   "unite": "barre",
+   "mots": [],
+   "famille": "fer",
+   "motif": "(^|[^0-9,.])6 ?mm\\b|\\b(fers?|ronds?) (de )?6\\b(?! ?(barres?|pieces?|u)\\b)|\\bfer6\\b"
+  },
+  {
+   "id": "fer8",
+   "label": "Fer à béton 8 mm",
+   "unite": "barre",
+   "mots": [],
+   "famille": "fer",
+   "motif": "(^|[^0-9,.])8 ?mm\\b|\\b(fers?|ronds?) (de )?8\\b(?! ?(barres?|pieces?|u)\\b)|\\bfer8\\b"
+  },
+  {
+   "id": "fer10",
+   "label": "Fer à béton 10 mm",
+   "unite": "barre",
+   "mots": [],
+   "famille": "fer",
+   "motif": "(^|[^0-9,.])10 ?mm\\b|\\b(fers?|ronds?) (de )?10\\b(?! ?(barres?|pieces?|u)\\b)|\\bfer10\\b"
+  },
+  {
+   "id": "fer12",
+   "label": "Fer à béton 12 mm",
+   "unite": "barre",
+   "mots": [],
+   "famille": "fer",
+   "motif": "(^|[^0-9,.])12 ?mm\\b|\\b(fers?|ronds?) (de )?12\\b(?! ?(barres?|pieces?|u)\\b)|\\bfer12\\b"
+  },
+  {
+   "id": "briquaillon",
+   "label": "Briquaillons",
+   "unite": "u",
+   "mots": [
+    "briquaillon",
+    "briquaillons"
+   ]
+  },
+  {
    "id": "brique",
    "label": "Briques, parpaings",
    "unite": "u",
@@ -418,20 +512,70 @@
     "briques",
     "parpaing",
     "parpaings",
-    "briquaillon",
-    "briquaillons",
     "agglo",
     "agglos",
     "hourdis"
    ]
   },
   {
-   "id": "sable",
-   "label": "Sable",
+   "id": "remblai",
+   "label": "Remblai, latérite (non précisé)",
    "unite": "benne",
    "mots": [
-    "sable"
+    "remblai",
+    "remblais",
+    "laterite",
+    "terre"
    ]
+  },
+  {
+   "id": "remblai_sable",
+   "label": "Remblai sablé",
+   "unite": "benne",
+   "mots": [],
+   "famille": "remblai",
+   "motif": "\\bsabl"
+  },
+  {
+   "id": "remblai_argile",
+   "label": "Remblai argileux",
+   "unite": "benne",
+   "mots": [],
+   "famille": "remblai",
+   "motif": "\\bargil"
+  },
+  {
+   "id": "sable",
+   "label": "Sable (grain non précisé)",
+   "unite": "benne",
+   "mots": [
+    "sable",
+    "sables"
+   ]
+  },
+  {
+   "id": "sable_fin",
+   "label": "Sable fin",
+   "unite": "benne",
+   "mots": [],
+   "famille": "sable",
+   "motif": "\\bfins?\\b"
+  },
+  {
+   "id": "sable_moyen",
+   "label": "Sable moyen grain",
+   "unite": "benne",
+   "mots": [],
+   "famille": "sable",
+   "motif": "\\bmoyens?\\b"
+  },
+  {
+   "id": "sable_gros",
+   "label": "Sable gros grain",
+   "unite": "benne",
+   "mots": [],
+   "famille": "sable",
+   "motif": "\\bgros\\b"
   },
   {
    "id": "gravier",
@@ -448,19 +592,8 @@
    ]
   },
   {
-   "id": "remblai",
-   "label": "Remblai, latérite",
-   "unite": "benne",
-   "mots": [
-    "remblai",
-    "remblais",
-    "laterite",
-    "terre"
-   ]
-  },
-  {
    "id": "tole",
-   "label": "Tôles",
+   "label": "Tôles (type non précisé)",
    "unite": "u",
    "mots": [
     "tole",
@@ -468,8 +601,26 @@
    ]
   },
   {
+   "id": "tole_nervuree",
+   "label": "Tôle nervurée",
+   "unite": "u",
+   "mots": [],
+   "famille": "tole",
+   "motif": "\\bnervur",
+   "dim": "5,8 × 0,9 m"
+  },
+  {
+   "id": "tole_ondulee",
+   "label": "Tôle ondulée",
+   "unite": "u",
+   "mots": [],
+   "famille": "tole",
+   "motif": "\\bondul",
+   "dim": "2 à 6 m ou plus × 0,9 à 1 m"
+  },
+  {
    "id": "bois",
-   "label": "Bois (chevrons, planches…)",
+   "label": "Bois (autre)",
    "unite": "u",
    "mots": [
     "bois",
@@ -493,8 +644,35 @@
    ]
   },
   {
+   "id": "lambourde",
+   "label": "Lambourde (5,6 à 5,8 m)",
+   "unite": "u",
+   "mots": [],
+   "famille": "bois",
+   "motif": "\\blambour",
+   "dim": "5,6 à 5,8 m"
+  },
+  {
+   "id": "chevron",
+   "label": "Chevron (5,6 à 5,8 m)",
+   "unite": "u",
+   "mots": [],
+   "famille": "bois",
+   "motif": "\\bchevron",
+   "dim": "5,6 à 5,8 m ; près de deux fois l'épaisseur d'une lambourde"
+  },
+  {
+   "id": "planche",
+   "label": "Planche (5,6 à 5,8 m)",
+   "unite": "u",
+   "mots": [],
+   "famille": "bois",
+   "motif": "\\bplanche",
+   "dim": "5,6 à 5,8 m"
+  },
+  {
    "id": "quincaillerie",
-   "label": "Clous, quincaillerie",
+   "label": "Clous (taille non précisée), quincaillerie",
    "unite": "kg",
    "mots": [
     "clou",
@@ -515,6 +693,78 @@
     "crochets",
     "faitiere"
    ]
+  },
+  {
+   "id": "clou3",
+   "label": "Clous de 3 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b3 ?(cm\\b|$|[^0-9,.])|\\b3 ?cm\\b.*\\b(clous?|pointes?)\\b"
+  },
+  {
+   "id": "clou4",
+   "label": "Clous de 4 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b4 ?(cm\\b|$|[^0-9,.])|\\b4 ?cm\\b.*\\b(clous?|pointes?)\\b"
+  },
+  {
+   "id": "clou5",
+   "label": "Clous de 5 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b5 ?(cm\\b|$|[^0-9,.])|\\b5 ?cm\\b.*\\b(clous?|pointes?)\\b"
+  },
+  {
+   "id": "clou6",
+   "label": "Clous de 6 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b6 ?(cm\\b|$|[^0-9,.])|\\b6 ?cm\\b.*\\b(clous?|pointes?)\\b"
+  },
+  {
+   "id": "clou7",
+   "label": "Clous de 7 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b7 ?(cm\\b|$|[^0-9,.])|\\b7 ?cm\\b.*\\b(clous?|pointes?)\\b"
+  },
+  {
+   "id": "clou8",
+   "label": "Clous de 8 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b8 ?(cm\\b|$|[^0-9,.])|\\b8 ?cm\\b.*\\b(clous?|pointes?)\\b"
+  },
+  {
+   "id": "clou10",
+   "label": "Clous de 10 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b10 ?(cm\\b|$|[^0-9,.])|\\b10 ?cm\\b.*\\b(clous?|pointes?)\\b"
+  },
+  {
+   "id": "clou12",
+   "label": "Clous de 12 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b12 ?(cm\\b|$|[^0-9,.])|\\b12 ?cm\\b.*\\b(clous?|pointes?)\\b"
+  },
+  {
+   "id": "clou15",
+   "label": "Clous de 15 cm",
+   "unite": "kg",
+   "mots": [],
+   "famille": "quincaillerie",
+   "motif": "\\b(clous?|pointes?)\\b[^0-9]*\\b15 ?(cm\\b|$|[^0-9,.])|\\b15 ?cm\\b.*\\b(clous?|pointes?)\\b"
   },
   {
    "id": "menuiserie",

@@ -172,8 +172,11 @@
       if (ech) { if (!RE_DATE.test(ech)) erreur('Échéance invalide (format attendu AAAA-MM-JJ).'); out.echeance = ech; }
       if (doc.recu === true) out.recu = true;
       else if (idsPostes(d).has(doc.categorie)) out.categorie = doc.categorie;
+    } else if (nature === 'investissement' && [undefined, null, ''].includes(doc.bien) && doc.evenement) {
+      // investissement d'un projet sans bien (28/12, même règle que serveur.py)
+      if (!ids(d, 'evenements').has(doc.evenement)) erreur('Projet inconnu : ' + doc.evenement);
     } else if (nature === 'investissement' || nature === 'cession') {
-      if (!ids(d, 'biens').has(doc.bien)) erreur(nature === 'investissement' ? "Choisissez le bien concerné par l'investissement." : 'Choisissez le bien vendu.');
+      if (!ids(d, 'biens').has(doc.bien)) erreur(nature === 'investissement' ? "Choisissez le bien ou le projet concerné par l'investissement." : 'Choisissez le bien vendu.');
       out.bien = doc.bien;
       if (doc.achat === true && nature === 'investissement') out.achat = true;   // achat du bien lui-même (même règle que serveur.py)
       else if (nature === 'investissement' && ![undefined, null, ''].includes(doc.projet)) {
@@ -220,10 +223,11 @@
       // pour qui : un foyer (dépense commune) OU un ou plusieurs membres (part égale de chacun)
       const pour = Array.isArray(doc.pour) ? doc.pour : [doc.pour], connus = idsPour(d), vus = [];
       for (const p of pour) { if (!(p in connus)) erreur('Membre du foyer inconnu : ' + p); if (!vus.includes(p)) vus.push(p); }
-      if (vus.length > 1 && vus.some(p => ['foyer', 'moi', 'aucun'].includes(connus[p]))) erreur('Une dépense pour vous, commune au foyer ou faite ailleurs ne vise pas en plus un membre.');
+      // « moi » peut aller avec des membres (25/12 : Moi, chef de famille, se coche parmi les membres d'un foyer)
+      if (vus.length > 1 && vus.some(p => ['foyer', 'aucun'].includes(connus[p]))) erreur('Une dépense commune au foyer ou faite ailleurs ne vise pas en plus un membre.');
       out.pour = vus;
     }
-    if ((nature === 'depense' || nature === 'revenu') && doc.evenement) {
+    if ((nature === 'depense' || nature === 'revenu' || nature === 'investissement') && doc.evenement) {
       if (!ids(d, 'evenements').has(doc.evenement)) erreur('Événement inconnu : ' + doc.evenement);
       out.evenement = doc.evenement;
     }
@@ -326,6 +330,16 @@
     return out;
   }
   const PERIODES_PROG = R.periodes_prog;
+  // échéances remises à plus tard (30/12) : une date de rappel par échéance (la dernière donnée), 60 au plus
+  function nettoyerReports(liste, ignorees) {
+    const out = {};
+    for (const r of Array.isArray(liste) ? liste : []) {
+      if (!r || typeof r !== 'object' || Array.isArray(r)) continue;
+      const e = String(r.echeance || ''), j = String(r.jusqua || '');
+      if (RE_DATE.test(e) && RE_DATE.test(j) && j > e && !ignorees.includes(e)) out[e] = j;
+    }
+    return Object.keys(out).sort().slice(-60).map(e => ({echeance: e, jusqua: out[e]}));
+  }
   function nettoyerProgrammees(liste, d) {
     const out = [], vus = new Set();
     const cs = Object.fromEntries(((d.parametres || {}).comptes || []).map(c => [c.id, c]));
@@ -348,6 +362,8 @@
       const p = {id: pid, libelle: lib, nature, mode, compte, periode, jour, debut, fin, actif: x.actif !== false,
                  montant: montantPositif(x.montant || 0, 'Montant de ' + lib, mode === 'interets'),
                  ignorees: [...new Set((x.ignorees || []).map(String).filter(v => RE_DATE.test(v)))].sort().slice(-60)};
+      const reports = nettoyerReports(x.reports, p.ignorees);
+      if (reports.length) p.reports = reports;
       if (nature === 'depense') p.categorie = idsPostes(d).has(x.categorie) ? x.categorie : 'autre';
       else p.cat_revenu = idsRevenus(d).has(x.cat_revenu) ? x.cat_revenu : (mode === 'interets' ? 'interets' : 'autre');
       out.push(p);
