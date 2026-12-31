@@ -4,6 +4,25 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.38 — 2026-12-31
+
+- Saisie : nature « Perte » (vol, erreur de comptage, argent perdu, arnaque…) : la somme sort du compte sans compter comme
+  une dépense ; tuile « Pertes » du mois et de l'année, à part du solde du mois et du taux d'épargne.
+- Saisie : nature « En suspens » pour une opération bancaire qui n'a pas abouti : ni entrée ni sortie tant qu'elle n'est
+  pas régularisée. Débitée du compte, elle reste dans le patrimoine sur sa propre ligne ; attendue, elle n'est pas comptée.
+  « Régulariser » (Patrimoine › En suspens, ou la ligne du journal), en tout ou en partie : rendue sur un compte, dépense,
+  virement arrivé, perte ; somme reçue ou qui ne viendra pas. Alerte au-delà de 7 jours ; feuille Excel « En suspens ».
+- Opérations programmées à confirmer : « Plus tard » agit en un seul appui (durée de 1 à 3 jours réglée à côté du bouton)
+  et la carte disparaît aussitôt.
+- Correction : un réglage des foyers fait sur le téléphone relié pouvait effacer un changement des foyers fait entre-temps
+  sur l'ordinateur ; les deux sont maintenant fusionnés, comme pour les autres réglages.
+- Plus rapide : solde des comptes, Patrimoine et Statistiques ; tableau des libellés plus léger après chaque saisie
+  (le choix des postes n'est rempli qu'en touchant « Modifier »). Résultats affichés inchangés.
+- Moins de données échangées : les bibliothèques et les icônes déjà dans l'appareil ne sont plus retéléchargées, un fichier
+  inchangé n'est plus renvoyé, et le carnet est compressé entre l'ordinateur et le téléphone.
+- Tests : un seul Node pour tous les tests de la page ; nouveaux tests de cohérence des fichiers et du service hors ligne ;
+  `outils/mesurer.py` mesure le temps de calcul de chaque écran.
+
 ## 1.4.37 — 2026-12-30
 
 - Opérations programmées à confirmer : « Plus tard » remet le rappel de 1, 2 ou 3 jours, dans le bandeau (toutes les

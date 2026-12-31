@@ -19,6 +19,7 @@ Utilisation :
 Aucune dépendance : bibliothèque standard Python 3.8+.
 """
 import argparse
+import gzip
 import datetime as dt
 import hmac
 import ipaddress
@@ -96,7 +97,14 @@ def ids_postes(d):
 #                   de la dépense au paiement) ou emprunt (« recu » : l'argent entre sur « compte ») ; échéance facultative
 #   paiement        sort de « compte », rembourse un emprunt (« dette » = id de la dette) : ni dépense ni revenu
 # Le paiement d'un achat à crédit est une DÉPENSE (« depense » avec « dette » = id) : demande de l'utilisateur, 2026-12-02.
+#   perte           sort de « compte » sans être une dépense (vol, erreur de comptage… : « motif ») : demande du 2026-12-31
+#   suspens         opération bancaire qui n'a pas abouti : ni entrée ni sortie tant qu'elle n'est pas régularisée. La somme est
+#                   débitée de « compte » (à récupérer), ou seulement attendue (« attendu » : aucun compte ne bouge)
+#   regularisation  la somme débitée est rendue sur « compte » ; ou la somme attendue ne viendra pas (« attendu »)
+# Une régularisation est liée par « suspens » (id) ; les autres issues sont une dépense, un virement ou une perte (déjà
+# débités : le compte d'origine ne bouge plus), ou un revenu (somme attendue, enfin reçue).
 NATURES = tuple(REGLES["natures"])   # app/regles.js
+MOTIFS_PERTE = tuple(m[0] for m in REGLES["motifs_perte"])
 RE_ID_DETTE = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 # « cession » (2026-12-01) : argent reçu de la vente d'un bien (vente comptant, ou encaissement d'une échéance du reste dû) ;
 # entrée sur le compte, ni revenu ni dépense ; le reste dû est une créance sur l'acheteur (vente du bien, dans biens).
@@ -1053,6 +1061,16 @@ def nettoyer(doc, d):
         out["dette"] = str(doc["dette"])
     elif nature == "paiement":
         raise ValueError("Choisissez la dette remboursée.")
+    if nature == "perte":
+        out["motif"] = doc.get("motif") if doc.get("motif") in MOTIFS_PERTE else "autre"
+    if nature in ("suspens", "regularisation") and doc.get("attendu") is True:
+        out["attendu"] = True
+    if nature in ("depense", "virement", "perte", "revenu", "regularisation") and doc.get("suspens") not in (None, ""):
+        if not RE_ID_DETTE.match(str(doc["suspens"])):
+            raise ValueError("Somme en suspens inconnue : %s" % doc["suspens"])
+        out["suspens"] = str(doc["suspens"])
+    elif nature == "regularisation":
+        raise ValueError("Choisissez la somme en suspens à régulariser.")
     if nature == "revenu":
         out["cat_revenu"] = doc.get("cat_revenu") if doc.get("cat_revenu") in ids_revenus(d) else "autre"
         if doc.get("ponctuel") not in (None, "", 0):
@@ -1872,6 +1890,8 @@ def etat_onglets():
 class Gestionnaire(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".webmanifest": "application/manifest+json", ".js": "text/javascript"}
 
+    _statique = False
+
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=APP, **kw)
 
@@ -1880,13 +1900,20 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             sys.stderr.write("  %s %s\n" % (self.command, self.path))
 
     def end_headers(self):
-        self.send_header("Cache-Control", "no-store")
+        # données : jamais gardées par le navigateur ; fichiers de l'application : gardés mais revérifiés à chaque emploi
+        # (réponse 304 s'ils n'ont pas changé), pour ne pas renvoyer 850 Ko au téléphone à chaque ouverture (31/12)
+        self.send_header("Cache-Control", "no-cache" if self._statique else "no-store")
         super().end_headers()
 
     def _json(self, code, obj):
         corps = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        # tout le carnet (≈ 440 Ko) tient en ≈ 50 Ko compressé : synchronisation du téléphone plus légère (31/12)
+        if len(corps) > 10_000 and "gzip" in (self.headers.get("Accept-Encoding") or ""):
+            corps = gzip.compress(corps, 4)
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
         self.send_header("Content-Length", str(len(corps)))
         self.end_headers()
         self.wfile.write(corps)
@@ -1990,6 +2017,7 @@ class Gestionnaire(SimpleHTTPRequestHandler):
 
     def do_HEAD(self):
         if self._controle():
+            self._statique = True
             super().do_HEAD()
 
     def do_GET(self):
@@ -2054,6 +2082,7 @@ class Gestionnaire(SimpleHTTPRequestHandler):
             return self._json(200, etat_onglets())
         if p.startswith("/api/"):
             return self._json(404, {"erreur": "Adresse inconnue."})
+        self._statique = True
         return super().do_GET()
 
     def _flux_onglet(self, cle, notif):

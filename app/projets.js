@@ -5,7 +5,6 @@
 /* fiche d'un projet dans menu ≡ › Événements et projets (04/12, puis 06/12 : un nom, plusieurs projets par bien) : intitulés
    visibles ; suivi : statut, début des travaux, avancement (%), responsable (maçon, entrepreneur, maître d'œuvre) et son
    contact. Les tâches se gèrent dans la carte du projet (Mes biens). */
-const aProjet=b=>!!(b.projets&&b.projets.length);
 /* suivi d'un projet affiché dans la vue Maison (04/12) : statut, début, avancement déclaré, responsable */
 function suiviProjet(pj){const t=[];if(pj.statut)t.push(`<span class="tagc${pj.statut==='termine'?' ok':pj.statut==='pause'?' warn':''}">${STATUTS_PJ[pj.statut]}</span>`);
   if(pj.debut)t.push(`début ${dmy(pj.debut)}`);if(pj.avancement!==undefined&&pj.avancement!=='')t.push(`travaux réalisés : <b>${pj.avancement} %</b>`);

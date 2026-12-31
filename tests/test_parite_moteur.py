@@ -126,6 +126,13 @@ class Parite(unittest.TestCase):
             {"nature": "dette", "personne": "Ali", "categorie": "inconnu"}, {"dette": "a1b2c3d4e5f6"}, {"dette": "a b"},
             {"dette": 12}, {"nature": "paiement", "dette": "a1b2c3d4e5f6"}, {"nature": "paiement"}, {"nature": "paiement", "dette": ""},
             {"nature": "revenu", "dette": "a1b2c3d4e5f6"},
+            # perte, somme en suspens et régularisation (31/12)
+            {"nature": "perte", "motif": "vol"}, {"nature": "perte", "motif": "inconnu"}, {"nature": "perte"}, {"motif": "vol"},
+            {"nature": "suspens"}, {"nature": "suspens", "attendu": True}, {"nature": "suspens", "attendu": "oui"}, {"attendu": True},
+            {"nature": "suspens", "suspens": "a1b2"}, {"nature": "regularisation"}, {"nature": "regularisation", "suspens": ""},
+            {"nature": "regularisation", "suspens": "a1b2"}, {"nature": "regularisation", "suspens": "a1b2", "attendu": True},
+            {"suspens": "a1b2"}, {"suspens": "a b"}, {"nature": "perte", "suspens": "a1b2"}, {"nature": "pret", "personne": "Ali", "suspens": "a1b2"},
+            {"nature": "virement", "vers": "banque", "suspens": "a1b2"}, {"nature": "revenu", "suspens": "a1b2"},
             {"nature": "revenu", "compte": "banque", "cat_revenu": "salaire"}, {"nature": "revenu", "cat_revenu": "inconnu"},
             {"categorie": "voiture", "vehicule": "corolla", "cat_vehicule": "carburant", "km": 120000, "quantite": 30.5},
             {"categorie": "voiture", "vehicule": "corolla", "km": -3}, {"vehicule": "inconnu"},

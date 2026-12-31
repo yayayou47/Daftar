@@ -16,19 +16,48 @@ JOUR = "2026-11-25"
 _cache = {}
 
 
+def _processus():
+    """Un seul Node pour tous les tests (31/12) : il ouvre une page NEUVE à chaque appel de page(), rien ne passe d'un test
+    à l'autre ; lancer Node et relire les scripts à chaque appel prenait l'essentiel des 60 à 100 s de ce fichier."""
+    p = _cache.get("node")
+    if not p:
+        p = _cache["node"] = subprocess.Popen(["node", os.path.join(RACINE, "tests", "page.js"), "serveur"], stdin=subprocess.PIPE,
+                                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8")
+    return p
+
+
+def tearDownModule():
+    p = _cache.pop("node", None)
+    if p:
+        p.stdin.close()
+        p.wait(10)
+        p.stdout.close()
+
+
 def page(*expressions, autonome=False, sync=False):
     """Évalue des expressions JS dans la page chargée avec la démo ; rend leurs valeurs (NaN → "NaN").
     autonome : version téléphone / lien web (données dans l'appareil) ; sync : téléphone relié (ordinateur simulé,
     joignable à la 1re synchronisation seulement)."""
-    sortie = subprocess.run(["node", os.path.join(RACINE, "tests", "page.js"), "demo", JOUR] + (["autonome"] if autonome else ["sync"] if sync else []),
-                            input=json.dumps([{"expr": e} for e in expressions]), capture_output=True, text=True)
-    if sortie.returncode:
-        raise AssertionError("tests/page.js a échoué :\n" + sortie.stderr[-3000:])
-    res = json.loads(sortie.stdout)
+    p = _processus()
+    p.stdin.write(json.dumps({"jour": JOUR, "mode": "autonome" if autonome else "sync" if sync else "", "cas": [{"expr": e} for e in expressions]}) + "\n")
+    p.stdin.flush()
+    ligne = p.stdout.readline()
+    if not ligne:
+        _cache.pop("node", None)
+        raise AssertionError("tests/page.js s'est arrêté (code %s ; relancer « node tests/page.js demo %s » pour voir l'erreur)" % (p.wait(), JOUR))
+    rep = json.loads(ligne)
+    if "echec" in rep:
+        raise AssertionError("tests/page.js a échoué :\n" + rep["echec"][-3000:])
+    res = rep["res"]
     for e, r in zip(expressions, res):
         if "erreur" in r:
             raise AssertionError("%s → erreur JS : %s" % (e, r["erreur"]))
     return [r["ok"] for r in res]
+
+
+def lire_app(nom):
+    with open(os.path.join(RACINE, "app", nom), encoding="utf-8") as f:
+        return f.read()
 
 
 def demo():
@@ -232,7 +261,7 @@ class RappelSauvegarde(unittest.TestCase):
 class Calculs(unittest.TestCase):
     """Grandeurs de la page recalculées en Python sur les mêmes données."""
 
-    SENS = {"depense": -1, "revenu": 1, "pret": -1, "remboursement": 1, "investissement": -1}
+    SENS = {"perte": -1, "suspens": -1, "depense": -1, "revenu": 1, "pret": -1, "remboursement": 1, "investissement": -1}
 
     def effet(self, o, cid):
         if o["nature"] == "virement":
@@ -622,6 +651,25 @@ class Calculs(unittest.TestCase):
         self.assertIn("budgets", r[12])
         self.assertEqual(r[13:], [True, 12345, 9, {"action": "delai", "jours": 9}])
 
+    def test_etat_de_depart_de_chaque_section_envoye(self):
+        # 31/12 (audit) : le téléphone relié envoie avec chaque réglage la section telle qu'il la voyait (base), pour que
+        # l'ordinateur fusionne ; « foyers » manquait : les foyers réglés entre-temps sur l'ordinateur étaient écrasés
+        r = page("(async()=>{const P=LOC.donnees.parametres,av=JSON.stringify(P.foyers),f=JSON.parse(av);f[0].membres[0].nom='Autre';await api.params({foyers:f});"
+                 "const c=LOC.file[LOC.file.length-1],un=JSON.stringify(c.base.foyers)===av;const S=AppYaMoteur.SECTIONS_REGLAGES.filter(k=>k in LOC.donnees.parametres),corps={};"
+                 "for(const k of S)corps[k]=JSON.parse(JSON.stringify(LOC.donnees.parametres[k]));await api.params(corps);"
+                 "return [un,c.corps.foyers[0].membres[0].nom,S.length>5&&S.includes('foyers'),S.filter(k=>!(k in LOC.file[LOC.file.length-1].base))]})()", sync=True)[0]
+        self.assertEqual(r, [True, "Autre", True, []])
+
+    def test_jours_entre_deux_dates(self):
+        # 31/12 : nbJ calculé sans lire la date comme un texte ; année bissextile, fin d'année, ordre inverse, date absente
+        r = page("[nbJ('2026-11-25','2026-11-25'),nbJ('2024-02-28','2024-03-01'),nbJ('2025-12-31','2026-01-01'),nbJ('2026-03-10','2026-03-01'),nbJ('','2026-01-01'),nbJ(undefined,'2026-01-01')]")[0]
+        self.assertEqual(r, [1, 3, 2, -8, "NaN", "NaN"])
+
+    def test_texte_comparable(self):
+        # 31/12 : résultats gardés en mémoire ; le même texte, une valeur vide ou un nombre rendent toujours la même chose
+        r = page("[normTxt('  Été  À Bongor '),normTxt('  Été  À Bongor '),normTxt(null),normTxt(undefined),normTxt(0),normTxt(12),(()=>{for(let i=0;i<20050;i++)normTxt('m'+i);return [NORM.size<=20001,normTxt('Été')]})()]")[0]
+        self.assertEqual(r, ["ete a bongor", "ete a bongor", "", "", "", "12", [True, "ete"]])
+
     def test_modifier_un_contrat(self):
         # 12/12 : « Modifier » sur chaque contrat ouvre sa fiche pré-remplie (une seule à la fois, l'ajout se replie) ;
         # l'historique dit qu'un paiement se modifie en le touchant
@@ -767,13 +815,13 @@ class Calculs(unittest.TestCase):
                  "iconeBien({vehicule:true,engin:'voiture'}),iconeBien({nom:'Champ',sorte:''}),iconeBien({nom:'Or'}),iconeBien({maison:true,nom:'Domaine'}),"
                  "Object.keys(TYPES_EVT).every(t=>ICONES_EVT[t]),[...Object.values(ICONES_EVT),...Object.values(ICONES_ENGIN),'i-terrain','i-house','i-patrimoine']]")[0]
         self.assertEqual(r[:8], ["i-terrain", "i-house", "i-moto", "i-car", "i-terrain", "i-patrimoine", "i-house", True])
-        html = open(os.path.join(RACINE, "app", "index.html"), encoding="utf-8").read()
+        html = lire_app("index.html")
         for ic in r[8]:
             self.assertIn('<symbol id="%s"' % ic, html)
         # toute icône appelée par les scripts de la page (icn('i-…'), icnB('i-…')) existe (07/12 : icônes des rubriques d'un projet)
         import re
         for f in re.findall(r'<script src="([\w-]+\.js)"', html):   # tous les scripts de la page (sauvegarde.js depuis le 11/12)
-            src = open(os.path.join(RACINE, "app", f), encoding="utf-8").read()
+            src = lire_app(f)
             for ic in set(re.findall(r"icnB?\('(i-[\w-]+)'", src)):
                 self.assertIn('<symbol id="%s"' % ic, html, "%s : %s" % (f, ic))
 
@@ -894,6 +942,45 @@ class Calculs(unittest.TestCase):
         self.assertEqual(r[6], 10)                                   # 7 000 F ÷ 700 F/L
         self.assertEqual((r[7], r[8], r[9], r[10]), ("USD", 30, True, 250))
 
+    def test_perte_et_somme_en_suspens(self):
+        # 31/12, demande de l'utilisateur : une perte sort du compte sans être une dépense ; une somme en suspens n'est ni une
+        # entrée ni une sortie tant qu'elle n'est pas régularisée
+        r = page("""(()=>{const D='2026-11-25',c='banque',v='especes';let n=0;const base=all.slice(),S=()=>({b:etatCompte(CPT[c]).solde,e:etatCompte(CPT[v]).solde,p:patrimoine().net});
+          const s0=S(),f0=flux(all),op=o=>norm({id:'t'+(++n),date:D,montant:1000,libelle:'x',compte:c,cree:D+'T23:59:59Z',...o});
+          const essai=(...L)=>{all=base.concat(L.map(op));const s=S(),f=flux(all);const r={b:s.b-s0.b,e:s.e-s0.e,p:s.p-s0.p,net:f.net-f0.net,dep:f.dep-f0.dep,ent:f.ent+f.entX-f0.ent-f0.entX,per:f.per-f0.per,cour:f.cour-f0.cour};all=base;return r};
+          const id='s1',sus=(o={})=>({id,nature:'suspens',...o});
+          return {perte:essai({nature:'perte',motif:'vol'}),debit:essai(sus()),attendu:essai(sus({attendu:true})),
+            rendue:essai(sus(),{nature:'regularisation',suspens:id}),partie:essai(sus(),{nature:'regularisation',suspens:id,montant:400}),
+            depense:essai(sus(),{nature:'depense',categorie:'autre',suspens:id}),virement:essai(sus(),{nature:'virement',vers:v,suspens:id}),
+            perdue:essai(sus(),{nature:'perte',suspens:id}),recue:essai(sus({attendu:true}),{nature:'revenu',cat_revenu:'salaire',suspens:id}),
+            annulee:essai(sus({attendu:true}),{nature:'regularisation',suspens:id,attendu:true})}})()""")[0]
+        def cas(nom, **attendu):
+            with self.subTest(cas=nom):
+                self.assertEqual(r[nom], {**dict(b=0, e=0, p=0, net=0, dep=0, ent=0, per=0, cour=0), **attendu})
+        cas("perte", b=-1000, p=-1000, net=-1000, per=1000)
+        cas("debit", b=-1000)
+        cas("attendu")
+        cas("rendue")
+        cas("partie", b=-600)
+        cas("depense", b=-1000, p=-1000, net=-1000, dep=1000, cour=-1000)
+        cas("virement", b=-1000, e=1000)
+        cas("perdue", b=-1000, p=-1000, net=-1000, per=1000)
+        cas("recue", b=1000, p=1000, net=1000, ent=1000, cour=1000)
+        cas("annulee")
+
+    def test_reconnaissance_perte_et_suspens(self):
+        r = page("""['perte marché','argent volé','erreur de comptage','billet perdu','retrait en suspens','salaire en suspens','volets maison','billet avion vol Paris','retrait banque']
+          .map(l=>{const g=guessOp(l);return [g.nature,g.motif||'',!!g.attendu]})""")[0]
+        self.assertEqual(r[:6], [["perte", "autre", False], ["perte", "vol", False], ["perte", "comptage", False], ["perte", "perdu", False],
+                                 ["suspens", "", False], ["suspens", "", True]])
+        self.assertNotIn("perte", [x[0] for x in r[6:]])
+
+    def test_lien_d_une_regularisation_garde(self):
+        # docOp (enregistrement, annulation, corbeille) garde le lien, le motif et la situation
+        r = page("""[{nature:'perte',motif:'vol'},{nature:'suspens',attendu:true},{nature:'virement',vers:'especes',suspens:'s1'},{nature:'pret',personne:'Ali',suspens:'s1'}]
+          .map(o=>{const d=docOp(norm({id:'a',date:'2026-11-25',montant:5,libelle:'x',compte:'banque',...o}));return [d.motif||'',!!d.attendu,d.suspens||'']})""")[0]
+        self.assertEqual(r, [["vol", False, ""], ["", True, ""], ["", False, "s1"], ["", False, ""]])
+
     def test_natures_identiques_au_serveur(self):
         # revue du 05/12 : la page (NAT), le serveur et le moteur autonome connaissent les mêmes natures d'opération
         import importlib.util
@@ -999,7 +1086,7 @@ class Calculs(unittest.TestCase):
             elif o["nature"] == "remboursement":
                 rendu[o["personne"].lower()] = rendu.get(o["personne"].lower(), 0) + o["montant"]
         self.assertEqual(p["cre"], sum(max(0, v - rendu.get(k, 0)) for k, v in prete.items()))
-        self.assertEqual(p["net"], p["liq"] + p["biens"] + p["cre"])
+        self.assertEqual(p["net"], p["liq"] + p["biens"] + p["cre"] + p["sus"])
 
     def test_niveaux_des_jours(self):
         s = page("seuilsJour()")[0]

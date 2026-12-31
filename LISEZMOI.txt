@@ -826,6 +826,22 @@ entrées, le solde du mois, le taux d'épargne et les statistiques le
 comptent en novembre ; le journal de décembre et le solde du compte gardent
 la date du versement (le journal affiche « revenu de novembre 2026 »).
 
+Perte (nature « Perte ») : une somme volée, perdue, une erreur de comptage…
+Elle sort du compte sans être une dépense : ni poste, ni budget, ni taux
+d'épargne ; la tuile « Pertes » en donne le total du mois ou de l'année.
+Reconnue dans une note : « 5 perte marché », « 10 argent volé ».
+
+En suspens (nature « En suspens ») : une opération bancaire qui n'a pas
+abouti (retrait débité mais non servi, virement qui n'arrive pas…). Elle
+n'est comptée ni dans les entrées ni dans les sorties. Deux situations :
+  - débitée du compte : son solde baisse, comme à la banque, mais la somme
+    reste dans le patrimoine, sur la ligne « En suspens » ;
+  - attendue, pas encore reçue : rien ne bouge.
+« Régulariser » (Patrimoine › En suspens, ou la ligne du journal) dit ce
+qu'elle est devenue, en tout ou en partie : rendue sur un compte, dépense,
+virement arrivé, perte ; ou, pour une somme attendue, reçue (un revenu) ou
+annulée. Supprimer la régularisation remet la somme en suspens.
+
 Opérations programmées (onglet « Programmées ») : frais de tenue de compte,
 abonnements (montant fixe, chaque mois, trimestre…), intérêts d'un compte
 épargne (solde × taux). Chacune se lit en une ligne (montant, périodicité,
@@ -833,7 +849,7 @@ compte, prochaine échéance) ; « Modifier » ouvre ses champs, « Enregistrer 
 la garde et la referme en ligne. Chaque échéance passée s'annonce par un bandeau
 « … à confirmer » : on coche, on corrige la date ou le montant d'après le
 relevé, puis « Enregistrer » ; « Plus tard » (bandeau ou fenêtre) remet le
-rappel de 1, 2 ou 3 jours, sur le téléphone comme sur l'ordinateur (l'onglet
+rappel de 1, 2 ou 3 jours (durée réglée à côté du bouton) et la carte disparaît, sur le téléphone comme sur l'ordinateur (l'onglet
 « Programmées » permet de confirmer avant) ; « Ignorer » écarte une échéance
 non prélevée. Rien n'est enregistré seul. Le 30 ou le 31 devient le dernier jour
 des mois plus courts.

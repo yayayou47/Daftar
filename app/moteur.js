@@ -13,7 +13,9 @@
   const REVENUS_DEFAUT = R.revenus_defaut;
   const TYPES_EVENEMENT = R.types_evenement;
   // cession : vente d'un bien (01/12) ; dette / paiement : ce que vous devez et le remboursement d'un emprunt (02/12)
+  // perte, suspens, regularisation (31/12) : voir serveur.py
   const NATURES = R.natures;
+  const MOTIFS_PERTE = R.motifs_perte.map(m => m[0]);
   const RE_ID_DETTE = /^[A-Za-z0-9_-]{1,40}$/;
   const STATUTS_PROJET = R.statuts_projet;   // projets et événements (04/12), comme serveur.py
   const RE_DOC_ID = /^[0-9a-f]{16}$/, RE_GPS = /^(-?\d{1,2}(?:\.\d+)?)\s*[,;\s]\s*(-?\d{1,3}(?:\.\d+)?)$/;
@@ -202,6 +204,12 @@
       if (!RE_ID_DETTE.test(String(doc.dette))) erreur('Dette inconnue : ' + doc.dette);
       out.dette = String(doc.dette);
     } else if (nature === 'paiement') erreur('Choisissez la dette remboursée.');
+    if (nature === 'perte') out.motif = MOTIFS_PERTE.includes(doc.motif) ? doc.motif : 'autre';   // 31/12, même règle que serveur.py
+    if ((nature === 'suspens' || nature === 'regularisation') && doc.attendu === true) out.attendu = true;
+    if (['depense', 'virement', 'perte', 'revenu', 'regularisation'].includes(nature) && ![undefined, null, ''].includes(doc.suspens)) {
+      if (!RE_ID_DETTE.test(String(doc.suspens))) erreur('Somme en suspens inconnue : ' + doc.suspens);
+      out.suspens = String(doc.suspens);
+    } else if (nature === 'regularisation') erreur('Choisissez la somme en suspens à régulariser.');
     if (nature === 'revenu') {
       out.cat_revenu = idsRevenus(d).has(doc.cat_revenu) ? doc.cat_revenu : 'autre';
       if (![undefined, null, '', 0].includes(doc.ponctuel)) {
@@ -846,5 +854,5 @@
     return d;
   }
 
-  window.AppYaMoteur = {fusionnerReglages, vide, purgerCorbeille, convertirVersementsTiers, DELAI_CORBEILLE, delaiCorbeille, mettreALaCorbeille, horsCorbeille, corbeille, etatCorbeille, resumeHistorique, nettoyer, vidangeAuto, regler, reclasser, marquer, verifierImport, POSTES_DEFAUT, STATUTS_PROJET, NATURES, COMPTES_DEFAUT, REVENUS_DEFAUT, TYPES_EVENEMENT};
+  window.AppYaMoteur = {fusionnerReglages, vide, purgerCorbeille, convertirVersementsTiers, DELAI_CORBEILLE, delaiCorbeille, mettreALaCorbeille, horsCorbeille, corbeille, etatCorbeille, resumeHistorique, nettoyer, vidangeAuto, regler, reclasser, marquer, verifierImport, POSTES_DEFAUT, STATUTS_PROJET, NATURES, COMPTES_DEFAUT, REVENUS_DEFAUT, TYPES_EVENEMENT, SECTIONS_REGLAGES};
 })();

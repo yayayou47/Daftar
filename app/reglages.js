@@ -129,7 +129,6 @@ async function reporterProg(l,n){
   await api.params({programmees:PROGS.map(p=>!ech[p.id]?p:{...p,reports:p.reports.filter(r=>r.jusqua>today&&!ech[p.id].includes(r.echeance)).concat(ech[p.id].map(echeance=>({echeance,jusqua:au})))})});
   await charger();status(`${l.length} échéance${l.length>1?'s':''} remise${l.length>1?'s':''} au ${dmy(au)}.`);
 }
-function montrerPlusTard(b,choix,oui){$(choix).hidden=!oui;$(b).setAttribute('aria-expanded',String(oui))}
 function majRemises(){const n=ready?aConfirmer(true).filter(x=>remiseAu(x.p,x.date)).length:0;$('progRemises').hidden=!n;
   if(n)$('progRemisesTxt').textContent=`${n} échéance${n>1?'s':''} remise${n>1?'s':''} à plus tard.`}
 function majBandeauProg(){majRemises();const l=ready?aConfirmer():[];$('progBandeau').hidden=!l.length;if(!l.length)return;
@@ -141,18 +140,18 @@ function ouvrirProg(tout){
   $('dlgProgList').innerHTML=progListe.map((x,i)=>`<div class="pgrow"><input type="checkbox" checked data-i="${i}" aria-label="Retenir ${esc(x.p.libelle)} du ${dmy(x.date)}">
     <span class="pgl">${esc(x.p.libelle)} <span class="hint">${NAT[x.p.nature].l.toLowerCase()} · ${esc(nomCpt(x.p.compte))} · échéance du ${dmy(x.date)}${remiseAu(x.p,x.date)?' · remise au '+dmy(remiseAu(x.p,x.date)):''}${x.p.mode==='interets'?' · intérêts calculés : solde × '+String(CPT[x.p.compte]?.taux).replace('.',',')+' %':''}</span></span>
     <span class="pgf"><input type="date" value="${x.date}" data-d="${i}" aria-label="Date"><input inputmode="numeric" value="${x.montant||''}" data-m="${i}" aria-label="Montant en FCFA" placeholder="montant FCFA"></span></div>`).join('');
-  $('dlgProgMsg').textContent='';montrerPlusTard('dlgProgTard','dlgProgChoix',false);$('dlgProg').showModal();
+  $('dlgProgMsg').textContent='';$('dlgProg').showModal();
 }
 function progCoches(){return progListe.map((x,i)=>({...x,ok:$('dlgProgList').querySelector(`[data-i="${i}"]`).checked,d:$('dlgProgList').querySelector(`[data-d="${i}"]`).value,m:Math.round(num($('dlgProgList').querySelector(`[data-m="${i}"]`).value))})).filter(x=>x.ok)}
 $('progVoir').onclick=()=>ouvrirProg();
 $('progRemisesVoir').onclick=()=>ouvrirProg(true);
-$('progTard').onclick=()=>montrerPlusTard('progTard','progChoix',$('progChoix').hidden);
-$('dlgProgTard').onclick=()=>montrerPlusTard('dlgProgTard','dlgProgChoix',$('dlgProgChoix').hidden);
-$('progChoix').onclick=async ev=>{const b=ev.target.closest('[data-tard]');if(!b)return;   // bandeau : toutes les échéances annoncées
-  try{await reporterProg(aConfirmer(),+b.dataset.tard);montrerPlusTard('progTard','progChoix',false)}catch(e){status(e.message)}};
-$('dlgProgChoix').onclick=async ev=>{const b=ev.target.closest('[data-tard]');if(!b)return;   // fenêtre : les cochées
+/* 31/12, demande de l'utilisateur : un seul appui sur « Plus tard » (durée réglée à côté) et la carte disparaît aussitôt ; elle
+   revient seulement si l'enregistrement échoue */
+$('progTard').onclick=async()=>{const l=aConfirmer();if(!l.length)return;$('progBandeau').hidden=true;   // carte : toutes les échéances annoncées
+  try{await reporterProg(l,+$('progJours').value)}catch(e){majBandeauProg();status(e.message||'Le report a échoué.',true)}};
+$('dlgProgTard').onclick=async()=>{   // fenêtre : les cochées
   const l=progCoches();if(!l.length){$('dlgProgMsg').textContent='Rien de coché.';return}
-  try{await reporterProg(l,+b.dataset.tard);$('dlgProg').close()}catch(e){$('dlgProgMsg').textContent=e.message}};
+  try{await reporterProg(l,+$('dlgProgJours').value);$('dlgProg').close()}catch(e){$('dlgProgMsg').textContent=e.message}};
 $('dlgProgNon').onclick=()=>$('dlgProg').close();
 $('dlgProgOk').onclick=async()=>{
   const l=progCoches();if(!l.length){$('dlgProgMsg').textContent='Rien de coché.';return}

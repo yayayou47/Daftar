@@ -13,7 +13,17 @@
   "investissement",
   "cession",
   "dette",
-  "paiement"
+  "paiement",
+  "perte",
+  "suspens",
+  "regularisation"
+ ],
+ "motifs_perte": [
+  ["vol", "Vol"],
+  ["comptage", "Erreur de comptage"],
+  ["perdu", "Argent perdu"],
+  ["arnaque", "Arnaque"],
+  ["autre", "Autre"]
  ],
  "types_compte": [
   "especes",

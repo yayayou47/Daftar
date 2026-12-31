@@ -7,7 +7,8 @@
 const optsComptes=(sel,sauf)=>COMPTES.filter(c=>c.id!==sauf).map(c=>`<option value="${c.id}"${c.id===sel?' selected':''}>${esc(c.nom)}</option>`).join('');
 const optsPostes=sel=>CATS.map(c=>`<option value="${c.id}"${c.id===sel?' selected':''}>${esc(c.label)}</option>`).join('');
 const optsBiens=sel=>BIENS.map(b=>`<option value="${b.id}"${b.id===sel?' selected':''}>${esc(b.nom)}</option>`).join('');
-const optsNat=sel=>Object.entries(NAT).map(([k,v])=>`<option value="${k}"${k===sel?' selected':''}>${v.l}</option>`).join('');
+// « Emprunt remboursé » et « Régularisation » ne se choisissent pas : ils se notent depuis Patrimoine (dette, somme en suspens)
+const optsNat=(sel,tout)=>Object.entries(NAT).filter(([k])=>tout||k===sel||(k!=='paiement'&&k!=='regularisation')).map(([k,v])=>`<option value="${k}"${k===sel?' selected':''}>${v.l}</option>`).join('');
 const nomCpt=id=>(CPT[id]||{}).nom||id;
 /* Couleur d'un compte : celle choisie (charte de la banque), sinon une couleur par type */
 const COUL_TYPE={especes:'#F3E3A3',courant:'#6b7b90',epargne:'#2e8a57',carte:'#9363b0',mobile:'#2f97ad',tiers:'#b07a3c'};
@@ -25,6 +26,7 @@ function filtreOk(e,f){
   if(t==='o')return e.nature==='depense'&&perso(e)&&pourDe(e).includes('moi');   // Moi
   if(t==='p')return normTxt(e.personne)===v&&(e.nature==='pret'||e.nature==='remboursement');
   if(t==='d')return e.id===v||e.dette===v;   // une dette et ses paiements (02/12)
+  if(t==='s')return e.id===v||e.suspens===v;   // une somme en suspens et ses régularisations (31/12)
   if(t==='j'){const [bid,pid]=v.split(':'),b=BIEN[bid];return !!b&&enProjet(e,b,pid)}   // un projet d'un bien (06/12)
   if(t==='b'){const b=BIEN[v];return e.bien===v||(!!b&&!!b.poste&&e.nature==='depense'&&e.categorie===b.poste&&(!b.date_achat||e.date>=b.date_achat))}
   return true;
@@ -33,6 +35,7 @@ function filtreNom(f){const t=f[0],v=f.slice(2);
   if(t==='k')return (CAT[v]||CAT.autre).label;if(t==='n')return NAT[v].l;if(t==='e')return '★ '+((EVT[v]||{}).nom||v);if(t==='r')return (REV[v]||{label:v}).label;if(t==='x')return 'Exceptionnel';if(t==='c')return nomCpt(v);if(t==='m')return FOYER[v]?FOYER[v].nom:(MEMBRE[v]||{}).nom||v;if(t==='o')return 'Moi';
   if(t==='p'){const c=creances().find(x=>x.key===v);return c?c.nom:v}if(t==='b')return (BIEN[v]||{}).nom||v;
   if(t==='j'){const P=projetParCle('b:'+v);return P?'Projet : '+P.nom:'Projet'}
+  if(t==='s'){const x=all.find(e=>e.id===v);return x?'En suspens : '+x.libelle:'En suspens'}
   if(t==='d'){const x=all.find(e=>e.id===v);return x?'Dette : '+x.personne:'Dette'}return f}
 /* Filtrer un journal l'amène tout de suite à l'écran (titre, filtre actif et premières lignes), sous la barre figée
    (scroll-padding-top) : poste, compte, personne, bien, mois ou année d'un carnet (demande du 2026-11-19).
@@ -73,7 +76,7 @@ function renderVue(){
   const tableau=isM||isA||isP;
   $('resumePanel').hidden=$('journal').hidden=!tableau;
   $('postesPanel').hidden=!(isM||isA);$('rythmePanel').hidden=!isA;  // en vue Mois, le rythme hebdomadaire est dans le résumé
-  ['comptesPanel','biensPanel','pretsPanel','dettesPanel'].forEach(i=>$(i).hidden=!isP);
+  ['comptesPanel','biensPanel','pretsPanel','dettesPanel','suspPanel'].forEach(i=>$(i).hidden=!isP);
   // carte d'un prêt / d'une dette (03/12) : seule à l'écran ; « Retour » ramène au tableau
   if(!isP)carteCredit=null;$('creditPanel').hidden=!(isP&&carteCredit);
   // carte d'un projet (06/12) : seule à l'écran, dans Mes biens
@@ -84,8 +87,8 @@ function renderVue(){
   ['vehDash','vehStats','vehRecap','vehVid','vehJournal'].forEach(i=>$(i).hidden=!isV);
   ['maiDash','maiFiche','maiStats','maiRecap','maiPersp','maiJournal'].forEach(i=>$(i).hidden=!isH);
   document.title=(isD?'Données et réglages':isB?'Mes biens':isH?'Maison':isV?'Engins · '+(vehAll?'toutes les années':cur.y):isP?'Patrimoine':(isS?'Statistiques · ':'')+$('perLabel').textContent.replace(/^./,c=>c.toUpperCase()))+' · Daftar';
-  if(isP&&carteCompte&&!carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderHistCompte();return}
-  if(isP&&carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderCarteCredit();return}
+  if(isP&&carteCompte&&!carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','suspPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderHistCompte();return}
+  if(isP&&carteCredit){['comptesPanel','biensPanel','pretsPanel','dettesPanel','suspPanel','resumePanel','journal'].forEach(i=>$(i).hidden=true);$('navBox').hidden=true;renderCarteCredit();return}
   if(isB&&carteProjet){renderCarteProjet();return}
   if(isB){renderHub();return}
   if(isV){renderVehicule();return}
@@ -105,12 +108,13 @@ function renderVue(){
   const fluxCol=F.cour>=0?'var(--ok)':'var(--warn)';   // solde courant (flux : cour)
   if(isP){
     const P=patrimoine();
-    $('hero').innerHTML=`<div class="oeilL"><button class="btn ghost small oeil" id="oeilBtn" type="button" title="Afficher ou masquer le patrimoine, les soldes, les biens et les prêts"></button></div>`+stat('Patrimoine net',fmtM(P.net),`${U()} · comptes + biens + créances${P.det?' − dettes':''}`,true)+
+    $('hero').innerHTML=`<div class="oeilL"><button class="btn ghost small oeil" id="oeilBtn" type="button" title="Afficher ou masquer le patrimoine, les soldes, les biens et les prêts"></button></div>`+stat('Patrimoine net',fmtM(P.net),`${U()} · comptes + biens + créances${P.sus?' + en suspens':''}${P.det?' − dettes':''}`,true)+
       stat('Comptes',fmtM(P.liq),`${U()} sur ${MES().length} comptes`)+stat('Biens',fmtM(P.biens),`${U()} · valeur actuelle, sinon coût`)+
       stat('On vous doit',fmtM(P.cre),`${U()} · ${creances().filter(c=>c.reste>0).length+P.nTiers} personne(s)`)+
-      (P.det?stat('Vous devez',fmtM(P.det),`${U()} · ${dettes().filter(x=>x.reste>0).length} dette(s), en moins du patrimoine`):'')+statsPatrimoine(P,stat);
+      (P.det?stat('Vous devez',fmtM(P.det),`${U()} · ${dettes().filter(x=>x.reste>0).length} dette(s), en moins du patrimoine`):'')+
+      (P.sus?stat('En suspens',fmtM(P.sus),`${U()} · débités, à régulariser`):'')+statsPatrimoine(P,stat);
     majOeil();
-    renderComptes();renderBiens();renderPrets();renderDettes();
+    renderComptes();renderBiens();renderPrets();renderDettes();renderSuspens();
   }else if(isM){
     const days=new Date(cur.y,cur.m+1,0).getDate();
     const isCur=cur.y===now.getFullYear()&&cur.m===now.getMonth();
@@ -134,7 +138,7 @@ function renderVue(){
       stat('Entrées courantes',fmtM(F.ent),`${U()} · revenus courants${F.rem?` · hors ${fmtM(F.rem)} de prêts remboursés`:''}`,true)+
       stat('Solde du mois',sgnM(F.cour),`${U()} · entrées − dépenses (courantes et exceptionnelles)`,false,fluxCol)+
       stat(`Vs ${isCur?'même période':'mois précédent'}`,delta,prevTot?`${fmtM(prevTot)} ${U()} ${isCur?`(1–${elapsed} ${pmName})`:`en ${pmName}`}`:'pas de données',false,dcol)+
-      statEpargne(itemsI,total,isCur,elapsed,days,stat,nj)+
+      statEpargne(itemsI,total,isCur,elapsed,days,stat,nj)+statPertes(F,stat)+
       stat('Investi et prêté',fmtM(F.inv+F.pre),`${U()} · investi ${fmtM(F.inv)} · prêté ${fmtM(F.pre)}`)+J.gros+J.vides+
       stat('Moyenne par jour',`${fmtM(total/nj)} <span class="sd" title="Médiane des dépenses journalières : un jour sur deux, on dépense moins (jours sans dépense comptés à 0)"><span aria-hidden="true">(médiane ${mdj===null?'—':fmtM(mdj)})</span><span class="sr">, médiane ${mdj===null?'non calculable':fmtM(mdj)+' '+U()}</span></span>`,`${U()} sur ${nj} jours${j0>1?` (depuis le ${j0})`:""}`)+
       (F.exc||F.entX?stat('Exceptionnel',`${fmtM(F.exc)} · <span style="color:var(--ok)">+${fmtM(F.entX)}</span>`,`${U()} · dépensés (événements) · <span style="color:var(--ok)">reçus (revenus ponctuels)</span>`):'')+
@@ -154,7 +158,7 @@ function renderVue(){
       stat('Entrées courantes',fmtM(F.ent),`${U()} · revenus courants${F.rem?` · hors ${fmtM(F.rem)} de prêts remboursés`:''}`,true)+
       stat("Solde de l'année",sgnM(F.cour),`${U()} · entrées − dépenses (courantes et exceptionnelles)`,false,fluxCol)+
       stat(`Vs ${y0}${isCurY?' même période':''}`,dA,av?`${fmtM(av)} ${U()} en ${y0}${isCurY?` (au ${dmy(lim)})`:''}`:'pas de données suivies',false,cA)+
-      statEpargneAn(itemsI,total,stat)+
+      statEpargneAn(itemsI,total,stat)+statPertes(F,stat)+
       stat('Investi et prêté',fmtM(F.inv+F.pre),`${U()} · investi ${fmtM(F.inv)} · prêté ${fmtM(F.pre)}`)+J.gros+J.vides+
       stat('Moyenne mensuelle',used?fmtM(total/used):'—',`sur ${used} mois saisis`)+
       stat('Mois le plus cher',mx?fmtM(mx):'—',mx?new Date(cur.y,mi,1).toLocaleDateString('fr-FR',{month:'long'}):'')+
@@ -309,7 +313,8 @@ function statEpargne(items,dep,isCur,el,days,stat,nj=el){return caseEpargne(epar
 function statEpargneAn(itemsI,dep,stat){return caseEpargne(epargneAn(cur.y,itemsI,dep),stat,'pas d\'entrée notée')}
 /* ---- icônes des indicateurs (2026-11-19) : une icône colorée devant le libellé de chaque case, choisie d'après le libellé.
    La couleur porte sur l'icône seulement (le chiffre reste en couleur de texte, sauf comparaison verte/rouge). ---- */
-const IC_STAT=[[/^Patrimoine net/,'patrimoine','var(--accent)'],[/^Comptes/,'banque','var(--viz1)'],[/^Disponible/,'finances','var(--viz1)'],
+const statPertes=(F,stat)=>F.per?stat('Pertes',fmtM(F.per),`${U()} · sorties hors dépenses (vol, erreur de comptage…)`,false,'var(--warn)'):'';   // 31/12
+const IC_STAT=[[/^Pertes/,'sortie','var(--warn)'],[/^En suspens/,'sablier','var(--jm)'],[/^Patrimoine net/,'patrimoine','var(--accent)'],[/^Comptes/,'banque','var(--viz1)'],[/^Disponible/,'finances','var(--viz1)'],
   [/^Biens acquis/,'house','var(--viz3)'],[/^Biens/,'house','var(--viz3)'],[/^On vous doit/,'main','var(--viz2)'],[/^Vous devez/,'sortie','var(--warn)'],[/^Mois d'autonomie/,'sablier','var(--ok)'],
   [/^Non saisi/,'question','var(--warn)'],[/^Intérêts attendus/,'tendance','var(--ok)'],[/^Épargne/,'cochon','var(--viz3)'],
   [/^(Dépenses|Travaux)/,'sortie','var(--jh)'],[/^(Entrées|Revenus)/,'sauve','var(--ok)'],[/^Moyenne par jour/,'mois','var(--accent)'],
@@ -350,7 +355,7 @@ function statsJours(items,d0,d1,total,stat,quand){
 // Patrimoine : mois d'autonomie (comptes ÷ dépenses courantes mensuelles moyennes) ; écarts des soldes notés (opérations non saisies)
 function statsPatrimoine(P,stat){
   // répartition du patrimoine (barre colorée : comptes, biens, ce qu'on vous doit) ; pourcentages cachés quand les montants le sont
-  const tot=P.liq+P.biens+P.cre,parts=[['s1','Comptes',P.liq],['s3','Biens',P.biens],['s2','On vous doit',P.cre]].filter(x=>x[2]>0);
+  const tot=P.liq+P.biens+P.cre+P.sus,parts=[['s1','Comptes',P.liq],['s3','Biens',P.biens],['s2','On vous doit',P.cre],['s4','En suspens',P.sus]].filter(x=>x[2]>0);
   const barre=tot>0?`<div class="pcompo" style="grid-column:1/-1"><div class="segbar" role="img" aria-label="${esc(masque?'Répartition du patrimoine':'Répartition : '+parts.map(x=>`${x[1]} ${Math.round(x[2]/tot*100)} %`).join(', '))}">${parts.map(x=>{const q=x[2]/tot*100;return `<span class="${x[0]}" style="flex:${q}">${!masque&&q>=12?`${x[1]} ${Math.round(q)} %`:''}</span>`}).join('')}</div></div>`:'';
   // comptes : disponible (espèces, courants, cartes, mobile money) / épargne ; intérêts attendus sur un an (comptes rémunérés)
   const mes=MES().map(c=>({c,s:etatCompte(c).solde})),epa=mes.filter(x=>x.c.type==='epargne').reduce((a,x)=>a+x.s,0),dispo=P.liq-epa;
@@ -387,19 +392,23 @@ const niveauJour=(v,S)=>v<=S.bas?{cls:'bas',l:'bas'}:v<=S.haut?{cls:'moy',l:'moy
 /* montant dans la devise du compte, rappelé dans l'étiquette d'une ligne (revue du 05/12) */
 function opTag(e){const t=opTag0(e),d=e.montant_devise&&enDevise(e.compte)?fmtDev(e.montant_devise,devCpt(e.compte)):'',v=e.montant_vers&&enDevise(e.vers)?fmtDev(e.montant_vers,devCpt(e.vers))+' reçus':'';
   return t+(d||v?` · <span class="nat">${esc([d,v].filter(Boolean).join(' · '))}</span>`:'')}
+const tagSusp=e=>e.suspens?` · <span class="nat">régularise${(x=>x?' : '+esc(x.libelle):' une somme en suspens')(all.find(y=>y.id===e.suspens))}</span>`:'';   // 31/12
 function opTag0(e){
   const cn=dotCpt(e.compte)+esc(nomCpt(e.compte));
   const progTag=e.prog?' · <span class="nat" title="opération programmée">programmée</span>':'';
   const evTag=progTag+(e.evenement?` · <span class="nat exc">★ ${esc((EVT[e.evenement]||{}).nom||e.evenement)}</span>`:'');
   switch(e.nature){
-    case 'depense':{const p=CAT[e.categorie]||CAT.autre,po=pourDe(e);return `<span class="dot" aria-hidden="true" style="background:${color(p.id)}"></span>${esc(p.label)}${po.length&&(e.pour||[]).length?` · <span class="nat">pour ${esc(po.length===1&&po[0]==='moi'?'moi':libellePour(po))}</span>`:''}${e.compte!=='especes'?` · ${cn}`:''}${e.dette?(x=>` · <span class="nat">paie la dette${x?' : '+esc(x.personne):''}</span>`)(all.find(y=>y.id===e.dette)):''}${evTag}`}
-    case 'revenu':{const r=REV[catRev(e)]||{label:'',courant:true};return `<span class="nat in">Revenu</span> · ${esc(r.label)}${!r.courant&&!e.evenement?' <span class="nat exc">ponctuel</span>':''}${partPonct(e)?` · <span class="nat exc">dont ${fmt(partPonct(e))} ${U()} ${esc(((REV[e.cat_ponctuel]||{label:'autre revenu'}).label).toLowerCase())} (ponctuel)</span>`:''}${e.mois?` · <span class="nat exc">revenu de ${esc(new Date(+e.mois.slice(0,4),+e.mois.slice(5)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))}</span>`:''} · ${cn}${evTag}`}
-    case 'virement':return `<span class="nat">Virement</span> · ${cn} → ${dotCpt(e.vers)}${esc(nomCpt(e.vers))}`;
+    case 'depense':{const p=CAT[e.categorie]||CAT.autre,po=pourDe(e);return `<span class="dot" aria-hidden="true" style="background:${color(p.id)}"></span>${esc(p.label)}${po.length&&(e.pour||[]).length?` · <span class="nat">pour ${esc(po.length===1&&po[0]==='moi'?'moi':libellePour(po))}</span>`:''}${e.compte!=='especes'?` · ${cn}`:''}${e.dette?(x=>` · <span class="nat">paie la dette${x?' : '+esc(x.personne):''}</span>`)(all.find(y=>y.id===e.dette)):''}${tagSusp(e)}${evTag}`}
+    case 'revenu':{const r=REV[catRev(e)]||{label:'',courant:true};return `<span class="nat in">Revenu</span> · ${esc(r.label)}${!r.courant&&!e.evenement?' <span class="nat exc">ponctuel</span>':''}${partPonct(e)?` · <span class="nat exc">dont ${fmt(partPonct(e))} ${U()} ${esc(((REV[e.cat_ponctuel]||{label:'autre revenu'}).label).toLowerCase())} (ponctuel)</span>`:''}${e.mois?` · <span class="nat exc">revenu de ${esc(new Date(+e.mois.slice(0,4),+e.mois.slice(5)-1,1).toLocaleDateString('fr-FR',{month:'long',year:'numeric'}))}</span>`:''} · ${cn}${tagSusp(e)}${evTag}`}
+    case 'virement':return `<span class="nat">Virement</span> · ${cn} → ${dotCpt(e.vers)}${esc(nomCpt(e.vers))}${tagSusp(e)}`;
     case 'pret':return `<span class="nat out">Prêt</span> · ${esc(e.personne)} · ${cn}${e.echeance?` · échéance ${dmy(e.echeance)}`:''}`;
     case 'remboursement':return `<span class="nat in">Remboursement</span> · ${esc(e.personne)} · ${cn}`;
     case 'investissement':return `<span class="nat inv">Investissement</span>${BIEN[e.bien]?' · '+esc(BIEN[e.bien].nom):''}${e.evenement?` · <span class="nat">★ ${esc((EVT[e.evenement]||{}).nom||e.evenement)}</span>`:''}${tagMat(e)?' · '+esc(tagMat(e)):''} · ${cn}`;   // 28/12 : projet sans bien
     case 'cession':return `<span class="nat in">Vente d'un bien</span> · ${esc((BIEN[e.bien]||{}).nom||'')} · ${cn}`;
     case 'dette':return `<span class="nat out">Dette</span> · ${esc(e.personne)}${e.recu?` · emprunt reçu sur ${cn}`:` · à payer${CAT[e.categorie]?' ('+esc(CAT[e.categorie].label)+')':''}`}${e.echeance?` · échéance ${dmy(e.echeance)}`:''}`;
+    case 'perte':return `<span class="nat out">Perte</span> · ${esc(motifNom(e.motif))} · ${cn}${tagSusp(e)}`;
+    case 'suspens':return `<span class="nat exc">En suspens</span> · ${e.attendu?`attendu sur ${cn}`:`débité de ${cn}`}`;
+    case 'regularisation':return `<span class="nat">Régularisation</span> · ${e.attendu?'somme attendue, annulée':`rendu sur ${cn}`}${tagSusp(e)}`;
     case 'paiement':{const x=all.find(y=>y.id===e.dette);return `<span class="nat">Emprunt remboursé</span>${x?' · '+esc(x.personne):''} · ${cn}`}
   }
   return '';
@@ -674,7 +683,9 @@ function creditDe(e){
   if(e.nature==='cession'){const c=creances().find(x=>x.key==='vente:'+e.bien);return c?{k:'pret',c}:null}
   const id=e.nature==='investissement'&&e.achat&&BIEN[e.bien]&&BIEN[e.bien].tranches?'achat:'+e.bien:e.nature==='dette'?e.id:e.dette;if(!id)return null;
   const c=dettes().find(x=>x.id===id);return c?{k:'dette',c}:null}
-function boutonCredit(e){if(!['pret','remboursement','cession','dette','paiement'].includes(e.nature)&&!e.dette&&!(e.nature==='investissement'&&e.achat))return '';
+function boutonCredit(e){if(e.nature==='suspens'){const s=suspensions().find(x=>x.id===e.id);   // 31/12
+    return !s?'':s.reste>0?`<button type="button" class="btn ghost small jcredit" data-reg="${esc(e.id)}" aria-label="${esc(`Régulariser : ${e.libelle}, reste ${fmtC(s.reste)} FCFA`)}">${icn('i-coche')}<span>Régulariser</span></button>`:'<span class="jcredit tagc ok">Régularisée</span>'}
+  if(!['pret','remboursement','cession','dette','paiement'].includes(e.nature)&&!e.dette&&!(e.nature==='investissement'&&e.achat))return '';
   const x=creditDe(e);if(!x)return '';
   // la ligne du prêt lui-même : remboursé quand les remboursements (imputés aux plus anciens) le couvrent
   const regle=e.nature==='pret'?PRET_RESTE[e.id]===0:x.c.reste<=0;
@@ -707,6 +718,57 @@ async function noterRemboursement(f){
     const t=`${quoi} de ${fmtC(montant)} FCFA noté (${c.nom}) : ${reste>0?`reste dû ${fmtC(reste)} FCFA`:reste<0?`${k==='pret'?'trop-perçu':'trop payé'} ${fmtC(-reste)} FCFA`:k==='dette'?'réglée':'remboursé'}.`;
     annulable(t,async()=>{await api.del(x.id);render()})}
   catch(e){bt.disabled=false;msg(e.message||"L'enregistrement a échoué.")}}
+/* ================= sommes en suspens (31/12, demande de l'utilisateur) =================
+   Liste dans Patrimoine et fenêtre « Régulariser » : ce que la somme est devenue, en tout ou en partie. */
+let suspVu=false,regId=null;
+function ligneSusp(s){
+  const etat=s.reste>0?html`<span class="tagc${s.jours>DELAI_SUSPENS?' warn':''}">${s.attendu?'Attendue':'Débitée'} depuis ${s.jours} jour${s.jours>1?'s':''}</span>`:html`<span class="tagc ok">Régularisée</span>`;
+  return html`<div class="histrow suspl"><span><b>${s.libelle}</b> ${etat}<br><span class="hint">${dmy(s.date)} · ${s.attendu?'attendue sur':'débitée de'} ${nomCpt(s.compte)}${s.regle?` · régularisé ${fmtM(s.regle)} sur ${fmtM(s.montant)}`:''}</span></span>
+    <span class="sact"><b class="num">${fmtM(s.reste>0?s.reste:s.montant)}</b>${s.reste>0?html`<button type="button" class="btn small" data-reg="${s.id}">Régulariser</button>`:''}<button type="button" class="btn ghost small" data-f="s:${s.id}">Journal</button></span></div>`}
+function renderSuspens(){const L=suspensions(),ouv=L.filter(s=>s.reste>0),fin=L.filter(s=>s.reste<=0);$('suspPanel').hidden=!L.length;if(!L.length)return;
+  const att=ouv.filter(s=>s.attendu);
+  $('suspList').innerHTML=String(html`${ouv.length?html`<div class="evlist">${ouv.map(ligneSusp)}</div>`:html`<div class="empty">Tout est régularisé.</div>`}
+    ${att.length?html`<p class="hint">Une somme attendue n'est comptée nulle part, ni dans le patrimoine, tant qu'elle n'est pas reçue.</p>`:''}
+    ${fin.length?html`<details class="pretshist"${brut(suspVu?' open':'')}><summary>Sommes régularisées (${fin.length})</summary><div class="evlist">${fin.map(ligneSusp)}</div></details>`:''}`);
+  const d=$('suspList').querySelector('details');if(d)d.addEventListener('toggle',()=>{suspVu=d.open})}
+$('suspList').addEventListener('click',ev=>{const b=ev.target.closest('[data-reg]');if(b)ouvrirReg(b.dataset.reg)});
+const ISSUES={rendue:["Rendue sur un compte","La somme revient sur le compte : ni entrée ni sortie."],depense:["Finalement payée : c'est une dépense","Notée comme une dépense à cette date ; le compte, déjà débité, ne bouge plus."],
+  virement:["Arrivée sur un autre de mes comptes","Notée comme un virement ; seul le compte d'arrivée bouge."],perte:["Perdue pour de bon","Notée comme une perte ; le compte, déjà débité, ne bouge plus."],
+  recue:["Reçue","Notée comme un revenu : elle entre sur le compte et dans les entrées."],annulee:["Ne viendra pas","La somme n'est plus attendue ; aucun compte ne bouge."]};
+function ouvrirReg(id){const s=suspensions().find(x=>x.id===id);if(!s||s.reste<=0)return;nouveauJour();regId=id;$('regForm').reset();
+  document.querySelectorAll('#regForm .uS-court').forEach(x=>x.textContent=U_SAISIE());
+  $('regTitre').textContent=`Régulariser « ${s.libelle} »`;
+  $('rgInfo').textContent=`${s.attendu?'Attendue sur':'Débitée de'} ${nomCpt(s.compte)} le ${dmy(s.date)} : ${fmtC(s.montant)} FCFA${s.regle?`, dont ${fmtC(s.regle)} déjà régularisés`:''}.`;
+  $('rgIssue').innerHTML=(s.attendu?['recue','annulee']:['rendue','depense','virement','perte']).map(k=>`<option value="${k}">${esc(ISSUES[k][0])}</option>`).join('');
+  $('rgM').value=versSaisie(s.reste);$('rgD').value=today;$('rgD').min=s.date;$('rgD').max=today;
+  $('rgP').innerHTML=optsPostes(guessCat(s.libelle));$('rgMo').innerHTML=MOTIFS_PERTE.map(m=>`<option value="${m.id}">${esc(m.l)}</option>`).join('');$('rgMo').value='autre';
+  $('rgR').innerHTML=REVENUS.map(r=>`<option value="${r.id}">${esc(r.label)}</option>`).join('');$('rgR').value=guessCatR(s.libelle);
+  $('rgMsg').textContent='';majReg();if(typeof $('dlgReg').showModal==='function')$('dlgReg').showModal()}
+function majReg(){const s=suspensions().find(x=>x.id===regId);if(!s)return;const k=$('rgIssue').value,v=$('rgC').value;$('rgHint').textContent=ISSUES[k][1];
+  $('wRgC').hidden=!['rendue','virement','recue'].includes(k);$('rgCLab').textContent=k==='virement'?'Vers le compte':'Reçu sur';
+  const cs=COMPTES.filter(c=>k!=='virement'||c.id!==s.compte);$('rgC').innerHTML=cs.map(c=>`<option value="${c.id}">${esc(c.nom)}</option>`).join('');
+  $('rgC').value=cs.some(c=>c.id===v)?v:cs.some(c=>c.id===s.compte)?s.compte:(cs[0]||{}).id||'';
+  $('wRgP').hidden=k!=='depense';$('wRgR').hidden=k!=='recue';$('wRgMo').hidden=k!=='perte';majRegReste()}
+function majRegReste(){const s=suspensions().find(x=>x.id===regId);if(!s)return;const m=cfa($('rgM').value),r=s.reste-m;
+  $('rgReste').textContent=!(m>0)?'':r<0?`Plus que la somme en suspens (${fmtC(s.reste)} FCFA).`:r?`Restera en suspens : ${fmtC(r)} FCFA.`:'Entièrement régularisée.'}
+$('rgIssue').addEventListener('change',()=>{$('rgC').value='';majReg()});$('rgM').addEventListener('input',majRegReste);$('rgNon').onclick=()=>$('dlgReg').close();
+/* opération qui régularise ; compte en devise : part du montant débité, sinon conversion au taux actuel */
+function opReg(s,k,m,date,cpt){const o=s.op,part=c=>!enDevise(c)?0:devCpt(c)===devCpt(s.compte)&&o.montant_devise?Math.round(o.montant_devise*m/s.montant*100)/100:Math.round(m/(devInfo(devCpt(c)).taux||1)*100)/100;
+  const x={date,montant:m,libelle:s.libelle,suspens:s.id,compte:k==='rendue'||k==='recue'?cpt:s.compte,cree:new Date().toISOString()};
+  if(k==='rendue'||k==='annulee'){x.nature='regularisation';if(k==='annulee')x.attendu=true}
+  else if(k==='recue')Object.assign(x,{nature:'revenu',cat_revenu:$('rgR').value});
+  else if(k==='depense')Object.assign(x,{nature:'depense',categorie:$('rgP').value});
+  else if(k==='perte')Object.assign(x,{nature:'perte',motif:$('rgMo').value});
+  else Object.assign(x,{nature:'virement',vers:cpt,montant_vers:part(cpt)});
+  x.montant_devise=part(x.compte);return docOp(x)}
+$('regForm').addEventListener('submit',async ev=>{ev.preventDefault();const s=suspensions().find(x=>x.id===regId),msg=t=>{$('rgMsg').textContent=t};if(!s)return;
+  const m=cfa($('rgM').value),date=$('rgD').value,k=$('rgIssue').value,cpt=$('rgC').value;
+  if(!(m>0))return msg('Montant invalide.');if(m>s.reste)return msg(`Le montant dépasse la somme en suspens (${fmtC(s.reste)} FCFA).`);
+  if(!date||date<s.date||date>today)return msg(`La date va du ${dmy(s.date)} à aujourd'hui.`);if(!$('wRgC').hidden&&!cpt)return msg('Compte ?');
+  const bt=$('regForm').querySelector('[type=submit]');bt.disabled=true;
+  try{const x=await api.add(opReg(s,k,m,date,cpt));$('dlgReg').close();render();
+    annulable(`« ${s.libelle} » : ${fmtC(m)} FCFA ${m<s.reste?'régularisés, reste '+fmtC(s.reste-m)+' FCFA en suspens':'régularisés'}.`,async()=>{await api.del(x.id);render()})}
+  catch(e){msg(e.message||"L'enregistrement a échoué.")}bt.disabled=false});
 document.querySelector('.wrap').addEventListener('click',ev=>{const t=ev.target.closest('[data-f]');if(t&&!t.closest('#bars,#foyBody'))voirJournal(t.dataset.f)});   // #foyBody a son propre écouteur (période du Foyer)
 $('comptesList').addEventListener('click',async ev=>{
   const b=ev.target.closest('button');if(!b)return;

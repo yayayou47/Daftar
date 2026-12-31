@@ -111,8 +111,7 @@
   </section>
   <div class="alerte prog-bandeau" id="progBandeau" hidden role="status">
     <div><b id="progN"></b> <span class="hint" id="progDet"></span>
-      <div class="row" style="margin-top:6px"><button class="btn" type="button" id="progVoir">Vérifier et confirmer</button><button class="btn ghost" type="button" id="progTard" aria-expanded="false" aria-controls="progChoix">Plus tard</button></div>
-      <div class="row" id="progChoix" hidden style="margin-top:6px" role="group" aria-label="Remettre à plus tard"><span class="hint">Me le rappeler :</span><button class="btn ghost small" type="button" data-tard="1">Dans 1 jour</button><button class="btn ghost small" type="button" data-tard="2">Dans 2 jours</button><button class="btn ghost small" type="button" data-tard="3">Dans 3 jours</button></div></div>
+      <div class="row" style="margin-top:6px"><button class="btn" type="button" id="progVoir">Vérifier et confirmer</button><span class="tard"><button class="btn ghost" type="button" id="progTard">Plus tard</button><select id="progJours" aria-label="Remettre à plus tard de"><option value="1">1 jour</option><option value="2">2 jours</option><option value="3">3 jours</option></select></span></div></div>
   </div>
   <div class="alerte" id="majBandeau" hidden role="status"><div><b>Une nouvelle version de Daftar est prête.</b>
     <div class="row" style="margin-top:6px"><button class="btn" type="button" id="majRecharger">Recharger</button><button class="btn ghost" type="button" id="majPlusTard">Plus tard</button></div></div></div>
@@ -205,6 +204,10 @@
   <section class="panel" aria-label="Dettes" id="dettesPanel" hidden>
     <div class="phead"><h2>Dettes</h2><span class="hint">Ce que vous devez · touchez une ligne pour payer</span></div>
     <div id="dettesList"></div>
+  </section>
+  <section class="panel" aria-label="En suspens" id="suspPanel" hidden>
+    <div class="phead"><h2>En suspens</h2><span class="hint">Ni entrée ni sortie tant que ce n'est pas régularisé</span></div>
+    <div id="suspList"></div>
   </section>
   <section class="panel" aria-labelledby="cptHistTitre" id="cptHistPanel" hidden>
     <div class="retmenu"><button type="button" class="btn ghost" id="cptHistRetour" aria-label="Retour aux comptes">‹ Retour</button><h2 id="cptHistTitre" class="titrepage" tabindex="-1"></h2></div>
@@ -360,6 +363,8 @@
       <div class="field" id="wPonct" hidden><label class="label" for="fPonct">Dont ponctuel <span class="uS"></span></label><div class="ponct"><input type="text" inputmode="decimal" id="fPonct" autocomplete="off" aria-describedby="fPonctHint"><select id="fCatP" aria-label="Type de la part ponctuelle"></select></div><span class="hint" id="fPonctHint">Facultatif : part exceptionnelle reçue dans le même virement (rappel, bonus) : comptée à part des revenus courants. Le solde garde le montant entier.</span></div>
       <div class="field" id="wMoisR" hidden><label class="label" for="fMoisR">Revenu du mois de</label><select id="fMoisR" aria-describedby="fMoisRHint"></select><span class="hint" id="fMoisRHint">Une prime de novembre versée en décembre : choisissez novembre. Elle comptera dans les entrées et le taux d'épargne de novembre ; le journal et le solde du compte gardent la date du versement.</span></div>
       <div class="field" id="wEvt" hidden><label class="label" for="fEvt">Événement (facultatif)</label><select id="fEvt" aria-describedby="fEvtHint"></select><span class="hint" id="fEvtHint">Rattachée à un événement, l'opération compte comme exceptionnelle.</span></div>
+      <div class="field full" id="wMotif" hidden><label class="label" for="fMotif">Motif de la perte</label><select id="fMotif" aria-describedby="fMotifHint"></select><span class="hint" id="fMotifHint">La somme sort du compte sans compter comme une dépense.</span></div>
+      <div class="field full" id="wAtt" hidden><label class="label" for="fAtt">Situation</label><select id="fAtt" aria-describedby="fAttHint"><option value="">Débitée du compte, pas arrivée</option><option value="1">Attendue, pas encore reçue</option></select><span class="hint" id="fAttHint" aria-live="polite"></span></div>
       <div class="field" id="wVers" hidden><label class="label" for="fVers">Vers le compte</label><select id="fVers"></select></div>
       <div class="field" id="wMV" hidden><label class="label" for="fMV" id="fMVLab">Montant reçu</label><input type="text" inputmode="decimal" id="fMV" autocomplete="off"><span class="hint">Vide : converti au taux actuel (Parités).</span></div>
       <div class="field" id="wPers" hidden><label class="label" for="fPers" id="fPersLab">Personne</label><input type="text" id="fPers" list="dlPers" autocomplete="off"><datalist id="dlPers"></datalist></div>
@@ -577,8 +582,7 @@ SOFTWARE.</pre></details>
   <h3 id="dlgProgTitre">Opérations programmées à confirmer</h3>
   <p class="hint">Rien n'est enregistré sans vous : cochez, corrigez la date ou le montant si le relevé diffère, puis enregistrez. « Plus tard » remet les cochées de 1 à 3 jours ; « Ignorer » écarte l'échéance pour de bon (frais non prélevés ce mois-là).</p>
   <div id="dlgProgList" class="evlist"></div>
-  <div class="row"><button class="btn" id="dlgProgOk" type="button">Enregistrer les cochées</button><button class="btn ghost" id="dlgProgIgn" type="button">Ignorer les cochées</button><button class="btn ghost" id="dlgProgTard" type="button" aria-expanded="false" aria-controls="dlgProgChoix">Plus tard</button><button class="btn ghost" id="dlgProgNon" type="button">Fermer</button><span id="dlgProgMsg" class="muted" role="status"></span></div>
-  <div class="row" id="dlgProgChoix" hidden style="margin-top:6px" role="group" aria-label="Remettre à plus tard"><span class="hint">Me rappeler les cochées :</span><button class="btn ghost small" type="button" data-tard="1">Dans 1 jour</button><button class="btn ghost small" type="button" data-tard="2">Dans 2 jours</button><button class="btn ghost small" type="button" data-tard="3">Dans 3 jours</button></div>
+  <div class="row"><button class="btn" id="dlgProgOk" type="button">Enregistrer les cochées</button><button class="btn ghost" id="dlgProgIgn" type="button">Ignorer les cochées</button><span class="tard"><button class="btn ghost" id="dlgProgTard" type="button">Plus tard</button><select id="dlgProgJours" aria-label="Remettre à plus tard de"><option value="1">1 jour</option><option value="2">2 jours</option><option value="3">3 jours</option></select></span><button class="btn ghost" id="dlgProgNon" type="button">Fermer</button><span id="dlgProgMsg" class="muted" role="status"></span></div>
 </dialog>
 <div class="toast" id="toast" role="status" aria-live="polite" hidden><span id="toastTxt"></span><button type="button" class="btn ghost" id="toastBtn">Annuler</button><button type="button" class="mini" id="toastX" aria-label="Fermer">✕</button></div>
 <dialog id="dlgVente" class="confirm" aria-labelledby="venteTitre">
@@ -596,6 +600,20 @@ SOFTWARE.</pre></details>
     <div class="field full"><span class="label">Gain ou perte</span><output id="vPV" class="vpv"></output></div>
     <p class="hint full">Ce qui est reçu est noté au journal (« Vente d'un bien ») et entre sur le compte. En plusieurs tranches, le reste dû devient une créance sur l'acheteur (Patrimoine › Prêts et ventes à crédit) ; chaque tranche suivante se note « Encaisser » sur la fiche du bien.</p>
     <div class="row full"><button class="btn" type="submit"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-tag"/></svg><span>Vendre</span></button><button class="btn ghost" type="button" id="vAnnuler">Annuler</button><span id="vMsg" class="muted" role="status"></span></div>
+  </form>
+</dialog>
+<dialog id="dlgReg" class="confirm" aria-labelledby="regTitre">
+  <h3 id="regTitre">Régulariser</h3>
+  <form id="regForm" class="vidform" style="grid-template-columns:1fr 1fr">
+    <p class="hint full" id="rgInfo"></p>
+    <div class="field full"><label class="label" for="rgIssue">Que s'est-il passé ?</label><select id="rgIssue" aria-describedby="rgHint"></select><p class="hint" id="rgHint" aria-live="polite"></p></div>
+    <div class="field"><label class="label" for="rgM">Montant (<span class="uS-court"></span>)</label><input id="rgM" inputmode="decimal" required autocomplete="off" aria-describedby="rgReste"><span class="hint" id="rgReste" aria-live="polite"></span></div>
+    <div class="field"><label class="label" for="rgD">Date</label><input type="date" id="rgD" required></div>
+    <div class="field full" id="wRgC"><label class="label" for="rgC" id="rgCLab">Reçu sur</label><select id="rgC"></select></div>
+    <div class="field full" id="wRgP" hidden><label class="label" for="rgP">Poste de la dépense</label><select id="rgP"></select></div>
+    <div class="field full" id="wRgR" hidden><label class="label" for="rgR">Type de revenu</label><select id="rgR"></select></div>
+    <div class="field full" id="wRgMo" hidden><label class="label" for="rgMo">Motif de la perte</label><select id="rgMo"></select></div>
+    <div class="row full"><button class="btn" type="submit"><svg class="ic" aria-hidden="true" focusable="false"><use href="#i-coche"/></svg><span>Régulariser</span></button><button class="btn ghost" type="button" id="rgNon">Annuler</button><span id="rgMsg" class="muted" role="status"></span></div>
   </form>
 </dialog>
 <dialog id="dlgAchat" class="confirm" aria-labelledby="achatTitre">

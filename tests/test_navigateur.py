@@ -261,13 +261,24 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
     // programmées (30/12) : « Plus tard » › « Dans 2 jours » dans le bandeau ; il disparaît, l'onglet Programmées compte les
     // échéances remises et « Confirmer maintenant » les rouvre ; dans la fenêtre, seules les cochées sont remises
     if(!MODE_AUTONOME){const $i=i=>document.getElementById(i),n=aConfirmer().length,att=async f=>{for(let i=0;i<40&&!f();i++)await pause()};
-     $i('progTard').click();const choix=!$i('progChoix').hidden;$i('progChoix').querySelector('[data-tard="2"]').click();await att(()=>$i('progBandeau').hidden);
+     $i('progJours').value='2';$i('progTard').click();const choix=$i('progBandeau').hidden;await att(()=>PROGS.some(p=>p.reports.length));await pause();
      const cache=$i('progBandeau').hidden&&PROGS.some(p=>p.reports.some(r=>r.jusqua===addJ(today,2))),compte=!$i('progRemises').hidden;
      $i('progRemisesVoir').click();await pause();const ouvert=$i('dlgProg').open&&progListe.length===n;
-     $i('dlgProgList').querySelectorAll('[data-i]').forEach((c,i)=>{c.checked=i===0});$i('dlgProgTard').click();$i('dlgProgChoix').querySelector('[data-tard="3"]').click();
+     $i('dlgProgList').querySelectorAll('[data-i]').forEach((c,i)=>{c.checked=i===0});$i('dlgProgJours').value='3';$i('dlgProgTard').click();
      await att(()=>!$i('dlgProg').open);const trois=PROGS.flatMap(p=>p.reports).filter(r=>r.jusqua===addJ(today,3)).length;
      diag.push('plus tard : '+JSON.stringify({n,choix,cache,compte,ouvert,trois}));
      if(n&&choix&&cache&&compte&&ouvert&&trois===1)vu.push('plusTard')}
+    // somme en suspens (31/12) : débitée, puis rendue en deux fois par la fenêtre ; les entrées et les sorties ne bougent pas
+    if(!MODE_AUTONOME){const $i=i=>document.getElementById(i),att=async f=>{for(let i=0;i<40&&!f();i++)await pause()},cpt=MES()[0].id,bil=()=>{const f=flux(all);return [f.dep,f.ent,f.net].join()};
+     const s0=etatCompte(CPT[cpt]).solde,n0=patrimoine().net,b0=bil(),x=await api.add(docOp({date:today,montant:9000,libelle:'retrait non servi',nature:'suspens',compte:cpt,cree:new Date().toISOString()}));
+     view='patrimoine';render();await pause();const baisse=etatCompte(CPT[cpt]).solde===s0-9000&&patrimoine().net===n0&&!$i('suspPanel').hidden;
+     const reg=async m=>{$i('suspList').querySelector(`[data-reg="${x.id}"]`).click();await pause();$i('rgM').value=versSaisie(m);$i('regForm').querySelector('[type=submit]').click();await att(()=>!$i('dlgReg').open)};
+     await reg(4000);const partiel=suspensions().find(s=>s.id===x.id).reste===5000;await reg(5000);
+     const fini=suspensions().find(s=>s.id===x.id).reste===0&&etatCompte(CPT[cpt]).solde===s0&&bil()===b0;
+     diag.push('suspens : '+JSON.stringify({baisse,partiel,fini}));if(baisse&&partiel&&fini)vu.push('suspens')}
+    // libellés (31/12) : le choix du poste n'est rempli qu'en touchant « Modifier », avec le poste actuel sélectionné
+    {renderLibs();const b=document.querySelector('#libTbl [data-libmod]'),s=b&&b.closest('td').querySelector('select'),vide=s&&!s.options.length;if(b)b.click();
+     if(vide&&!s.hidden&&s.options.length>=CATS.length&&s.value===s.dataset.poste)vu.push('libelles')}
     // logo : retour à l'accueil (Mes finances, vue Mois)
     document.getElementById('aVeh').click();await pause();document.getElementById('logoAccueil').click();await pause();
     if(view==='mois'&&vueFin==='mois')vu.push('logoAccueil');
@@ -349,9 +360,9 @@ class Navigateur(unittest.TestCase):
         self.assertIn("logoAccueil", b["vu"], "le logo ne ramène pas à l'accueil")
         b_diag = b.get("diag")
         if not autonome:   # corbeille et retour par type : mode ordinateur seulement (voir le parcours)
-            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel", "devisRegle", "preciser", "plusTard"):
+            for etape in ("corbeille", "annulerSup", "retablirType", "remboursement", "pretsOrdre", "dette", "recap", "journalCredit", "carteRetour", "retourTel", "devisRegle", "preciser", "plusTard", "suspens"):
                 self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b.get("diag")))
-        for etape in ("pourQui", "foyMoisParMois", "hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "projetCarte", "rapportStable", "devisPrix", "histCompte", "litres"):
+        for etape in ("pourQui", "foyMoisParMois", "hubSansActions", "vente", "achat", "investir", "menu", "export", "theme", "tOne", "tSav", "bHub", "hub", "hubmod", "vidange", "fiches", "tRev", "foyMois", "foyAn", "balayage", "tFoy", "pour", "pourReplie", "foyReste", "enfants", "pjdep", "foyInd", "tableau", "decoche", "dateJour", "barreBas", "projetLibre", "projetCarte", "rapportStable", "devisPrix", "histCompte", "litres", "libelles"):
             self.assertIn(etape, b["vu"], "étape manquante : %s ; état de la page : %r" % (etape, b_diag))
 
     def test_ordinateur(self):

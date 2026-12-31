@@ -50,8 +50,18 @@ self.addEventListener('fetch', ev => {
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) return;
   const k = cle(req);
   // Le service reste éveillé jusqu'à la fin de la mise à jour du cache, même si la page a déjà été servie.
+  // Bibliothèques et icônes : elles ne changent qu'avec la version, donc avec le cache (31/12 : jusqu'à 2,3 Mo étaient
+  // retéléchargés à chaque emploi). Du cache s'il les a, sans rien demander au réseau.
+  if (/\.(min\.js|png|svg)$/.test(k)) {
+    ev.respondWith(caches.open(CACHE).then(c => c.match(k).then(r => r || fetch(req).then(rep => {
+      if (rep.ok && rep.type === 'basic') { const copie = rep.clone(); ev.waitUntil(c.put(k, copie).catch(e => console.warn('[Daftar] cache non mis à jour :', e))); }
+      return rep;
+    }))));
+    return;
+  }
   let finMaj; ev.waitUntil(new Promise(r => { finMaj = r; }));
-  const reseau = fetch(req, {cache: 'no-store'}).then(rep => {
+  // « no-cache » : le serveur est toujours interrogé, mais un fichier inchangé répond 304, sans être renvoyé (31/12)
+  const reseau = fetch(req, {cache: 'no-cache'}).then(rep => {
     if (rep.ok && rep.type === 'basic') { const copie = rep.clone(); caches.open(CACHE).then(c => c.put(k, copie)).catch(e => console.warn('[Daftar] cache non mis à jour :', e)).then(finMaj); }
     else finMaj();
     return rep;
@@ -62,7 +72,7 @@ self.addEventListener('fetch', ev => {
     // page, comme pour index.html, pour ne pas garder une page et des scripts de versions différentes.
     ev.respondWith(caches.open(CACHE).then(c => c.match(k)).then(r => {
       if (!r) return reseau;
-      if (/\.(js|css)$/.test(k) && !/\.min\.js$/.test(k)) {
+      if (/\.(js|css)$/.test(k)) {
         const copie = r.clone();
         ev.waitUntil(reseau.then(rep => comparer(copie, rep)).catch(() => { /* hors ligne : la copie en cache suffit */ }));
       } else reseau.catch(() => { /* hors ligne : la copie en cache suffit */ });

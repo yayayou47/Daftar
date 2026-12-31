@@ -133,9 +133,20 @@ const TYPES_EVT={mariage:'Mariage',bapteme:'Baptême',circoncision:'Circoncision
 /* Nature d'une opération : s = sens sur le compte (+1 entrée, −1 sortie, 0 virement) */
 const VERSION_APP=DAFTAR_VERSION.nom+' '+DAFTAR_VERSION.numero;   // nom et numéro : app/version.js (seul endroit)
 const NAT={depense:{l:'Dépense',s:-1},revenu:{l:'Revenu',s:1},virement:{l:'Virement',s:0},pret:{l:'Prêt accordé',s:-1},remboursement:{l:'Remboursement reçu',s:1},investissement:{l:'Investissement',s:-1},cession:{l:"Vente d'un bien",s:1},
-  dette:{l:'Dette (je dois)',s:0},paiement:{l:'Emprunt remboursé',s:-1}};
+  dette:{l:'Dette (je dois)',s:0},paiement:{l:'Emprunt remboursé',s:-1},
+  perte:{l:'Perte',s:-1},suspens:{l:'En suspens',s:0},regularisation:{l:'Régularisation',s:0}};
+/* Perte et somme en suspens (31/12, demande de l'utilisateur). Perte : sortie d'un compte sans être une dépense (vol, erreur de
+   comptage…). En suspens : opération bancaire qui n'a pas abouti ; ni entrée ni sortie tant qu'elle n'est pas régularisée.
+   Débitée du compte : le solde baisse (la banque l'a prise), la somme reste dans le patrimoine, à part ; attendue : rien ne
+   bouge. Régularisée par une opération liée (« suspens » = id) : rendue sur un compte (« regularisation »), ou devenue une
+   dépense, un virement ou une perte (déjà débités : le compte d'origine ne bouge plus) ; attendue : reçue (« revenu ») ou
+   annulée (« regularisation » avec « attendu »). */
+const MOTIFS_PERTE=DAFTAR_REGLES.motifs_perte.map(([id,l])=>({id,l})),motifNom=id=>(MOTIFS_PERTE.find(m=>m.id===id)||{l:'Autre'}).l;
 /* sens d'une opération pour le journal et les soldes : une dette n'entre sur un compte que si c'est un emprunt reçu (02/12) */
 const sens=e=>e.nature==='dette'?(e.recu?1:0):NAT[e.nature].s;
+/* mouvement sur le compte « compte » (solde) : comme sens(), sauf pour une somme en suspens et ce qui la régularise */
+const DELAI_SUSPENS=7;   // jours : au-delà, une somme en suspens est signalée
+const mvt=e=>e.nature==='suspens'?(e.attendu?0:-1):e.nature==='regularisation'?(e.attendu?0:1):e.suspens&&e.nature!=='revenu'?0:sens(e);
 const TYPES_CPT={especes:'Espèces',courant:'Compte courant',epargne:'Épargne',carte:'Carte prépayée',mobile:'Mobile money',tiers:"Compte d'un tiers"};
 const MOTS_REVENU=['salaire','salary','prime','revenu','interet','honoraire','indemnite','bourse','vacation','perdiem','per diem','prodes','frais de mission','consultance','jury','soutenance','seminaire','atelier'];
 
@@ -154,7 +165,10 @@ appliquerTheme();
 /* Les couleurs de poste sont choisies sur fond clair ; en mode sombre on les éclaircit de 35 % vers le blanc. */
 function eclaircir(h,f){const m=/^#([0-9a-f]{6})$/i.exec(h);if(!m)return h;const n=parseInt(m[1],16);return '#'+[16,8,0].map(s=>{const v=(n>>s)&255;return Math.round(v+(255-v)*f).toString(16).padStart(2,'0')}).join('')}
 const color=id=>{const c=((CAT[id]||CAT.autre||{}).couleur)||'#9a968c';return sombre()?eclaircir(c,.35):c};
-const normTxt=s=>String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();
+/* texte comparable (sans casse ni accents) ; résultats gardés (31/12, audit : les mêmes mots-clés et libellés étaient
+   recalculés des milliers de fois par écran). Mémoire bornée : vidée au-delà de 20 000 textes */
+const NORM=new Map();
+const normTxt=s=>{const k=String(s||'');let v=NORM.get(k);if(v===undefined){v=k.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/\s+/g,' ').trim();if(NORM.size>20000)NORM.clear();NORM.set(k,v)}return v};
 function wordPos(L,k){let i=L.indexOf(k);while(i>=0){if(i===0||!/[a-z0-9]/.test(L[i-1]))return i;i=L.indexOf(k,i+1)}return -1}
 const hasWord=(L,k)=>wordPos(L,k)>=0;
 /* Poste d'une dépense : 1) libellé associé exactement à un poste ; 2) sinon le poste dont le mot-clé trouvé (en début de mot)
@@ -360,7 +374,7 @@ async function reqLocale(method,url,body){
      appliqués par l'ordinateur à la synchronisation. Retour en arrière et réglages d'origine (15/12) : calculés ici sur
      l'historique du téléphone, puis envoyés comme un réglage ordinaire (les sections qui changent) + les lignes reclassées */
   if(p==='/api/parametres'&&method==='PUT'&&M&&body&&(body.restaurer!=null||body.retablir_sections!=null||body.origine)){
-    const SECT=['postes','budgets','revenus','evenements','programmees','comptes','biens','devises','foyers'],prm=LOC.donnees.parametres||{};
+    const SECT=M.SECTIONS_REGLAGES,prm=LOC.donnees.parametres||{};
     const essai=JSON.parse(JSON.stringify(LOC.donnees)),res=M.regler(essai,JSON.parse(JSON.stringify(body))),apres=essai.parametres||{};
     const corps={},base={},js=JSON.stringify;
     for(const k of SECT){const a=k in prm?prm[k]:undefined,b=k in apres?apres[k]:undefined;if(js(a)!==js(b)){corps[k]=b===undefined?null:JSON.parse(js(b));if(a!==undefined)base[k]=JSON.parse(js(a))}}
@@ -373,7 +387,7 @@ async function reqLocale(method,url,body){
     /* base = sections touchées telles que le téléphone les voyait : l'ordinateur n'appliquera que ce qui a changé
        (fusion élément par élément), sans effacer ce qui a été réglé sur l'ordinateur entre-temps */
     const prm=LOC.donnees.parametres||{},base={};
-    for(const k of ['postes','budgets','revenus','evenements','programmees','comptes','biens','devises'])if(k in body&&k in prm)base[k]=JSON.parse(JSON.stringify(prm[k]));
+    for(const k of M.SECTIONS_REGLAGES)if(k in body&&k in prm)base[k]=JSON.parse(JSON.stringify(prm[k]));
     const essai=JSON.parse(JSON.stringify(LOC.donnees)),res=M.regler(essai,JSON.parse(JSON.stringify(body)));
     LOC.donnees=essai;LOC.file=LOC.file.concat([{type:'params',id:nouvelIdOp(),maj:maintenant(),corps:body,base,doc:{libelle:'réglages : '+Object.keys(body).join(', ')}}]);
     await locSauver();syncBientot();return JSON.parse(JSON.stringify(res))}
@@ -454,6 +468,7 @@ $('syncBtn').onclick=async()=>{
 
 const norm=x=>{const n=NAT[x.nature]?x.nature:'depense';return {id:x.id,date:String(x.date||''),montant:+x.montant||0,libelle:String(x.libelle||''),nature:n,
   compte:x.compte||'especes',vers:x.vers||'',personne:String(x.personne||''),echeance:x.echeance||'',bien:x.bien||'',achat:n==='investissement'&&x.achat===true,contrat:n==='investissement'&&x.projet&&x.contrat?String(x.contrat):'',devis:n==='investissement'&&x.projet&&x.devis?String(x.devis):'',projet:n==='investissement'&&x.projet?String(x.projet):'',
+  motif:n==='perte'?String(x.motif||'autre'):'',attendu:(n==='suspens'||n==='regularisation')&&x.attendu===true,suspens:['depense','virement','perte','revenu','regularisation'].includes(n)?String(x.suspens||''):'',
   recu:n==='dette'&&x.recu===true,dette:(n==='depense'||n==='paiement')?String(x.dette||''):'',
   categorie:n==='depense'?(CAT[x.categorie]?x.categorie:'autre'):n==='dette'&&CAT[x.categorie]?x.categorie:'',remarque:String(x.remarque||''),cree:String(x.cree||''),
   montant_devise:+x.montant_devise||0,montant_vers:n==='virement'?+x.montant_vers||0:0,
@@ -546,13 +561,14 @@ function byCat(items){const r={};deps(items).forEach(e=>r[e.categorie]=(r[e.cate
    exc = dépenses exceptionnelles ; net compte TOUT (aucune opération n'échappe au solde) */
 function flux(items){items=items.filter(perso);const ent=sumF(items,revCour),rem=ofNat(items,'remboursement'),entX=sumF(items,revExc),
   dep=sum(deps(items)),exc=sum(depsExc(items)),inv=ofNat(items,'investissement'),pre=ofNat(items,'pret'),ces=ofNat(items,'cession'),
-  emp=sum(items.filter(e=>e.nature==='dette'&&e.recu)),rde=ofNat(items,'paiement');
+  emp=sum(items.filter(e=>e.nature==='dette'&&e.recu)),rde=ofNat(items,'paiement'),per=ofNat(items,'perte');
   // cour = « Solde du mois / de l'année » (règle de l'utilisateur, 01/12, 2e version) : entrées courantes et exceptionnelles
   // − dépenses courantes et exceptionnelles ; ni l'investi, ni le prêté, ni les ventes de biens. net = toutes entrées −
   // toutes sorties (variation des comptes, vue Statistiques)
   // ces = argent reçu de la vente de biens (01/12) : ni revenu ni entrée courante, mais il entre sur les comptes (net)
   // emp / rde (02/12) : argent emprunté reçu, emprunts remboursés : ni revenu ni dépense, mais ils passent par les comptes (net)
-  return {ent,entX,dep,exc,inv,pre,rem,ces,emp,rde,cour:ent+entX-dep-exc,net:ent+entX+rem+ces+emp-dep-exc-inv-pre-rde}}
+  // per (31/12) : pertes, une sortie (net) sans être une dépense ; les sommes en suspens n'entrent dans aucun total
+  return {ent,entX,dep,exc,inv,pre,rem,ces,emp,rde,per,cour:ent+entX-dep-exc,net:ent+entX+rem+ces+emp-dep-exc-inv-pre-rde-per}}
 /* Carburant d'un engin (2026-12-05, demande de l'utilisateur) : type (essence par défaut, gasoil, autre) et prix du litre
    (700 FCFA par défaut, réglable dans sa fiche) ; un plein sans quantité notée vaut montant ÷ prix du litre (litres calculés
    à la saisie, estimés dans les statistiques pour les anciens pleins). */
@@ -568,13 +584,13 @@ const devCpt=cid=>{const c=CPT[cid];return c&&c.devise?c.devise:'XAF'};
 const devInfo=code=>DEVISES.find(x=>x.code===code)||{code,nom:code,symbole:code,taux:1,inconnue:code!=='XAF'};
 const enDevise=cid=>devCpt(cid)!=='XAF';
 function effetD(e,cid){if(!enDevise(cid))return effet(e,cid);const t=devInfo(devCpt(cid)).taux||1;
-  if(e.nature==='virement')return (e.vers===cid?(e.montant_vers||(e.compte===cid?0:e.montant/t)):0)-(e.compte===cid?(e.montant_devise||e.montant/t):0);
-  return e.compte===cid?sens(e)*(e.montant_devise||e.montant/t):0}
+  if(e.nature==='virement')return (e.vers===cid?(e.montant_vers||(e.compte===cid?0:e.montant/t)):0)-(e.compte===cid&&!e.suspens?(e.montant_devise||e.montant/t):0);
+  return e.compte===cid?mvt(e)*(e.montant_devise||e.montant/t):0}
 /* montant dans la devise d'un compte : 2 décimales, symbole de la devise */
 const fmtDev=(v,code)=>{const d=devInfo(code);return `${v.toLocaleString('fr-FR',{minimumFractionDigits:Math.abs(v)<1e5&&!Number.isInteger(Math.round(v*100)/100)?2:0,maximumFractionDigits:2})} ${String(d.symbole||code).replace(/[<>&"']/g,'')}`};   // symbole saisi dans Parités : sans caractère HTML (revue du 05/12)
 /* Effet d'une opération sur le solde d'un compte */
 function effet(e,cid){
-  if(e.nature==='virement')return (e.vers===cid?e.montant:0)-(e.compte===cid?e.montant:0);return e.compte===cid?sens(e)*e.montant:0}
+  if(e.nature==='virement')return (e.vers===cid?e.montant:0)-(e.compte===cid&&!e.suspens?e.montant:0);return e.compte===cid?mvt(e)*e.montant:0}
 /* Solde d'un compte = dernier relevé noté + opérations datées APRÈS ce relevé (un relevé inclut les opérations de son jour).
    Chaque relevé est comparé au précédent + opérations intermédiaires : l'écart révèle une opération oubliée. */
 /* une opération compte après un solde noté si elle est datée d'un jour suivant, ou du même jour mais saisie après
@@ -584,9 +600,10 @@ function etatCompte(c){
   const rel=[...c.releves].sort((a,b)=>a.date<b.date?-1:1);
   // compte en devise (04/12) : relevés, attendus et écarts dans SA devise ; solde (francs CFA) = solde en devise × taux actuel
   const dev=c.devise||'XAF',t=dev==='XAF'?1:devInfo(dev).taux||1,ef=e=>effetD(e,c.id),r2=v=>dev==='XAF'?v:Math.round(v*100)/100;
-  const hist=rel.map((r,i)=>{if(!i)return {...r,attendu:null,ecart:0,ecartF:0};const p=rel[i-1];const att=r2(p.solde+all.filter(e=>apresReleve(e,p)&&!apresReleve(e,r)).reduce((s,e)=>s+ef(e),0));const ec=r2(r.solde-att);return {...r,attendu:att,ecart:ec,ecartF:Math.round(ec*t)}});
+  const siennes=all.filter(e=>e.compte===c.id||e.vers===c.id);   // les autres opérations n'ont aucun effet sur lui (31/12 : tout le carnet était relu pour chaque relevé)
+  const hist=rel.map((r,i)=>{if(!i)return {...r,attendu:null,ecart:0,ecartF:0};const p=rel[i-1];const att=r2(p.solde+siennes.filter(e=>apresReleve(e,p)&&!apresReleve(e,r)).reduce((s,e)=>s+ef(e),0));const ec=r2(r.solde-att);return {...r,attendu:att,ecart:ec,ecartF:Math.round(ec*t)}});
   const last=rel[rel.length-1];
-  const apres=all.filter(e=>apresReleve(e,last)&&ef(e)!==0),soldeDev=r2((last?last.solde:0)+apres.reduce((s,e)=>s+ef(e),0));
+  const apres=siennes.filter(e=>apresReleve(e,last)&&ef(e)!==0),soldeDev=r2((last?last.solde:0)+apres.reduce((s,e)=>s+ef(e),0));
   return {solde:dev==='XAF'?soldeDev:Math.round(soldeDev*t),soldeDev,dev,taux:t,last,n:apres.length,hist,ecarts:hist.filter(h=>h.ecart)};
 }
 /* Créances : un compte par personne, ouvert par un prêt, réduit par les remboursements jusqu'à zéro */
@@ -628,6 +645,11 @@ function dettes(){
 function etatAchat(b){const ops=all.filter(e=>e.nature==='investissement'&&e.achat&&e.bien===b.id).sort((x,y)=>x.date<y.date?-1:1),paye=sum(ops);
   const prix=b.prix_achat||paye,dern=ops[ops.length-1];
   return {prix,paye,reste:b.tranches?prix-paye:0,n:ops.length,debut:b.date_achat||(ops[0]||{}).date||today,dernier:dern?dern.date:'',compte:dern?dern.compte:''}}
+/* sommes en suspens (31/12), de la plus récente ; reste = pas encore régularisé */
+function suspensions(){const R={},D={};for(const e of all)if(e.suspens){R[e.suspens]=(R[e.suspens]||0)+e.montant;if(!D[e.suspens]||e.date>D[e.suspens])D[e.suspens]=e.date}
+  return all.filter(e=>e.nature==='suspens').map(e=>{const regle=R[e.id]||0;
+    return {id:e.id,op:e,libelle:e.libelle,montant:e.montant,attendu:e.attendu,compte:e.compte,date:e.date,regle,reste:Math.max(0,e.montant-regle),dernier:D[e.id]||'',jours:nbJ(e.date,today)-1}})
+    .sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:0)}
 function personneConnue(nom){const k=normTxt(nom);if(!k)return nom;const cs=creances();const ex=cs.find(c=>c.key===k);if(ex)return ex.nom;
   const m=cs.filter(c=>c.key.startsWith(k+' ')||k.startsWith(c.key+' '));return m.length===1?m[0].nom:nom}
 /* Bien : coût de revient = prix d'achat + investissements ; la valeur actuelle (estimée à la main) donne la plus- ou moins-value
@@ -656,7 +678,9 @@ function patrimoine(){
   const av=TIERS().filter(c=>!c.sourdine).map(c=>Math.max(0,-etatCompte(c).solde)).filter(v=>v>0);
   const cre=creances().reduce((s,c)=>s+Math.max(0,c.reste),0)+av.reduce((a,v)=>a+v,0);
   const det=dettes().reduce((s,x)=>s+Math.max(0,x.reste),0);   // dettes (02/12) : en moins
-  return {liq,biens,cre,det,nTiers:av.length,net:liq+biens+cre-det};
+  // en suspens (31/12) : débité d'un de vos comptes, pas encore régularisé : toujours à vous ; une somme attendue n'est pas comptée
+  const sus=suspensions().filter(s=>!s.attendu&&perso(s.op)).reduce((a,s)=>a+s.reste,0);
+  return {liq,biens,cre,det,sus,nTiers:av.length,net:liq+biens+cre+sus-det};
 }
 
 /* ================= reconnaissance d'une note ================= */
@@ -743,7 +767,11 @@ function guessOp(lib){
   const L=normTxt(lib),cites=comptesCites(L),dc=defCourant(),de=defEpargne();
   const r={nature:'depense',compte:cites[0]||'especes',vers:'',personne:'',bien:'',categorie:''};
   const fleche=/(>|→|\bvers\b)/.test(L);
-  if(hasWord(L,'retrait')){r.nature='virement';r.compte=cites.find(x=>x!=='especes')||dc;r.vers='especes'}
+  // en suspens, perte (31/12) : mots entiers (« volets » et « vol Paris » ne sont pas une perte)
+  if(/\bsuspens\b/.test(L)){r.nature='suspens';r.compte=cites[0]||dc;r.attendu=MOTS_REVENU.some(k=>hasWord(L,k))}
+  else if(/\b(pertes?|perdue?s?|volee?s?|arnaques?|erreurs? de comptage)\b/.test(L)){r.nature='perte';
+    r.motif=/\bvol(ee?s?|e?s)?\b/.test(L)?'vol':/comptage/.test(L)?'comptage':/arnaque/.test(L)?'arnaque':/perdu/.test(L)?'perdu':'autre'}
+  else if(hasWord(L,'retrait')){r.nature='virement';r.compte=cites.find(x=>x!=='especes')||dc;r.vers='especes'}
   // intérêts (« intérêts épargne ») : un revenu sur le compte cité, pas un virement vers l'épargne
   else if(hasWord(L,'interet')){r.nature='revenu';r.compte=cites[0]||compteInterets()||dc}
   else if(hasWord(L,'epargne')&&de){r.nature='virement';r.compte=cites[0]||dc;r.vers=cites[1]||(cites[0]===de?'':de);if(!r.vers||r.vers===r.compte){r.vers=de;r.compte=r.compte===de?dc:r.compte}}

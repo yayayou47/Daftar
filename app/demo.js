@@ -66,7 +66,7 @@
                       categorie: 'autre', periode: 1, jour: 30, debut: D0, fin: '', actif: true, ignorees: []}];
 
     const ops = [], solde = {especes: 25000, banque: 600000, epargne: 1000000, mobile: 10000};
-    const SENS = {depense: -1, revenu: 1, pret: -1, remboursement: 1, investissement: -1};
+    const SENS = {depense: -1, revenu: 1, pret: -1, remboursement: 1, investissement: -1, perte: -1, suspens: -1};
     let n = 0;
     function op(o) {
       const doc = M.nettoyer({...o, cree: o.date + 'T08:00:00Z'}, d);
@@ -152,6 +152,9 @@
     op({date: jourK(30, 6), montant: 300000, libelle: 'brique chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre', materiau: 'brique', quantite: 1200, unite: 'u'});
     op({date: jourK(30, 20), montant: 175000, libelle: 'tranche 1 maçon chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre', contrat: 'macon'});
     op({date: jourK(32, 5), montant: 125000, libelle: 'tranche 2 maçon chambre', nature: 'investissement', compte: 'banque', bien: 'villa', projet: 'chambre', contrat: 'macon'});
+    // perte et somme en suspens (31/12) : ni l'une ni l'autre n'est une dépense
+    op({date: jourK(22, 11), montant: 20000, libelle: 'erreur de comptage caisse', nature: 'perte', motif: 'comptage', compte: 'especes'});
+    { const x = new Date(fin); x.setDate(x.getDate() - 10); op({date: iso(x), montant: 125000, libelle: 'retrait DAB non servi, en suspens', nature: 'suspens', compte: 'banque'}); }
     // relevés de solde (fin de trimestre) : la banque confirme les soldes calculés
     for (let k = 3; ; k += 3) { const r = jourK(k, 0); if (r > aujourdhui) break;
       for (const c of P.comptes) if (c.id !== 'especes') c.releves.push({date: r, solde: 0, _calcul: true}); }

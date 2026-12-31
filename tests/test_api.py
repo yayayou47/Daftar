@@ -1,6 +1,7 @@
 """API HTTP de serveur.py, sur une COPIE de l'application dans un dossier temporaire (jamais sur les vraies données) :
 lecture, ajout, lot tout-ou-rien, modification, suppression, réglages, reclassement, synchronisation, sécurité
 (Host, Origin), sauvegarde du jour et écriture atomique."""
+import gzip
 import json
 import os
 import shutil
@@ -250,6 +251,33 @@ class Api(unittest.TestCase):
         self.assertIn("ttel1", [t["id"] for t in r["supprimees"]])
 
     # --- sécurité ---
+    def test_reponses_compressees_et_fichiers_revalides(self):
+        # 31/12 (audit) : gros JSON compressé si le navigateur l'accepte ; fichiers de l'application gardés mais revérifiés
+        # (304 sans contenu) ; les données ne sont jamais gardées par le navigateur
+        def lire(chemin, **entetes):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(self.url + chemin, headers=entetes), timeout=5) as rep:
+                    return rep.status, rep.headers, rep.read()
+            except urllib.error.HTTPError as e:
+                with e:
+                    return e.code, e.headers, e.read()
+        for i in range(60):
+            self.req("POST", "/api/operations", {"date": "2026-11-20", "montant": 100 + i, "libelle": "compression %d" % i, "nature": "depense", "compte": "especes"})
+        _, h, brut = lire("/api/donnees")
+        self.assertIsNone(h["Content-Encoding"])
+        self.assertGreater(len(brut), 10_000)
+        _, h, zip_ = lire("/api/donnees", **{"Accept-Encoding": "gzip, br"})
+        self.assertEqual([h["Content-Encoding"], h["Cache-Control"], int(h["Content-Length"])], ["gzip", "no-store", len(zip_)])
+        self.assertLess(len(zip_), len(brut) / 3)
+        self.assertEqual(json.loads(gzip.decompress(zip_)), json.loads(brut))
+        self.assertIsNone(lire("/api/info", **{"Accept-Encoding": "gzip"})[1]["Content-Encoding"])   # petite réponse : telle quelle
+        code, h, corps = lire("/noyau.js")
+        self.assertEqual([code, h["Cache-Control"]], [200, "no-cache"])
+        self.assertTrue(corps)
+        code, _, corps = lire("/noyau.js", **{"If-Modified-Since": h["Last-Modified"]})
+        self.assertEqual([code, corps], [304, b""])
+        self.assertEqual(lire("/noyau.js", **{"If-Modified-Since": "Mon, 01 Jan 2024 00:00:00 GMT"})[0], 200)
+
     def test_origine_etrangere_refusee(self):
         avant = len(self.donnees()["operations"])
         code, _ = self.req("POST", "/api/operations", self.op(), origine=False, entetes={"Origin": "http://evil.example"})
