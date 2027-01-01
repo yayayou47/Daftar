@@ -67,7 +67,7 @@ const contexte = {
   addEventListener() {}, removeEventListener() {}, getComputedStyle: () => neutre,
   fetch: () => new Promise(() => {}),              // jamais de réseau : le démarrage reste en attente
   EventSource: function () { return neutre; }, indexedDB: undefined,
-  innerWidth: 1200, innerHeight: 800, devicePixelRatio: 1, scrollY: 0, scrollX: 0,
+  scrollTo() {}, innerWidth: 1200, innerHeight: 800, devicePixelRatio: 1, scrollY: 0, scrollX: 0,
 };
 contexte.window = contexte; contexte.self = contexte; contexte.globalThis = contexte;
 vm.createContext(contexte);
@@ -88,7 +88,7 @@ for (const f of scripts) {
 }
 
   // données : par le vrai charger() de la page, req() rendant le carnet donné ; « aujourd'hui » fixé par la 2e option
-  if (jour) vm.runInContext(`today=${JSON.stringify(jour)};now=new Date(today+'T12:00:00')`, contexte);
+  if (jour) vm.runInContext(`today=${JSON.stringify(jour)};now=new Date(today+'T12:00:00');cur={y:now.getFullYear(),m:now.getMonth()}`, contexte);
   if (source === 'demo') {   // données de démonstration (app/demo.js, graine fixe) : publiques, toujours les mêmes
     lancer('demo.js', contexte);
     if (!demos.has(jour)) demos.set(jour, vm.runInContext('JSON.stringify(AppYaDemo.generer(today))', contexte));

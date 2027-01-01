@@ -829,7 +829,8 @@ $('vStats').onclick=()=>{view='stats';render();window.scrollTo({top:0,behavior:d
 $('aSaisir').onclick=()=>{nouveauJour();if(editId)resetForm();$('fDate').value=today;navEtape(()=>{retourVue=null;saisieSeule=true;view='donnees';showTab('tOne');render()});window.scrollTo({top:0,behavior:'instant'});$('fAmt').focus({preventScroll:true})};
 // une rubrique s'ouvre toujours en haut de la page (la barre figée la laisse toucher depuis n'importe où)
 const enHaut=()=>window.scrollTo({top:0,behavior:'instant'});
-$('aFin').onclick=()=>{view=vueFin;render();enHaut()};
+// Mes finances = la période en cours (demande du 01/01 : décembre restait affiché en janvier) ; ‹ › pour les autres
+$('aFin').onclick=()=>{nouveauJour();view=vueFin;cur={y:now.getFullYear(),m:now.getMonth()};shown=80;render();enHaut()};
 /* logo : retour à l'accueil = premier écran (Mes finances, vue Mois, mois en cours, haut de page), comme à l'ouverture */
 $('logoAccueil').onclick=()=>{nouveauJour();if(editId)resetForm();navEtape(()=>{retourVue=null;saisieSeule=false;vueFin='mois';view='mois';
   cur={y:now.getFullYear(),m:now.getMonth()};filtre='';shown=80;render()});enHaut()};

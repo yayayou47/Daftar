@@ -515,9 +515,7 @@ async function charger(silencieux){
     all=(d.operations||[]).map(norm).filter(e=>{if(!e.date)return false;const k=enCorb.has(e.compte)?e.compte:enCorb.has(e.vers)?e.vers:'';if(k){OPS_CORB[k]=(OPS_CORB[k]||0)+1;return false}return true});HIST=Array.isArray(d.historique)?d.historique:MODE_SYNC?HIST:null;   // téléphone relié : lu sur l'ordinateur par renderHistorique
     DELAI_CORB=Number.isInteger(p.corbeille_jours)&&p.corbeille_jours>=1&&p.corbeille_jours<=365?p.corbeille_jours:30;if(!$('savBox').hidden){renderHistorique();renderCorbeille()}
     budgets=p.budgets||{};
-    if(!ready){ready=true;
-      // au premier chargement, se placer sur le dernier mois saisi si le mois courant est vide
-      if(!monthItems(cur.y,cur.m).length&&all.length){const last=all.map(e=>e.date).filter(d=>d<=today).sort().pop()||all[0].date;cur={y:+last.slice(0,4),m:+last.slice(5,7)-1}}}
+    ready=true;   // mois affiché à l'ouverture : toujours le mois en cours, même encore vide (1er du mois)
     status('');if(editId&&!all.some(e=>e.id===editId))resetForm();
     fillSelects();render();panneauxReglages();
     // annonce « données affichées » (opérations ET réglages) : le test navigateur l'attend au lieu de compter le temps

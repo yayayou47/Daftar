@@ -4,6 +4,12 @@ Les versions sont numérotées `X.Y.Z` (le nom de série, « Ousnou », figure �
 est écrit à un seul endroit : `app/version.js`. Chaque version publiée a son tag `vX.Y.Z` et sa page dans
 [Releases](https://github.com/yayayou47/Daftar/releases) (APK Android et zip Ubuntu).
 
+## 1.4.39 — 2027-01-01
+
+- Correction : au début d'un mois, « Mes finances » montrait encore le mois précédent. L'application s'ouvre maintenant
+  toujours sur le mois en cours, même sans opération, et « Mes finances » y ramène (‹ › pour voir les autres mois).
+- Tests : le parcours dans le navigateur ne dépend plus de la date (il échouait le 1er janvier).
+
 ## 1.4.38 — 2026-12-31
 
 - Saisie : nature « Perte » (vol, erreur de comptage, argent perdu, arnaque…) : la somme sort du compte sans compter comme

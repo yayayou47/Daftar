@@ -838,6 +838,14 @@ class Calculs(unittest.TestCase):
         self.assertEqual(r[2], r[3])
         self.assertAlmostEqual(r[4], r[5])
 
+    def test_mois_en_cours_meme_vide(self):
+        """01/01 : décembre restait affiché en janvier, à l'ouverture (mois encore vide) et par « Mes finances »."""
+        r = page("""(async()=>{const J=new Date(),c0=[J.getFullYear(),J.getMonth()],C=()=>[cur.y,cur.m];const r=[];
+            D.operations=D.operations.filter(e=>e.date<'2026-11-01');ready=false;cur={y:c0[0],m:c0[1]};await charger();r.push(C().join()===c0.join());
+            cur={y:2025,m:3};view='biens';$('aFin').onclick();r.push(C().join()===c0.join(),view,monthItems(cur.y,cur.m).length,
+              /NaN|undefined|Infinity/.test($('hero').innerHTML));return r})()""".replace("D.operations", "__D__.operations"))[0]
+        self.assertEqual(r, [True, True, "mois", 0, False])
+
     def test_mediane_des_depenses_par_jour(self):
         # prévisionnel : dépense courante par jour = médiane des 12 mois précédents (01/12), recalculée ici en Python
         import calendar

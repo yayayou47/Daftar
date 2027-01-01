@@ -121,11 +121,14 @@ addEventListener('load',()=>setTimeout(async()=>{const vu=[],diag=[];
         if(notes()===3&&all.filter(e=>e.devis==='toiture').every(e=>e.materiau&&e.quantite>0&&e.projet==='chambre')&&document.querySelector('#projetCorps .tagc.ok'))vu.push('devisRegle')}}
       carteProjet=null;render()}}
     // pour qui (26/12) : barre en tête des postes (Mois) ; vue Foyer, « À préciser » : un toucher règle « pour » (ordinateur)
-    {$('aFin').click();await pause();$('vMois').click();await pause();if(document.querySelector('#bars [data-foyvue]')&&document.querySelector('#bars .bargrp'))vu.push('pourQui');
+    {$('aFin').click();await pause();
+     // dernier mois bien rempli : le 1er du mois, le mois en cours est presque vide
+     for(let i=0;i<60&&deps(monthItems(cur.y,cur.m)).length<20;i++)$('prev').click();await pause();
+     if(document.querySelector('#bars [data-foyvue]')&&document.querySelector('#bars .bargrp'))vu.push('pourQui');
      view='foyer';foyMode='annee';render();await pause();if(document.querySelector('#foyBody .foymm'))vu.push('foyMoisParMois');
      const b=document.querySelector('#foyBody [data-prec][data-pp="aucun"]'),e=b&&all.find(x=>x.id===b.dataset.prec);
      if(b&&!MODE_DEMO){b.click();for(let i=0;i<20&&destDe(all.find(x=>x.id===e.id))!=='hors';i++)await pause();if(destDe(all.find(x=>x.id===e.id))==='hors')vu.push('preciser')}
-     diag.push('préciser : '+JSON.stringify({e:!!e,b:!!b}));view='mois';render();await pause()}
+     diag.push('préciser : '+JSON.stringify({e:!!e,b:!!b}));view='mois';cur={y:now.getFullYear(),m:now.getMonth()};render();await pause()}
     // repères de vidange : dans Engins, pour l'engin affiché
     document.getElementById('aVeh').click();await pause();document.getElementById('vidModif').click();await pause();
     if(!document.getElementById('vidPanel').hidden&&document.getElementById('sInt').value)vu.push('vidange');
@@ -307,12 +310,17 @@ class Navigateur(unittest.TestCase):
             html = f.read()
         with open(page, "w", encoding="utf-8") as f:
             f.write(html.replace("<head>\n", "<head>\n" + ESSAI, 1))
-        # carnet de démo (graine fixe) comme données de l'ordinateur
-        demo = subprocess.run(["node", os.path.join(RACINE, "tests", "moteur_node.js")], input=json.dumps({"demo": "2026-11-25"}),
+        # carnet de démo (graine fixe) comme données de l'ordinateur, à la date du jour (figé au 25/11, le mois et l'année en
+        # cours devenaient vides et le parcours échouait le 01/01)
+        demo = subprocess.run(["node", os.path.join(RACINE, "tests", "moteur_node.js")], input=json.dumps({"demo": time.strftime("%Y-%m-%d")}),
                               capture_output=True, text=True, check=True).stdout
+        demo = json.loads(demo)["demo"]
+        # les deux dernières échéances programmées retirées : il y a toujours deux opérations à confirmer (étape plusTard)
+        faites = sorted((o for o in demo["operations"] if o.get("prog")), key=lambda o: o["prog_date"])[-2:]
+        demo["operations"] = [o for o in demo["operations"] if o not in faites]
         os.makedirs(os.path.join(cls.dossier, "donnees"))
         with open(os.path.join(cls.dossier, "donnees", "carnet.json"), "w", encoding="utf-8") as f:
-            json.dump(json.loads(demo)["demo"], f)
+            json.dump(demo, f)
         cls.port = port_libre()
         cls.proc = subprocess.Popen([sys.executable, os.path.join(cls.dossier, "serveur.py"), "--sans-navigateur", "--port", str(cls.port)],
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(os.environ, HOME=cls.dossier))
